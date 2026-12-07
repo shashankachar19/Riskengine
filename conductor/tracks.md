@@ -19,5 +19,5 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 ---
 
-- [ ] **Track: Module 3: PostgreSQL Persistence, LangGraph Checkpointing, JWT RBAC, PII Firewall & Live Fault Injection APIs**
+- [~] **Track: Module 3: PostgreSQL Persistence, LangGraph Checkpointing, JWT RBAC, PII Firewall & Live Fault Injection APIs**
   *Link: [./tracks/module_3_persistence_security_20261207/index.md](./tracks/module_3_persistence_security_20261207/index.md)*
