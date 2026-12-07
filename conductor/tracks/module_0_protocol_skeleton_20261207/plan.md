@@ -32,45 +32,45 @@
 
 ## Phase 2: Pydantic v2 Protocol Schemas & Settings Config (TDD)
 
-- [~] Task: Write failing unit tests for Pydantic v2 protocol schemas and settings (`Red`)
-  - [ ] Create `backend/app/__init__.py`, `backend/app/schemas/__init__.py`, `backend/tests/__init__.py`, and `backend/tests/test_protocol.py`
-  - [ ] Add unit tests asserting round-trip JSON serialization (`model_dump(mode="json")` / `TypeAdapter(RiskEngineEvent).validate_json(...)`) and exact schema field parity for all 10 events
-  - [ ] Add negative validation tests verifying invalid `agent_name`, wrong `protocol_code` (must equal `"HITL-409"`), invalid `decision`, or unknown event `type` raise `ValidationError`
-  - [ ] Add unit tests verifying `Settings` parses comma-separated `CORS_ORIGINS=http://localhost:5173` (and multiple origins) cleanly via `NoDecode` + `BeforeValidator`
-  - [ ] Run `backend\.venv\Scripts\python -m pytest` and confirm expected failure prior to implementation
+- [x] Task: Write failing unit tests for Pydantic v2 protocol schemas and settings (`Red`) `84db285`
+  - [x] Create `backend/app/__init__.py`, `backend/app/schemas/__init__.py`, `backend/tests/__init__.py`, and `backend/tests/test_protocol.py`
+  - [x] Add unit tests asserting round-trip JSON serialization (`model_dump(mode="json")` / `TypeAdapter(RiskEngineEvent).validate_json(...)`) and exact schema field parity for all 10 events
+  - [x] Add negative validation tests verifying invalid `agent_name`, wrong `protocol_code` (must equal `"HITL-409"`), invalid `decision`, or unknown event `type` raise `ValidationError`
+  - [x] Add unit tests verifying `Settings` parses comma-separated `CORS_ORIGINS=http://localhost:5173` (and multiple origins) cleanly via `NoDecode` + `BeforeValidator`
+  - [x] Run `backend\.venv\Scripts\python -m pytest` and confirm expected failure prior to implementation
 
-- [ ] Task: Implement `backend/app/config.py` and `backend/app/schemas/protocol.py` (`Green`)
-  - [ ] Implement `Settings` in `backend/app/config.py` using `pydantic_settings.BaseSettings`, `SettingsConfigDict`, `NoDecode`, and comma-split validator per Context7 Pydantic Settings docs
-  - [ ] Implement all 10 Pydantic v2 event models + `RiskEngineEvent` discriminated union (`Field(discriminator="type")`) + `RISK_ENGINE_EVENT_ADAPTER = TypeAdapter(RiskEngineEvent)` + `HealthResponse` in `backend/app/schemas/protocol.py`
-  - [ ] Run `backend\.venv\Scripts\python -m pytest` and confirm all schema and config tests pass
+- [x] Task: Implement `backend/app/config.py` and `backend/app/schemas/protocol.py` (`Green`) `84db285`
+  - [x] Implement `Settings` in `backend/app/config.py` using `pydantic_settings.BaseSettings`, `SettingsConfigDict`, `NoDecode`, and comma-split validator per Context7 Pydantic Settings docs
+  - [x] Implement all 10 Pydantic v2 event models + `RiskEngineEvent` discriminated union (`Field(discriminator="type")`) + `RISK_ENGINE_EVENT_ADAPTER = TypeAdapter(RiskEngineEvent)` + `HealthResponse` in `backend/app/schemas/protocol.py`
+  - [x] Run `backend\.venv\Scripts\python -m pytest` and confirm all schema and config tests pass
 
-- [ ] Task: Refactor schemas and settings to adhere to `conductor/code_styleguides/python.md`
-  - [ ] Ensure complete type annotations, module/class docstrings, clean import grouping, and zero duplicated base fields
-  - [ ] Re-run `backend\.venv\Scripts\python -m pytest` to confirm green suite
+- [x] Task: Refactor schemas and settings to adhere to `conductor/code_styleguides/python.md` `84db285`
+  - [x] Ensure complete type annotations, module/class docstrings, clean import grouping, and zero duplicated base fields
+  - [x] Re-run `backend\.venv\Scripts\python -m pytest` to confirm green suite
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [checkpoint: 84db285]
 
 ---
 
 ## Phase 3: FastAPI Skeleton, CORS, Health & WebSocket Endpoint (TDD & Final Gate)
 
-- [ ] Task: Write failing API & WebSocket integration tests (`Red`)
-  - [ ] Create `backend/tests/test_main.py` using FastAPI `TestClient`
-  - [ ] Write test for `GET /api/health` verifying `200 OK`, `status == "ok"`, `version`, `llm_provider`, and `Access-Control-Allow-Origin` header for `http://localhost:5173`
-  - [ ] Write test for `WS /ws/incidents/{incident_id}` verifying immediate receipt of valid `SESSION_READY` payload matching the requested `incident_id`
-  - [ ] Write tests verifying inbound valid protocol events (e.g., `TELEMETRY_BREACH`, `HITL_DECISION`) validate and echo cleanly, while invalid JSON or invalid schema fields return a structured `ERROR` event without closing/crashing the socket session
-  - [ ] Run `backend\.venv\Scripts\python -m pytest` and confirm expected failures prior to writing `backend/app/main.py`
+- [x] Task: Write failing API & WebSocket integration tests (`Red`) `280b82e`
+  - [x] Create `backend/tests/test_main.py` using FastAPI `TestClient`
+  - [x] Write test for `GET /api/health` verifying `200 OK`, `status == "ok"`, `version`, `llm_provider`, and `Access-Control-Allow-Origin` header for `http://localhost:5173`
+  - [x] Write test for `WS /ws/incidents/{incident_id}` verifying immediate receipt of valid `SESSION_READY` payload matching the requested `incident_id`
+  - [x] Write tests verifying inbound valid protocol events (e.g., `TELEMETRY_BREACH`, `HITL_DECISION`) validate and echo cleanly, while invalid JSON or invalid schema fields return a structured `ERROR` event without closing/crashing the socket session
+  - [x] Run `backend\.venv\Scripts\python -m pytest` and confirm expected failures prior to writing `backend/app/main.py`
 
-- [ ] Task: Implement FastAPI application in `backend/app/main.py` (`Green`)
-  - [ ] Configure `FastAPI` instance with `CORSMiddleware` wired to `settings.cors_origins`
-  - [ ] Implement `GET /api/health` returning `HealthResponse`
-  - [ ] Implement `@app.websocket("/ws/incidents/{incident_id}")`: accept connection, emit initial `SESSION_READY` JSON, loop reading frames, validate incoming JSON with `RISK_ENGINE_EVENT_ADAPTER.validate_python(...)` (handling `json.JSONDecodeError` / `ValidationError` by emitting a structured `ERROR` payload), and catch `WebSocketDisconnect` cleanly
-  - [ ] Run `backend\.venv\Scripts\python -m pytest` and verify all tests pass
+- [x] Task: Implement FastAPI application in `backend/app/main.py` (`Green`) `280b82e`
+  - [x] Configure `FastAPI` instance with `CORSMiddleware` wired to `settings.cors_origins`
+  - [x] Implement `GET /api/health` returning `HealthResponse`
+  - [x] Implement `@app.websocket("/ws/incidents/{incident_id}")`: accept connection, emit initial `SESSION_READY` JSON, loop reading frames, validate incoming JSON with `RISK_ENGINE_EVENT_ADAPTER.validate_python(...)` (handling `json.JSONDecodeError` / `ValidationError` by emitting a structured `ERROR` payload), and catch `WebSocketDisconnect` cleanly
+  - [x] Run `backend\.venv\Scripts\python -m pytest` and verify all tests pass
 
-- [ ] Task: Run full end-to-end track verification gates and boundary audit
-  - [ ] Confirm `git branch --show-current` is `dubai-mvp` and confirm zero edits inside `src/store/SimContext.tsx`, `src/components/`, or `src/scenarios/`
-  - [ ] Run `backend\.venv\Scripts\python -m pytest` inside `backend/.venv` and verify 0 failures
-  - [ ] Run `npx tsc --noEmit` and `npm run build` and verify 0 errors
-  - [ ] Confirm zero background dev server processes (`npm run dev`, `uvicorn`) are left running
+- [x] Task: Run full end-to-end track verification gates and boundary audit `280b82e`
+  - [x] Confirm `git branch --show-current` is `dubai-mvp` and confirm zero edits inside `src/store/SimContext.tsx`, `src/components/`, or `src/scenarios/`
+  - [x] Run `backend\.venv\Scripts\python -m pytest` inside `backend/.venv` and verify 0 failures
+  - [x] Run `npx tsc --noEmit` and `npm run build` and verify 0 errors
+  - [x] Confirm zero background dev server processes (`npm run dev`, `uvicorn`) are left running
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [checkpoint: 280b82e]
