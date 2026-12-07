@@ -698,3 +698,200 @@ def test_websocket_live_streaming_and_hitl_decision_over_socket(
             assert late_err["code"] == "HITL_NOT_PENDING"
 
 
+def test_commander_constraints_parser_handles_natural_language_variants() -> None:
+    """Verify deterministic & mock constraint parser handles negative aircraft directives."""
+    from backend.app.agents.llm import extract_deterministic_constraints
+
+    no_air = extract_deterministic_constraints(
+        "we lack air crafts or helicopters, come up with a different plan"
+    )
+    assert no_air.allow_aerial is False
+    assert no_air.force_aerial is False
+    assert no_air.contingency_preference == "staging_extraction"
+
+    avoid_bridge = extract_deterministic_constraints(
+        "avoid northern bridge and use boat extraction team"
+    )
+    assert avoid_bridge.allow_aerial is False
+    assert any("northern bridge" in kw for kw in avoid_bridge.avoid_keywords)
+
+    force_heli = extract_deterministic_constraints(
+        "force aerial helicopter hoist extraction immediately"
+    )
+    assert force_heli.allow_aerial is True
+    assert force_heli.force_aerial is True
+
+
+def test_reject_replan_no_helicopter_constraint_forces_staging_and_non_aerial_responder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rejecting Teesta aerial with no-helicopter note produces staging ground extraction."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from langgraph.types import Command
+
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+
+    reset_checkpointer()
+    graph = build_incident_graph()
+    flood = SITE_CONFIGS["flood-response"]
+    baseline, _ = run_compute_route(
+        site_id="flood-response",
+        origin=flood.default_origin,
+        destination=flood.default_destination,
+        blocked_points=[],
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+
+    async def _run_no_heli_replan() -> None:
+        thread_id = "inc-teesta-no-heli-01"
+        state = build_initial_incident_state(
+            incident_id=thread_id,
+            site_id="flood-response",
+            origin=flood.default_origin,
+            destination=flood.default_destination,
+            blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 500.0}],
+            primary_route=baseline,
+        )
+
+        # 1. Initial severing -> aerial fallback proposal
+        _ev1, int1 = await _drive_graph_stream(graph, state, thread_id)
+        assert len(int1) == 1
+        snap1 = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+        assert snap1.values["alternate_route"]["mode"] == "aerial"
+        assert "helicopter" in snap1.values["proposal"]["proposal_summary"].lower()
+
+        # 2. Commander rejects: lacks helicopters -> must pivot to non-aerial staging
+        ev2, int2 = await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "reject_replan",
+                    "commander_note": (
+                        "we lack air crafts or helicopters, come up with a "
+                        "different plan"
+                    ),
+                }
+            ),
+            thread_id,
+        )
+        assert len(int2) == 1
+        snap2 = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+        alt2 = snap2.values["alternate_route"]
+        prop2 = snap2.values["proposal"]
+        assert alt2["mode"] == "ground"
+        assert alt2["contingency_type"] == "staging_extraction"
+        assert prop2["applied_constraints"]["allow_aerial"] is False
+        assert "helicopter" not in prop2["proposal_summary"].lower()
+        assert "air-1" not in prop2["proposal_summary"].lower()
+        route_ev = next(e for e in ev2 if e["type"] == "ROUTE_COMPUTED")
+        assert route_ev["mode"] == "ground"
+        assert route_ev["contingency_type"] == "staging_extraction"
+
+        # 3. Approve -> DISPATCH_CONFIRMED must name non-helicopter staging unit
+        ev3, int3 = await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "approve", "commander_note": "Deploy squad."}),
+            thread_id,
+        )
+        assert int3 == []
+        dispatch_ev = next(e for e in ev3 if e["type"] == "DISPATCH_CONFIRMED")
+        assert "helicopter" not in dispatch_ev["unit_label"].lower()
+        assert dispatch_ev["unit_id"] != "AIR-1"
+
+    asyncio.run(_run_no_heli_replan())
+
+
+def test_perception_and_risk_analyst_skip_sequential_llm_and_dubai_audit_compliance(
+    tmp_path: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Confirm deterministic fast perception/risk nodes and Dubai RTA/DCD audit."""
+    from pathlib import Path
+
+    from backend.app.agents import graph as graph_mod
+    from backend.app.agents.llm import invoke_structured_assessment
+
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    llm_call_schemas: list[str] = []
+
+    async def _counting_llm(**kwargs):
+        llm_call_schemas.append(kwargs["schema"].__name__)
+        return await invoke_structured_assessment(**kwargs)
+
+    monkeypatch.setattr(graph_mod, "invoke_structured_assessment", _counting_llm)
+    graph_mod.reset_checkpointer()
+    graph = graph_mod.build_incident_graph()
+
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    baseline, _ = run_compute_route(
+        site_id="dubai-metro-blue",
+        origin=dubai.default_origin,
+        destination=dubai.default_destination,
+        blocked_points=[],
+    )
+
+    async def _run_fast() -> None:
+        thread_id = "inc-dubai-fast-01"
+        state = graph_mod.build_initial_incident_state(
+            incident_id=thread_id,
+            site_id="dubai-metro-blue",
+            origin=dubai.default_origin,
+            destination=dubai.default_destination,
+            blocked_points=[],
+            primary_route=baseline,
+        )
+        ev1, int1 = await _drive_graph_stream(graph, state, thread_id)
+        assert len(int1) == 1
+        thought_agents = [
+            e["agent_name"] for e in ev1 if e["type"] == "AGENT_THOUGHT"
+        ]
+        assert thought_agents == ["Perception", "RiskAnalyst", "RouteNavigator"]
+        # Only RouteNavigator calls the LLM during trigger (Perception & RiskAnalyst are deterministic <5ms).
+        assert llm_call_schemas == ["RoutePlanRationale"]
+
+    asyncio.run(_run_fast())
+
+    # Verify Dubai Metro audit report compliance authority
+    db_url = f"sqlite:///{(Path(str(tmp_path)) / 'dubai_compliance.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+    with TestClient(app) as client:
+        tok = client.post(
+            "/api/auth/demo-token",
+            json={
+                "role": "COMMANDER",
+                "tenant_id": "tenant-dubai-dcd",
+                "username": "cmd-dubai",
+            },
+        ).json()["access_token"]
+        hdrs = {"Authorization": f"Bearer {tok}"}
+        inc = client.post(
+            "/api/incidents",
+            json={"site_id": "dubai-metro-blue", "incident_id": "inc-dubai-audit"},
+            headers=hdrs,
+        ).json()
+        assert "DCD" in SITE_TELEMETRY_PROFILES[inc["site_id"]].authority
+        client.post("/api/incidents/inc-dubai-audit/trigger", json={}, headers=hdrs)
+        client.post(
+            "/api/incidents/inc-dubai-audit/hitl",
+            json={"decision": "approve", "commander_note": "Authorize DCD bypass."},
+            headers=hdrs,
+        )
+        audit = client.get("/api/incidents/inc-dubai-audit/audit", headers=hdrs).json()
+        assert audit["compliance_authority"] == "RTA / Dubai Civil Defence (DCD)"
+
+
+

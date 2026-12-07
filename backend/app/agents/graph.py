@@ -17,16 +17,16 @@ from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.app.agents.llm import (
-    AuditSummary,
-    PerceptionAssessment,
-    RiskAssessment,
+    CommanderConstraints,
     RoutePlanRationale,
     invoke_structured_assessment,
+    parse_commander_constraints,
 )
 from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
     SITE_TELEMETRY_PROFILES,
     get_site_telemetry_profile,
+    resolve_responder_for_route,
     run_compute_route,
     run_invalidate_edges_near,
     run_query_exposed_personnel,
@@ -193,6 +193,7 @@ def _route_result_to_dict(route: ComputedRouteResult) -> dict[str, Any]:
         "mode": route.mode,
         "blocked_edges_count": route.blocked_edges_count,
         "ground_reachable": route.ground_reachable,
+        "contingency_type": route.contingency_type,
     }
 
 
@@ -226,22 +227,16 @@ def _normalize_blocked_points(
     return normalized
 
 
-def _extract_commander_constraints(
+def _apply_commander_constraints_to_blocks(
     commander_note: str,
     prior_blocks: list[dict[str, Any]],
     prior_alternate: dict[str, Any] | None,
     replan_count: int,
-) -> tuple[list[dict[str, float]], bool]:
-    """Derive additional road exclusions or aerial mode from commander feedback."""
-    note_lower = commander_note.lower()
+    constraints: CommanderConstraints,
+) -> list[dict[str, float]]:
+    """Expand road exclusions from commander coordinates, radius widening, or midpoint."""
     blocks = _normalize_blocked_points(prior_blocks)
 
-    force_aerial = any(
-        token in note_lower
-        for token in ("aerial", "helicopter", "air-rescue", "hoist", "air rescue")
-    )
-
-    # Parse any explicit [lng, lat] pairs referenced in commander_note.
     coord_matches = re.findall(
         r"(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,2}\.\d+)",
         commander_note,
@@ -254,7 +249,7 @@ def _extract_commander_constraints(
             blocks.append({"lng": lng_val, "lat": lat_val, "radius_m": 150.0})
             added_explicit = True
 
-    if any(token in note_lower for token in ("widen", "expand", "larger")):
+    if constraints.widen_perimeter:
         blocks = [
             {
                 "lng": pt["lng"],
@@ -264,13 +259,15 @@ def _extract_commander_constraints(
             for pt in blocks
         ]
 
-    # When rejecting a prior ground alternate without supplying raw coordinates,
-    # exclude its interior midpoint so the solver picks a distinct corridor.
+    # When rejecting a prior ground alternate without supplying explicit coordinates
+    # or switching out of aerial, also exclude prior midpoint so A* chooses a fresh path.
+    prior_mode = prior_alternate.get("mode") if prior_alternate else None
     if (
-        not force_aerial
+        constraints.allow_aerial
+        and not constraints.force_aerial
         and not added_explicit
         and prior_alternate is not None
-        and prior_alternate.get("mode") == "ground"
+        and prior_mode == "ground"
     ):
         coords = prior_alternate.get("coordinates") or []
         if len(coords) >= 3:
@@ -287,7 +284,7 @@ def _extract_commander_constraints(
                 }
             )
 
-    return _normalize_blocked_points(blocks), force_aerial
+    return _normalize_blocked_points(blocks)
 
 
 def build_initial_incident_state(
@@ -365,21 +362,12 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
         sector_id, profile.sector_crew[profile.default_sector]
     )
 
-    clean_prompt = sanitize_text(
-        f"site={site_id} sensor={sensor_id} metric={metric_name} "
-        f"reading={reading_value} threshold={profile.threshold_value} "
-        f"severity={severity} sector={sector_id}"
+    clean_summary = sanitize_text(
+        f"[{site_id}] Sensor {sensor_id} reported {severity} {metric_name} "
+        f"breach ({reading_value}{unit} vs {profile.threshold_value}{unit} limit) "
+        f"in Sector {sector_id}."
     )
-    redactions += clean_prompt.redactions_count
-
-    assessment = await invoke_structured_assessment(
-        schema=PerceptionAssessment,
-        system_prompt=(
-            "You are Perception, a telemetry triage agent. Assess anonymized "
-            "sensor breaches against threshold bounds concisely."
-        ),
-        user_prompt=clean_prompt.text,
-    )
+    redactions += clean_summary.redactions_count
 
     breach_event = TelemetryBreachEvent(
         incident_id=incident_id,
@@ -388,7 +376,7 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
         reading_value=reading_value,
         unit=unit,
         threshold_value=profile.threshold_value,
-        severity=assessment.severity,
+        severity=severity,
         sector_id=sector_id,
         exposed_workers_count=exposed_count,
     )
@@ -399,7 +387,7 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
             incident_id=incident_id,
             agent_name="Perception",
             step="telemetry_validation",
-            summary=sanitize_text(assessment.summary).text,
+            summary=clean_summary.text,
         )
     )
 
@@ -412,7 +400,7 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
 
 
 async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
-    """Run anonymized personnel exposure lookup tool and assess risk."""
+    """Run deterministic personnel exposure lookup tool and quantify risk."""
     site_id = state["site_id"]
     incident_id = state["incident_id"]
     profile = get_site_telemetry_profile(site_id)
@@ -446,17 +434,9 @@ async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
         profile.threshold_value,
         profile.extreme_threshold,
     )
-    risk_prompt = sanitize_text(
-        f"site={site_id} severity={severity} exposed_crew={exposed_crew} "
-        f"authority={profile.authority} sector={sector_id}"
-    )
-    assessment = await invoke_structured_assessment(
-        schema=RiskAssessment,
-        system_prompt=(
-            "You are RiskAnalyst. Quantify hazard perimeter exposure using "
-            "anonymized personnel counts without mentioning PII."
-        ),
-        user_prompt=risk_prompt.text,
+    risk_summary = sanitize_text(
+        f"[{site_id}] {severity.upper()} perimeter exposure: {exposed_crew} "
+        f"anonymized personnel in Sector {sector_id} ({profile.authority})."
     )
 
     _emit_stream_event(
@@ -464,14 +444,14 @@ async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
             incident_id=incident_id,
             agent_name="RiskAnalyst",
             step="exposure_assessment",
-            summary=sanitize_text(assessment.summary).text,
+            summary=risk_summary.text,
         )
     )
 
     return {
         "exposed_crew_count": exposed_crew,
         "pii_redactions_count": sector_clean.redactions_count
-        + risk_prompt.redactions_count,
+        + risk_summary.redactions_count,
         "tool_traces": [trace.to_dict()],
     }
 
@@ -511,13 +491,15 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     effective_blocks = _normalize_blocked_points(state.get("blocked_points", []))
     safe_commander_note = sanitize_commander_note(state.get("commander_note", ""))
     clean_note = safe_commander_note.text
-    force_aerial = False
+    constraints = CommanderConstraints()
     if state.get("status") == "REPLANNING" and clean_note:
-        effective_blocks, force_aerial = _extract_commander_constraints(
+        constraints = await parse_commander_constraints(clean_note)
+        effective_blocks = _apply_commander_constraints_to_blocks(
             commander_note=clean_note,
             prior_blocks=effective_blocks,
             prior_alternate=state.get("alternate_route"),
             replan_count=state.get("replan_count", 0),
+            constraints=constraints,
         )
 
     blocked_objs: list[BlockedPoint] = []
@@ -549,9 +531,8 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             )
         )
 
-    if force_aerial:
-        # Disconnect corridor around both origin and destination so solver
-        # returns the canonical 180 km/h aerial extraction vector cleanly.
+    if constraints.force_aerial and constraints.allow_aerial:
+        # Disconnect corridor endpoints so solver returns canonical 180 km/h air vector.
         blocked_objs.extend(
             [
                 BlockedPoint(lng=origin[0], lat=origin[1], radius_m=1500.0),
@@ -566,7 +547,9 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         origin=origin,
         destination=destination,
         blocked_points=blocked_objs,
-        allow_aerial_fallback=True,
+        allow_aerial_fallback=constraints.allow_aerial,
+        avoid_keywords=constraints.avoid_keywords,
+        allow_staging_contingency=not constraints.allow_aerial,
     )
     new_traces.append(alt_trace.to_dict())
     _emit_stream_event(
@@ -583,11 +566,12 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     rationale = await invoke_structured_assessment(
         schema=RoutePlanRationale,
         system_prompt=(
-            "You are RouteNavigator. Explain the computed ground bypass or "
-            "aerial fallback corridor concisely."
+            "You are RouteNavigator. Explain the computed ground bypass, "
+            "staging corridor, or aerial fallback concisely."
         ),
         user_prompt=(
             f"site={site_id} mode={alt_res.mode} "
+            f"contingency={alt_res.contingency_type} "
             f"blocked_edges={alt_res.blocked_edges_count} "
             f"distance_km={alt_res.distance_km} eta_s={alt_res.eta_seconds}"
         ),
@@ -616,9 +600,13 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             eta_seconds=alt_res.eta_seconds,
             mode=alt_res.mode,
             blocked_edges_count=alt_res.blocked_edges_count,
+            contingency_type=alt_res.contingency_type,
         )
     )
 
+    unit_id, unit_label = resolve_responder_for_route(
+        site_id, alt_res.mode, alt_res.contingency_type
+    )
     primary_dist = float(primary_dict["distance_km"])
     primary_eta = float(primary_dict["eta_seconds"])
     primary_status = (
@@ -632,24 +620,51 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         distance_delta_km=round(alt_res.distance_km - primary_dist, 3),
         eta_delta_seconds=round(alt_res.eta_seconds - primary_eta, 2),
         safety_notes=rationale.safety_notes,
+        contingency_type=alt_res.contingency_type,
+        responder_unit_label=unit_label,
     )
 
+    mode_descriptor = (
+        "non-aerial staging extraction"
+        if alt_res.contingency_type == "staging_extraction"
+        else alt_res.mode
+    )
     proposal_summary = (
-        f"Protocol HITL-409: Dispatch {profile.backup_unit_label} via "
-        f"{alt_res.route_label} ({alt_res.mode}, {alt_res.distance_km:.2f} km, "
+        f"Protocol HITL-409: Dispatch {unit_label} via "
+        f"{alt_res.route_label} ({mode_descriptor}, {alt_res.distance_km:.2f} km, "
         f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided)."
     )
-    if clean_note:
-        proposal_summary = (
-            f"{proposal_summary} Commander note applied: "
-            f"{clean_note[:120]}."
+    constraint_tags: list[str] = []
+    if not constraints.allow_aerial:
+        constraint_tags.append("aerial restricted")
+    if constraints.force_aerial:
+        constraint_tags.append("aerial priority")
+    if constraints.avoid_keywords:
+        constraint_tags.append(
+            f"avoid {', '.join(constraints.avoid_keywords[:3])}"
         )
+    if constraints.contingency_preference != "default":
+        constraint_tags.append(
+            f"{constraints.contingency_preference} staging"
+        )
+    if constraints.widen_perimeter:
+        constraint_tags.append("widened perimeter")
+    if constraint_tags:
+        proposal_summary = (
+            f"{proposal_summary} Constraints applied: {'; '.join(constraint_tags)}."
+        )
+    elif clean_note:
+        proposal_summary = f"{proposal_summary} Commander directive applied."
 
     proposal_payload = {
         "protocol_code": "HITL-409",
         "incident_id": incident_id,
         "site_id": site_id,
         "replan_count": state.get("replan_count", 0),
+        "contingency_type": alt_res.contingency_type,
+        "responder_unit_id": unit_id,
+        "responder_unit_label": unit_label,
+        "applied_constraints": constraints.model_dump(mode="json"),
         "proposal_summary": proposal_summary,
         "primary_vs_alternate_delta": delta.model_dump(mode="json"),
         "invalidated_edges_checked": total_invalidated,
@@ -806,24 +821,21 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
     route = state.get("alternate_route") or state.get("primary_route") or {}
     route_id = str(route.get("route_id", f"route-{site_id}"))
     route_label = str(route.get("route_label", "APPROVED BYPASS"))
-
-    audit_summary = await invoke_structured_assessment(
-        schema=AuditSummary,
-        system_prompt=(
-            "You are AuditSafety. Summarize HITL-409 dispatch authorization and "
-            "regulatory audit completion without any PII."
-        ),
-        user_prompt=(
-            f"site={site_id} authority={profile.authority} "
-            f"unit={profile.backup_unit_id} route={route_id}"
-        ),
+    route_mode = str(route.get("mode", "ground"))
+    contingency_type = str(route.get("contingency_type", "none"))
+    unit_id, unit_label = resolve_responder_for_route(
+        site_id,
+        "aerial" if route_mode == "aerial" else "ground",
+        contingency_type  # type: ignore[arg-type]
+        if contingency_type in ("none", "aerial_fallback", "staging_extraction")
+        else "none",
     )
 
     _emit_stream_event(
         DispatchConfirmedEvent(
             incident_id=incident_id,
-            unit_id=profile.backup_unit_id,
-            unit_label=profile.backup_unit_label,
+            unit_id=unit_id,
+            unit_label=unit_label,
             route_id=route_id,
             authorized_by="COMMANDER",
         )
@@ -841,8 +853,8 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
             agent_name="AuditSafety",
             step="compliance_audit_logged",
             summary=(
-                f"{audit_summary.summary} Route={route_label}; "
-                f"{audit_summary.compliance_notes}"
+                f"[{site_id}] {unit_label} dispatched on {route_label}; "
+                f"[{profile.authority}] HITL-409 compliance archived cleanly."
             ),
         )
     )

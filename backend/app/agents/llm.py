@@ -58,6 +58,104 @@ class AuditSummary(BaseModel):
     summary: str = Field(..., min_length=1)
 
 
+class CommanderConstraints(BaseModel):
+    """Structured tactical constraints parsed from HITL commander directives."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    allow_aerial: bool = True
+    force_aerial: bool = False
+    avoid_keywords: list[str] = Field(default_factory=list)
+    contingency_preference: str = "default"
+    widen_perimeter: bool = False
+
+
+_NEGATIVE_AERIAL_PATTERN = re.compile(
+    r"\b(?:no|not|lack(?:ing)?|without|zero|unavailable|can'?t|cannot|"
+    r"don'?t\s+have|grounded|avoid|skip)\b[^.!?\n]{0,42}\b(?:"
+    r"helicopter|helicopters|chopper|choppers|aircraft|air\s*craft|"
+    r"aircrafts|air\s*crafts|aerial|heli|air\s*support|airlift|flying|aviation"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+_NON_AERIAL_CONTINGENCY_PATTERN = re.compile(
+    r"\b(?:ground\s+only|road\s+only|use\s+boat|by\s+boat|raft|"
+    r"rope[-\s]+bridge|staging|surface\s+only|non[-\s]+aerial)\b",
+    flags=re.IGNORECASE,
+)
+
+_POSITIVE_AERIAL_PATTERN = re.compile(
+    r"\b(?:aerial|helicopter|helicopters|chopper|air[-\s]*rescue|hoist|"
+    r"airlift)\b",
+    flags=re.IGNORECASE,
+)
+
+_AVOID_CLAUSE_PATTERN = re.compile(
+    r"\b(?:avoid|exclude|block|skip|bypass|closed)\s+(?:the\s+|using\s+)?"
+    r"([a-z0-9][a-z0-9\s\-]{2,42})",
+    flags=re.IGNORECASE,
+)
+
+
+def extract_deterministic_constraints(
+    commander_note: str,
+) -> CommanderConstraints:
+    """Deterministically parse aerial permissions and road exclusions from note."""
+    clean_note = commander_note.strip()
+    if not clean_note:
+        return CommanderConstraints()
+
+    note_lower = clean_note.lower()
+    negated_aerial = bool(_NEGATIVE_AERIAL_PATTERN.search(clean_note))
+    wants_surface_contingency = bool(
+        _NON_AERIAL_CONTINGENCY_PATTERN.search(clean_note)
+    )
+    allow_aerial = not (negated_aerial or wants_surface_contingency)
+    force_aerial = allow_aerial and bool(
+        _POSITIVE_AERIAL_PATTERN.search(clean_note)
+    )
+    widen_perimeter = any(
+        token in note_lower for token in ("widen", "expand", "larger")
+    )
+
+    avoid_keywords: list[str] = []
+    seen_kw: set[str] = set()
+    for match in _AVOID_CLAUSE_PATTERN.finditer(clean_note):
+        raw_clause = match.group(1)
+        trimmed = re.split(
+            r"\b(?:and|or|then|use|with|come|try|instead)\b|[,.;!?]",
+            raw_clause,
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0].strip()
+        lowered = trimmed.lower()
+        if (
+            len(lowered) >= 3
+            and lowered not in seen_kw
+            and not _POSITIVE_AERIAL_PATTERN.search(lowered)
+        ):
+            seen_kw.add(lowered)
+            avoid_keywords.append(lowered)
+
+    if not allow_aerial:
+        preference = "staging_extraction"
+    elif force_aerial:
+        preference = "aerial_extraction"
+    elif avoid_keywords or widen_perimeter:
+        preference = "ground_detour"
+    else:
+        preference = "default"
+
+    return CommanderConstraints(
+        allow_aerial=allow_aerial,
+        force_aerial=force_aerial,
+        avoid_keywords=avoid_keywords,
+        contingency_preference=preference,
+        widen_perimeter=widen_perimeter,
+    )
+
+
 def ensure_openai_v1_base_url(base_url: str) -> str:
     """Normalize an OpenAI-compatible base URL so it terminates cleanly with /v1."""
     stripped = base_url.strip().rstrip("/")
@@ -161,24 +259,43 @@ def _build_mock_structured_instance(
         )
 
     if schema is RoutePlanRationale:
-        mode_note = (
-            "Primary ground corridor severed; switching to direct 180 km/h "
-            "aerial extraction vector."
-            if mode == "aerial"
-            else (
+        contingency = _extract_kv(prompt_text, "contingency", "none")
+        if contingency == "staging_extraction":
+            mode_note = (
+                "Aviation unavailable; computed safest non-aerial forward "
+                f"staging corridor avoiding {blocked_edges} compromised edge(s)."
+            )
+            safety = (
+                "Verified ground staging perimeter outside hazard zone for "
+                "manual swift-water / rope-assisted extraction."
+            )
+        elif mode == "aerial":
+            mode_note = (
+                "Primary ground corridor severed; switching to direct 180 km/h "
+                "aerial extraction vector."
+            )
+            safety = (
+                "Verified aerial extraction corridor clear of active blockage "
+                "perimeter."
+            )
+        else:
+            mode_note = (
                 f"Dynamic weighted A* bypass avoids {blocked_edges} "
                 "compromised road edge(s)."
             )
-        )
+            safety = (
+                "Verified ground extraction corridor clear of active blockage "
+                "perimeter."
+            )
         return schema.model_validate(
             {
                 "summary": f"[{site_id}] {mode_note}",
-                "safety_notes": (
-                    f"Verified {mode} extraction corridor clear of active "
-                    "blockage perimeter."
-                ),
+                "safety_notes": safety,
             }
         )
+
+    if schema is CommanderConstraints:
+        return extract_deterministic_constraints(prompt_text)  # type: ignore[return-value]
 
     if schema is AuditSummary:
         return schema.model_validate(
@@ -324,3 +441,56 @@ async def invoke_structured_assessment(
         # Final fallback: plain text completion parsed for fenced/raw JSON block.
         raw_fallback = await model.ainvoke(messages)
         return parse_structured_model_output(raw_fallback, schema)
+
+
+async def parse_commander_constraints(
+    commander_note: str,
+    settings: Settings | None = None,
+) -> CommanderConstraints:
+    """Parse natural-language commander note into validated tactical constraints."""
+    det = extract_deterministic_constraints(commander_note)
+    cfg = settings or get_settings()
+    if cfg.llm_provider == "mock" or not commander_note.strip():
+        return det
+
+    try:
+        llm_parsed = await invoke_structured_assessment(
+            schema=CommanderConstraints,
+            system_prompt=(
+                "Extract emergency commander routing constraints cleanly into "
+                "allow_aerial, force_aerial, avoid_keywords, contingency_preference, "
+                "and widen_perimeter. Set allow_aerial=false if aircraft/helicopters "
+                "are unavailable or forbidden."
+            ),
+            user_prompt=f"commander_note={commander_note}",
+            settings=cfg,
+        )
+    except Exception:
+        return det
+
+    merged_allow_aerial = det.allow_aerial and llm_parsed.allow_aerial
+    merged_force_aerial = merged_allow_aerial and (
+        det.force_aerial or llm_parsed.force_aerial
+    )
+    merged_keywords: list[str] = []
+    for kw in [*det.avoid_keywords, *llm_parsed.avoid_keywords]:
+        cleaned = kw.strip().lower()
+        if len(cleaned) >= 3 and cleaned not in merged_keywords:
+            merged_keywords.append(cleaned)
+
+    if not merged_allow_aerial:
+        merged_pref = "staging_extraction"
+    elif merged_force_aerial:
+        merged_pref = "aerial_extraction"
+    elif llm_parsed.contingency_preference != "default":
+        merged_pref = llm_parsed.contingency_preference
+    else:
+        merged_pref = det.contingency_preference
+
+    return CommanderConstraints(
+        allow_aerial=merged_allow_aerial,
+        force_aerial=merged_force_aerial,
+        avoid_keywords=merged_keywords,
+        contingency_preference=merged_pref,
+        widen_perimeter=det.widen_perimeter or llm_parsed.widen_perimeter,
+    )
