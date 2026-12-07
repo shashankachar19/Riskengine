@@ -9,7 +9,7 @@
 
 ## Phase 1: Geospatial Dependencies, Extraction Tooling & Offline Site Graphs
 
-- [ ] Task: Install and verify Python 3.14 geospatial packages inside `backend/.venv`
+- [~] Task: Install and verify Python 3.14 geospatial packages inside `backend/.venv`
   - [ ] Attempt installing `osmnx` and `networkx` inside `backend/.venv` (Python 3.14.7 Windows)
   - [ ] If `osmnx` or native GIS wheels (`geopandas`, `pyproj`, `shapely`, `scikit-learn`) fail to build on Python 3.14, cleanly install pure-Python `networkx` (paired with existing `httpx`) and document the fallback decision cleanly
   - [ ] Pin all new verified package versions in `backend/requirements.txt`
