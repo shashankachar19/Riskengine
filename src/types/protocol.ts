@@ -3,7 +3,7 @@
  * Mirrors `backend/app/schemas/protocol.py` and `shared/protocol.md`.
  */
 
-export type LlmProvider = 'ollama' | 'cloud';
+export type LlmProvider = 'ollama' | 'cloud' | 'mock';
 
 export type AgentName =
   | 'Perception'

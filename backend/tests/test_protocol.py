@@ -62,6 +62,22 @@ def test_settings_parses_single_and_comma_separated_cors_origins(
     ]
 
 
+def test_settings_supports_mock_and_cloud_endpoint_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify mock LLM mode and cloud endpoint env vars parse cleanly."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setenv("CLOUD_API_BASE_URL", "https://api.example.com/v1")
+    monkeypatch.setenv("CLOUD_API_KEY", "sk-test-123")
+    monkeypatch.setenv("CLOUD_MODEL", "gpt-4o-mini")
+
+    cfg = Settings(_env_file=None)
+    assert cfg.llm_provider == "mock"
+    assert cfg.cloud_api_base_url == "https://api.example.com/v1"
+    assert cfg.cloud_api_key == "sk-test-123"
+    assert cfg.cloud_model == "gpt-4o-mini"
+
+
 def test_settings_rejects_invalid_llm_provider(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -309,3 +325,5 @@ def test_health_response_model() -> None:
         "version": "0.1.0",
         "llm_provider": "ollama",
     }
+    mock_resp = HealthResponse(status="ok", version="0.1.0", llm_provider="mock")
+    assert mock_resp.llm_provider == "mock"

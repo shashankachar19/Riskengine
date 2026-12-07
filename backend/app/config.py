@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator
+from pydantic import AliasChoices, BeforeValidator, Field
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-LlmProvider = Literal["ollama", "cloud"]
+LlmProvider = Literal["ollama", "cloud", "mock"]
 
 
 def _split_comma_list(value: Any) -> Any:
@@ -31,14 +31,30 @@ class Settings(BaseSettings):
         env_file=("backend/.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     app_version: str = "0.1.0"
     llm_provider: LlmProvider = "ollama"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
-    cloud_llm_api_key: str = ""
-    cloud_llm_model: str = ""
+    cloud_api_base_url: str = ""
+    cloud_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "cloud_api_key",
+            "CLOUD_API_KEY",
+            "CLOUD_LLM_API_KEY",
+        ),
+    )
+    cloud_model: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "cloud_model",
+            "CLOUD_MODEL",
+            "CLOUD_LLM_MODEL",
+        ),
+    )
     cors_origins: CommaSeparatedOrigins = ["http://localhost:5173"]
 
 

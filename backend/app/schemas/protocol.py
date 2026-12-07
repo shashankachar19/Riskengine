@@ -15,7 +15,7 @@ from pydantic import (
     TypeAdapter,
 )
 
-LlmProvider = Literal["ollama", "cloud"]
+LlmProvider = Literal["ollama", "cloud", "mock"]
 AgentName = Literal[
     "Perception",
     "RiskAnalyst",

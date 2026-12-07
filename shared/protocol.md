@@ -19,7 +19,7 @@
 ### 2.1 Active in Module 0
 
 #### `GET /api/health`
-Returns service readiness, version, and active LLM runtime configuration (`ollama` vs `cloud`).
+Returns service readiness, version, and active LLM runtime configuration (`ollama`, `cloud`, or `mock`).
 
 **Response (`200 OK`, `HealthResponse`):**
 ```json
