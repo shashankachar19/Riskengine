@@ -27,17 +27,17 @@
 
 ## Phase 2: Satellite/Tactical Map Overhaul, Tooltip Containment & Clean Live Audit
 
-- [ ] Task: Overhaul `GISMap.tsx` & `src/index.css` with Satellite + Dark Tactical basemaps and popup/overlay containment fixes
-  - [ ] Remove CSS `.leaflet-tile-pane` invert filter from `src/index.css`
-  - [ ] Implement `SATELLITE` (Esri World Imagery + CartoDB Dark Labels) default and `DARK TACTICAL` (CartoDB Dark Matter) basemap toggle cleanly inside `GISMap.tsx` (`data-testid="map-layer-toggle"`), plus high-contrast `staging_extraction` corridor styling
-  - [ ] Style `.custom-tooltip` / `.custom-popup` as dark-obsidian frosted cards (`max-width: 260px`, explicit wrapping, clean z-index layering) and reposition/bound `activeGuidedTooltip` + `SlopeDisplacementPanel` so zero popups overflow or collide at `1280px–1440px`
+- [x] Task: Overhaul `GISMap.tsx` & `src/index.css` with Satellite + Dark Tactical basemaps and popup/overlay containment fixes (`bfb806f`)
+  - [x] Remove CSS `.leaflet-tile-pane` invert filter from `src/index.css`
+  - [x] Implement `SATELLITE` (Esri World Imagery + CartoDB Dark Labels) default and `DARK TACTICAL` (CartoDB Dark Matter) basemap toggle cleanly inside `GISMap.tsx` (`data-testid="map-layer-toggle"`), plus high-contrast `staging_extraction` corridor styling
+  - [x] Style `.custom-tooltip` / `.custom-popup` as dark-obsidian frosted cards (`max-width: 260px`, explicit wrapping, clean z-index layering) and reposition/bound `activeGuidedTooltip` + `SlopeDisplacementPanel` so zero popups overflow or collide at `1280px–1440px`
 
-- [ ] Task: Harden `ApprovalModal.tsx`, `SimContext.tsx`, and `ImpactReportModal.tsx` (Live-only audit cleanup & replan acknowledgment)
-  - [ ] Guarantee `[ REJECT & REPLAN ]` dispatches `decision="reject_replan"` with exact note text, displays **Applied Commander Constraints** + matched responder unit on refresh, and updates `GISMap` alternate polyline immediately
-  - [ ] Remove legacy hardcoded `OPERATIONAL TELEMETRY & SIMULATION PARAMETERS` table & emojis from Live Mode `ImpactReportModal.tsx` and `handleDownloadPDF()`, retaining static metrics strictly for `?demo=offline` and featuring clean formal `RTA / Dubai Civil Defence (DCD)` 1–2 page print styling
-  - [ ] Update frontend unit tests in `src/services/riskEngineApi.test.ts` / `src/utils/geo.test.ts` as needed and verify `npm test`, `npx --no-install tsc --noEmit`, and `npm run build`
+- [x] Task: Harden `ApprovalModal.tsx`, `SimContext.tsx`, and `ImpactReportModal.tsx` (Live-only audit cleanup & replan acknowledgment) (`bfb806f`)
+  - [x] Guarantee `[ REJECT & REPLAN ]` dispatches `decision="reject_replan"` with exact note text, displays **Applied Commander Constraints** + matched responder unit on refresh, and updates `GISMap` alternate polyline immediately
+  - [x] Remove legacy hardcoded `OPERATIONAL TELEMETRY & SIMULATION PARAMETERS` table & emojis from Live Mode `ImpactReportModal.tsx` and `handleDownloadPDF()`, retaining static metrics strictly for `?demo=offline` and featuring clean formal `RTA / Dubai Civil Defence (DCD)` 1–2 page print styling
+  - [x] Update frontend unit tests in `src/services/riskEngineApi.test.ts` / `src/utils/geo.test.ts` as needed and verify `npm test`, `npx --no-install tsc --noEmit`, and `npm run build`
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (`checkpoint: bfb806f` — 11/11 vitest, tsc & vite build passing)
 
 ---
 
