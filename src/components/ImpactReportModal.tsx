@@ -1,29 +1,150 @@
 import { useSimulation } from '../store/SimContext';
-import { ShieldCheck, Download, Presentation, X, RotateCcw, Home } from 'lucide-react';
+import {
+  Download,
+  Home,
+  RotateCcw,
+  ShieldCheck,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { RiskEngineLogo, getRiskEngineLogoSvgHtml } from './icons/SvgIcons';
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export default function ImpactReportModal() {
-  const { state, activeScenario, closeImpactReport, resetSimulation, returnToHome } = useSimulation();
+  const {
+    state,
+    activeScenario,
+    closeImpactReport,
+    resetSimulation,
+    returnToHome,
+    engineMode,
+    liveSession,
+  } = useSimulation();
 
   if (state.step < 4 || !state.showImpactReport) return null;
 
-  const { totalWorkers, exposedWorkers, coordCycleTime, replanningTime, metrics } = activeScenario.impactReport;
+  const isLive = engineMode === 'live';
+  const auditReport = isLive ? liveSession.liveAuditReport : null;
 
-  // ── 1. Formal Executive PDF Audit Report ──
+  const {
+    totalWorkers,
+    coordCycleTime: staticCoordTime,
+    replanningTime: staticReplanTime,
+    metrics,
+  } = activeScenario.impactReport;
+
+  const measuredResponseS =
+    auditReport?.incident.response_time_s ?? liveSession.responseTimeSeconds;
+  const measuredReplanS =
+    auditReport?.incident.replan_latency_s ?? liveSession.replanLatencySeconds;
+
+  const displayCoordTime =
+    isLive && measuredResponseS !== null
+      ? `${measuredResponseS.toFixed(2)}s`
+      : staticCoordTime;
+  const displayReplanTime =
+    isLive && measuredReplanS !== null
+      ? `${measuredReplanS.toFixed(2)}s`
+      : staticReplanTime;
+
+  const auditId =
+    auditReport?.incident.audit_id ?? liveSession.auditId ?? 'HITL-409-LOCAL';
+  const authority = auditReport?.compliance_authority ?? 'ISO 22320';
+  const toolTraces = auditReport?.agent_tool_traces ?? [];
+  const hitlDecisions = auditReport?.hitl_decisions ?? [];
+  const toolCallsCount =
+    auditReport !== null ? toolTraces.length : liveSession.toolCallsCount;
+  const piiRedactionsCount =
+    auditReport?.pii_redactions_count ?? liveSession.piiRedactionsCount;
+  const replanCount =
+    auditReport?.incident.replan_count ?? liveSession.replanCount;
+
   const handleDownloadPDF = () => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
     const now = new Date();
-    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const dateStr = now.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
     const timeStr = now.toLocaleTimeString('en-GB', { hour12: false });
     const logoSvg = getRiskEngineLogoSvgHtml(38);
+
+    const toolTracesHtml =
+      toolTraces.length > 0
+        ? `
+        <div class="sec-title">Chronological Agent Tool Execution Traces</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Agent</th>
+              <th>Tool Invoked</th>
+              <th>Arguments &amp; Outcome</th>
+              <th>Latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${toolTraces
+              .map(
+                (tr) => `
+              <tr>
+                <td style="font-weight:700">${escapeHtml(tr.agent_name)}</td>
+                <td class="manual">${escapeHtml(tr.tool_name)}</td>
+                <td class="manual">${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</td>
+                <td class="ai">${tr.latency_ms.toFixed(2)} ms</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `
+        : '';
+
+    const hitlDecisionsHtml =
+      hitlDecisions.length > 0
+        ? `
+        <div class="sec-title">HITL-409 Commander Authorization Audit Trail</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Commander ID</th>
+              <th>Decision</th>
+              <th>PII-Sanitized Directive Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${hitlDecisions
+              .map(
+                (dec) => `
+              <tr>
+                <td style="font-weight:700">${escapeHtml(dec.commander_id)}</td>
+                <td class="ai">${escapeHtml(dec.decision.toUpperCase())}</td>
+                <td class="manual">${escapeHtml(dec.commander_note)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `
+        : '';
 
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
-        <title>RiskEngine Incident Impact Report — ${activeScenario.name}</title>
+        <title>RiskEngine Incident Impact Report — ${escapeHtml(activeScenario.name)}</title>
         <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -34,12 +155,10 @@ export default function ImpactReportModal() {
           .logo-text span { color: #047857; }
           .tagline { font-size: 10px; font-family: 'JetBrains Mono', monospace; font-weight: 700; color: #78716c; letter-spacing: 2px; text-transform: uppercase; margin-top: 2px; }
           .meta { font-size: 11px; color: #78716c; font-family: 'JetBrains Mono', monospace; text-align: right; line-height: 1.6; }
-          
           .banner { background: #ecfdf5; border: 2px solid #10b981; border-radius: 14px; padding: 18px 24px; margin-bottom: 28px; display: flex; align-items: center; justify-content: space-between; }
-          .banner h2 { color: #047857; font-size: 18px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
+          .banner h2 { color: #047857; font-size: 18px; font-weight: 900; }
           .banner p { color: #065f46; font-size: 13px; font-weight: 600; margin-top: 3px; }
           .stamp { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; background: #047857; color: #fff; padding: 6px 12px; border-radius: 8px; letter-spacing: 1.5px; }
-
           .stats { display: flex; gap: 16px; margin-bottom: 28px; }
           .stat { flex: 1; text-align: center; padding: 18px 12px; border-radius: 12px; border: 2px solid #e7e5e4; background: #fafaf9; }
           .stat .num { font-size: 28px; font-weight: 900; font-family: 'JetBrains Mono', monospace; }
@@ -47,16 +166,13 @@ export default function ImpactReportModal() {
           .stat.emerald .num { color: #047857; }
           .stat.blue .num { color: #0369a1; }
           .stat.dark .num { color: #1c1917; }
-
           .sec-title { font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 2px; color: #44403c; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
           .sec-title::before { content: ""; display: inline-block; width: 4px; height: 14px; background: #10b981; border-radius: 2px; }
-
           table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
           th { text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.5px; color: #78716c; background: #f5f5f4; border-bottom: 2px solid #e7e5e4; }
           td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid #f5f5f4; }
           .manual { color: #78716c; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
           .ai { color: #047857; font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
-
           .footer { border-top: 2px solid #e7e5e4; padding-top: 18px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', monospace; }
           @media print { body { padding: 24px; } }
         </style>
@@ -67,33 +183,36 @@ export default function ImpactReportModal() {
             ${logoSvg}
             <div>
               <div class="logo-text">RISK<span>ENGINE.</span></div>
-              <div class="tagline">Autonomous Crisis Command & Response Platform</div>
+              <div class="tagline">Autonomous Crisis Command &amp; Response Platform</div>
             </div>
           </div>
           <div class="meta">
-            AUDIT CERTIFICATION // HITL-409<br/>
-            Scenario: ${activeScenario.name}<br/>
-            Location: ${activeScenario.location.name} (${activeScenario.location.lat.toFixed(4)}°N, ${activeScenario.location.lng.toFixed(4)}°E)<br/>
-            Timestamp: ${dateStr} — ${timeStr} IST
+            AUDIT ID: ${escapeHtml(auditId)} // ${escapeHtml(authority)}<br/>
+            Scenario: ${escapeHtml(activeScenario.name)}<br/>
+            Location: ${escapeHtml(activeScenario.location.name)} (${activeScenario.location.lat.toFixed(4)}°N, ${activeScenario.location.lng.toFixed(4)}°E)<br/>
+            Timestamp: ${escapeHtml(dateStr)} — ${escapeHtml(timeStr)} · PII Redactions: ${piiRedactionsCount}
           </div>
         </div>
 
         <div class="banner">
           <div>
             <h2>MISSION ACCOMPLISHED // ZERO CASUALTIES</h2>
-            <p>${totalWorkers} of ${totalWorkers} site personnel successfully extracted via autonomous multi-agent dynamic bypass.</p>
+            <p>${totalWorkers} of ${totalWorkers} site personnel successfully extracted via autonomous multi-agent dynamic bypass (${replanCount} replan cycles).</p>
           </div>
           <div class="stamp">VERIFIED: PASS</div>
         </div>
 
         <div class="stats">
-          <div class="stat emerald"><div class="num">${coordCycleTime}</div><div class="label">Coordination Cycle</div></div>
-          <div class="stat blue"><div class="num">${replanningTime}</div><div class="label">Dynamic Replanning</div></div>
+          <div class="stat emerald"><div class="num">${escapeHtml(displayCoordTime)}</div><div class="label">Coordination Cycle</div></div>
+          <div class="stat blue"><div class="num">${escapeHtml(displayReplanTime)}</div><div class="label">Dynamic Replanning</div></div>
           <div class="stat dark"><div class="num">${totalWorkers}/${totalWorkers}</div><div class="label">Personnel Secured</div></div>
           <div class="stat emerald"><div class="num">0</div><div class="label">Casualties / Injuries</div></div>
         </div>
 
-        <div class="sec-title">Operational Telemetry & Simulation Parameters</div>
+        ${toolTracesHtml}
+        ${hitlDecisionsHtml}
+
+        <div class="sec-title">Operational Telemetry &amp; Simulation Parameters</div>
         <table>
           <thead>
             <tr>
@@ -103,68 +222,87 @@ export default function ImpactReportModal() {
             </tr>
           </thead>
           <tbody>
-            ${metrics.map(m => `
+            ${metrics
+              .map(
+                (m) => `
               <tr>
-                <td style="font-weight:700">${m.label}</td>
-                <td class="manual">${m.simType}</td>
-                <td class="ai">${m.result}</td>
+                <td style="font-weight:700">${escapeHtml(m.label)}</td>
+                <td class="manual">${escapeHtml(m.simType)}</td>
+                <td class="ai">${escapeHtml(m.result)}</td>
               </tr>
-            `).join('')}
+            `
+              )
+              .join('')}
           </tbody>
         </table>
 
         <div class="footer">
           <div>RiskEngine Mission Execution Platform — Multi-Agent Autonomous Command Layer</div>
-          <div>ISO 22320 Emergency Operations Standard Compliant</div>
+          <div>${escapeHtml(authority)} / ISO 22320 Compliant · Tools: ${toolCallsCount}</div>
         </div>
       </body>
       </html>
     `);
     printWindow.document.close();
-    setTimeout(() => { printWindow.print(); }, 400);
+    setTimeout(() => {
+      printWindow.print();
+    }, 400);
   };
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center font-sans select-none">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-stone-900/50 backdrop-blur-sm" onClick={closeImpactReport} />
+      <div
+        className="absolute inset-0 bg-stone-900/50 backdrop-blur-sm"
+        onClick={closeImpactReport}
+      />
 
-      {/* Modal Card */}
-      <div className="relative z-10 w-full max-w-4xl mx-4 bg-white border border-stone-200 rounded-[2.5rem] shadow-[0_40px_100px_rgba(0,0,0,0.25)] animate-in zoom-in-95 fade-in duration-300 overflow-hidden max-h-[92vh] flex flex-col">
+      <div
+        data-testid="impact-report-modal"
+        className="relative z-10 w-full max-w-4xl mx-4 bg-white border border-stone-200 rounded-[2.5rem] shadow-[0_40px_100px_rgba(0,0,0,0.25)] animate-in zoom-in-95 fade-in duration-300 overflow-hidden max-h-[92vh] flex flex-col"
+      >
         {/* Header */}
-        <div className="px-7 py-4 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3.5">
-            <div className="p-2 bg-stone-900 rounded-2xl border border-stone-800 shadow-md flex items-center justify-center">
+        <div className="px-7 py-4 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between shrink-0 gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="p-2 bg-stone-900 rounded-2xl border border-stone-800 shadow-md flex items-center justify-center shrink-0">
               <RiskEngineLogo size={28} />
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-xl font-black tracking-tight text-stone-900 uppercase">
                   Incident Impact Report
                 </h2>
                 <span className="text-[11px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full uppercase">
                   {activeScenario.badge}
                 </span>
+                {isLive && (
+                  <span
+                    data-testid="live-audit-id-badge"
+                    className="text-[11px] font-mono font-black bg-stone-900 text-emerald-400 px-2.5 py-0.5 rounded-full uppercase"
+                  >
+                    {auditId} · {authority}
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-stone-500 font-mono tracking-wide mt-0.5">
+              <p className="text-xs text-stone-500 font-mono tracking-wide mt-0.5 truncate">
                 RiskEngine // {activeScenario.name} ({activeScenario.location.district})
               </p>
             </div>
           </div>
 
-          {/* Action Export Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={handleDownloadPDF}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-black tracking-wider uppercase rounded-xl flex items-center gap-2 transition-colors shadow-sm"
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-black tracking-wider uppercase rounded-xl flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Print Audit PDF</span>
             </button>
 
             <button
+              type="button"
               onClick={closeImpactReport}
-              className="p-1.5 text-stone-400 hover:text-stone-800 rounded-xl transition-colors ml-1"
+              className="p-1.5 text-stone-400 hover:text-stone-800 rounded-xl transition-colors ml-1 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -172,46 +310,150 @@ export default function ImpactReportModal() {
         </div>
 
         {/* Content */}
-        <div className="px-7 py-4 overflow-y-auto custom-scrollbar space-y-3.5">
-          {/* Key Stat Cards */}
+        <div className="px-7 py-4 overflow-y-auto custom-scrollbar space-y-4">
           <div className="grid grid-cols-3 gap-3.5">
             <div className="bg-emerald-50/70 border border-emerald-200 p-3.5 rounded-2xl text-center">
               <span className="text-[11px] font-mono font-bold text-emerald-700 uppercase tracking-widest block mb-0.5">
                 Coordination Cycle
               </span>
-              <div className="text-3xl font-mono font-black text-emerald-800">{coordCycleTime}</div>
-              <span className="text-[11px] text-emerald-700 font-bold mt-0.5 block">Autonomous multi-agent eval</span>
+              <div className="text-3xl font-mono font-black text-emerald-800">
+                {displayCoordTime}
+              </div>
+              <span className="text-[11px] text-emerald-700 font-bold mt-0.5 block">
+                {isLive ? 'Server-measured wall time' : 'Autonomous multi-agent eval'}
+              </span>
             </div>
 
             <div className="bg-blue-50/70 border border-blue-200 p-3.5 rounded-2xl text-center">
               <span className="text-[11px] font-mono font-bold text-blue-700 uppercase tracking-widest block mb-0.5">
                 Dynamic Replanning
               </span>
-              <div className="text-3xl font-mono font-black text-blue-800">{replanningTime}</div>
-              <span className="text-[11px] text-blue-700 font-bold mt-0.5 block">Alternate route calculated</span>
+              <div className="text-3xl font-mono font-black text-blue-800">
+                {displayReplanTime}
+              </div>
+              <span className="text-[11px] text-blue-700 font-bold mt-0.5 block">
+                {isLive
+                  ? `${replanCount} HITL replan cycle(s)`
+                  : 'Alternate route calculated'}
+              </span>
             </div>
 
             <div className="bg-stone-50 border border-stone-200 p-3.5 rounded-2xl text-center">
               <span className="text-[11px] font-mono font-bold text-stone-600 uppercase tracking-widest block mb-0.5">
                 Personnel Accountability
               </span>
-              <div className="text-3xl font-mono font-black text-stone-900">{totalWorkers}/{totalWorkers}</div>
-              <span className="text-[11px] text-emerald-700 font-bold mt-0.5 block">100% Safe (0 Casualties)</span>
+              <div className="text-3xl font-mono font-black text-stone-900">
+                {totalWorkers}/{totalWorkers}
+              </div>
+              <span className="text-[11px] text-emerald-700 font-bold mt-0.5 block">
+                100% Safe (0 Casualties)
+              </span>
             </div>
           </div>
+
+          {isLive && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-stone-900 text-stone-100 font-mono text-xs">
+              <span className="flex items-center gap-2">
+                <Wrench className="w-3.5 h-3.5 text-emerald-400" />
+                Tool Calls Logged: <strong className="text-emerald-400">{toolCallsCount}</strong>
+              </span>
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                PII Redactions: <strong className="text-emerald-400">{piiRedactionsCount}</strong>
+              </span>
+              <span>
+                Authority: <strong className="text-emerald-400">{authority}</strong>
+              </span>
+            </div>
+          )}
+
+          {/* Live DB Agent Tool Execution Traces */}
+          {isLive && toolTraces.length > 0 && (
+            <div className="border border-stone-200 rounded-2xl overflow-hidden">
+              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
+                <span>Agent Tool Execution Traces (PostgreSQL / SQLite Audit)</span>
+                <span>{toolTraces.length} TRACES</span>
+              </div>
+              <div className="divide-y divide-stone-100 max-h-44 overflow-y-auto custom-scrollbar">
+                {toolTraces.map((tr) => (
+                  <div
+                    key={tr.id}
+                    className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-mono"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-black text-stone-900">
+                        {tr.agent_name}
+                      </span>{' '}
+                      <span className="text-emerald-700 font-bold">
+                        [{tr.tool_name}]
+                      </span>{' '}
+                      <span className="text-stone-500">
+                        {tr.args_summary} → {tr.result_summary}
+                      </span>
+                    </div>
+                    <span className="text-blue-700 font-black shrink-0">
+                      {tr.latency_ms.toFixed(1)} ms
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* HITL-409 Commander Decision Audit Trail */}
+          {isLive && hitlDecisions.length > 0 && (
+            <div className="border border-stone-200 rounded-2xl overflow-hidden">
+              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider">
+                HITL-409 Commander Decision Audit Trail
+              </div>
+              <div className="divide-y divide-stone-100">
+                {hitlDecisions.map((dec) => (
+                  <div
+                    key={dec.id}
+                    className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-mono"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-black text-stone-900">
+                        {dec.commander_id}
+                      </span>{' '}
+                      <span
+                        className={`px-2 py-0.5 rounded font-black uppercase ${
+                          dec.decision === 'approve'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {dec.decision}
+                      </span>{' '}
+                      <span className="text-stone-600">
+                        {dec.commander_note}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Detailed Parameter Table */}
           <div className="border border-stone-200 rounded-2xl overflow-hidden">
             <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
               <span>Metric Analysis</span>
-              <span>Observed Simulation Result</span>
+              <span>Observed Result</span>
             </div>
             <div className="divide-y divide-stone-100">
               {metrics.map((m, idx) => (
-                <div key={idx} className="px-5 py-2.5 flex items-center justify-between hover:bg-stone-50/60 transition-colors">
+                <div
+                  key={idx}
+                  className="px-5 py-2.5 flex items-center justify-between hover:bg-stone-50/60 transition-colors"
+                >
                   <div>
-                    <div className="text-sm font-bold text-stone-900">{m.label}</div>
-                    <div className="text-xs text-stone-400 font-mono mt-0.5">{m.simType}</div>
+                    <div className="text-sm font-bold text-stone-900">
+                      {m.label}
+                    </div>
+                    <div className="text-xs text-stone-400 font-mono mt-0.5">
+                      {m.simType}
+                    </div>
                   </div>
                   <div className={`text-sm font-mono font-black ${m.resultColor}`}>
                     {m.result}
@@ -221,9 +463,9 @@ export default function ImpactReportModal() {
             </div>
           </div>
 
-          {/* Demonstration Notice */}
           <div className="text-[11px] text-stone-500 text-center font-mono py-1 border-t border-stone-100">
-            RiskEngine Autonomous Command Platform — Dynamic Incident Orchestration for High-Risk Operations
+            RiskEngine Autonomous Command Platform — Dynamic Incident
+            Orchestration for High-Risk Operations
           </div>
         </div>
 
@@ -231,22 +473,24 @@ export default function ImpactReportModal() {
         <div className="px-7 py-3 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => {
                 closeImpactReport();
                 returnToHome();
               }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-mono font-bold tracking-wider uppercase transition-colors border border-emerald-200"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-mono font-bold tracking-wider uppercase transition-colors border border-emerald-200 cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-emerald-600" />
               <span>Return to Home</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 closeImpactReport();
                 resetSimulation();
               }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-stone-600 hover:text-stone-900 text-xs font-mono font-bold tracking-wider uppercase transition-colors hover:bg-stone-200/50"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-stone-600 hover:text-stone-900 text-xs font-mono font-bold tracking-wider uppercase transition-colors hover:bg-stone-200/50 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restart Scenario</span>
@@ -254,8 +498,9 @@ export default function ImpactReportModal() {
           </div>
 
           <button
+            type="button"
             onClick={closeImpactReport}
-            className="px-6 py-2.5 bg-stone-900 hover:bg-black text-white text-xs font-mono font-bold tracking-widest uppercase rounded-xl transition-all shadow-sm"
+            className="px-6 py-2.5 bg-stone-900 hover:bg-black text-white text-xs font-mono font-bold tracking-widest uppercase rounded-xl transition-all shadow-sm cursor-pointer"
           >
             Close Report
           </button>
