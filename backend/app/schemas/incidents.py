@@ -47,6 +47,30 @@ class TriggerIncidentRequest(BaseModel):
     blocked_points: list[BlockedPointRequest] | None = None
 
 
+class TelemetryIngestionRequest(BaseModel):
+    """Live telemetry reading submitted for threshold monitoring and DB audit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sensor_id: str = Field(..., min_length=1)
+    metric_name: str = Field(..., min_length=1)
+    reading_value: float
+    unit: str = Field(..., min_length=1)
+    sector_id: str = Field(default="S4", min_length=1)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class InjectBlockageRequest(BaseModel):
+    """Arbitrary map click-to-block hazard exclusion point in GeoJSON [lng, lat]."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    radius_m: float = Field(default=100.0, gt=0.0, le=5000.0)
+    label: str = Field(default="Live Map Hazard Blockage", min_length=1)
+
+
 class HitlDecisionRequest(BaseModel):
     """Commander approve or reject-and-replan resume request payload."""
 
@@ -89,6 +113,7 @@ class IncidentStateResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     incident_id: str = Field(..., min_length=1)
+    tenant_id: str = Field(default="tenant-default", min_length=1)
     site_id: str = Field(..., min_length=1)
     status: IncidentStatus
     origin: GeoJsonLngLat
@@ -99,7 +124,87 @@ class IncidentStateResponse(BaseModel):
     commander_note: str = ""
     replan_count: int = Field(default=0, ge=0)
     exposed_crew_count: int = Field(default=0, ge=0)
+    pii_redactions_count: int = Field(default=0, ge=0)
     tool_traces: list[ToolTraceResponse] = Field(default_factory=list)
     events: list[dict[str, Any]] = Field(default_factory=list)
     audit_id: str | None = None
     resolution: dict[str, Any] | None = None
+
+
+class AuditIncidentSummary(BaseModel):
+    """Persisted top-level incident metrics returned by GET /audit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., min_length=1)
+    tenant_id: str = Field(..., min_length=1)
+    site_id: str = Field(..., min_length=1)
+    status: str = Field(..., min_length=1)
+    origin: GeoJsonLngLat | None = None
+    destination: GeoJsonLngLat | None = None
+    primary_route: dict[str, Any] | None = None
+    alternate_route: dict[str, Any] | None = None
+    proposal: dict[str, Any] | None = None
+    commander_note: str = ""
+    replan_count: int = Field(..., ge=0)
+    exposed_crew_count: int = Field(..., ge=0)
+    response_time_s: float | None = None
+    replan_latency_s: float | None = None
+    pii_redactions_count: int = Field(..., ge=0)
+    audit_id: str | None = None
+    created_at: str | None = None
+    resolved_at: str | None = None
+
+
+class AuditTelemetryEntry(BaseModel):
+    """Persisted telemetry reading row returned inside AuditReportResponse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    sensor_id: str
+    metric_name: str
+    value: float
+    unit: str
+    threshold: float
+    breached: bool
+    recorded_at: str | None = None
+
+
+class AuditToolTraceEntry(BaseModel):
+    """Persisted agent tool call row returned inside AuditReportResponse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    agent_name: str
+    tool_name: str
+    args_summary: str
+    result_summary: str
+    latency_ms: float
+    created_at: str | None = None
+
+
+class AuditHitlDecisionEntry(BaseModel):
+    """Persisted human decision row returned inside AuditReportResponse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    commander_id: str
+    decision: str
+    commander_note: str
+    decided_at: str | None = None
+
+
+class AuditReportResponse(BaseModel):
+    """Database-backed compliance audit report returned by GET /audit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    incident: AuditIncidentSummary
+    telemetry_events: list[AuditTelemetryEntry]
+    agent_tool_traces: list[AuditToolTraceEntry]
+    hitl_decisions: list[AuditHitlDecisionEntry]
+    pii_redactions_count: int = Field(..., ge=0)
+    compliance_authority: str = Field(..., min_length=1)

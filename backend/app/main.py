@@ -6,18 +6,20 @@ from contextlib import asynccontextmanager
 import json
 from typing import AsyncIterator
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
 from backend.app.agents.graph import close_checkpointer, open_checkpointer
 from backend.app.agents.service import (
+    CrossTenantAccessError,
     IncidentConflictError,
     IncidentNotFoundError,
     get_incident_orchestrator,
 )
 from backend.app.config import Settings, get_settings
 from backend.app.db.session import get_session_factory, reset_db_engine
+from backend.app.routers.auth import router as auth_router
 from backend.app.routers.incidents import router as incidents_router
 from backend.app.routers.routing import router as routing_router
 from backend.app.schemas.protocol import (
@@ -27,6 +29,7 @@ from backend.app.schemas.protocol import (
     RISK_ENGINE_EVENT_ADAPTER,
     SessionReadyEvent,
 )
+from backend.app.security.auth import WebSocketAuthError, authenticate_websocket
 
 
 async def _send_ws_error(
@@ -82,6 +85,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    fastapi_app.include_router(auth_router)
     fastapi_app.include_router(routing_router)
     fastapi_app.include_router(incidents_router)
 
@@ -100,9 +104,23 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         websocket: WebSocket,
         incident_id: str,
     ) -> None:
-        """Accept incident WebSocket session, stream live events, handle HITL frames."""
-        orchestrator = get_incident_orchestrator()
+        """Authenticate WebSocket client via JWT, stream live events, guard HITL."""
         active_settings = app_settings or get_settings()
+        try:
+            principal = authenticate_websocket(
+                websocket,
+                app_settings=active_settings,
+            )
+        except WebSocketAuthError:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        orchestrator = get_incident_orchestrator()
+        owner_tenant = orchestrator.get_incident_tenant(incident_id)
+        if owner_tenant is not None and owner_tenant != principal.tenant_id:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
         await orchestrator.ws_manager.connect(incident_id, websocket)
 
         scenario_id = orchestrator.get_site_id(incident_id) or "default"
@@ -151,13 +169,29 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
                     isinstance(validated_event, HitlDecisionEvent)
                     and orchestrator.has_incident(incident_id)
                 ):
+                    if principal.role != "COMMANDER":
+                        await _send_ws_error(
+                            websocket=websocket,
+                            incident_id=incident_id,
+                            code="FORBIDDEN_ROLE",
+                            message="OBSERVER role cannot authorize HITL decisions.",
+                            details=f"role={principal.role}",
+                        )
+                        continue
+
                     try:
                         await orchestrator.submit_hitl_decision(
                             incident_id=incident_id,
                             decision=validated_event.decision,
                             commander_note=validated_event.commander_note,
+                            tenant_id=principal.tenant_id,
+                            commander_id=principal.sub,
                         )
-                    except (IncidentConflictError, IncidentNotFoundError) as exc:
+                    except (
+                        IncidentConflictError,
+                        IncidentNotFoundError,
+                        CrossTenantAccessError,
+                    ) as exc:
                         await _send_ws_error(
                             websocket=websocket,
                             incident_id=incident_id,

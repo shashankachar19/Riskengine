@@ -14,26 +14,53 @@ import sys
 from fastapi.testclient import TestClient
 
 from backend.app.agents.service import reset_incident_orchestrator
+from backend.app.config import get_settings
+from backend.app.db.session import reset_db_engine
 from backend.app.main import create_app
 
 
-def run_ollama_smoke_check(site_id: str, model: str, base_url: str) -> int:
-    """Exercise live Ollama ChatOpenAI + real .graphml routing + HITL resume."""
+def run_ollama_smoke_check(
+    site_id: str,
+    model: str,
+    base_url: str,
+    tenant_id: str = "tenant-smoke",
+) -> int:
+    """Exercise live Ollama ChatOpenAI + DB persistence + RBAC + HITL resume."""
     os.environ["LLM_PROVIDER"] = "ollama"
     os.environ["OLLAMA_MODEL"] = model
     os.environ["OLLAMA_BASE_URL"] = base_url
+    os.environ.setdefault("ENABLE_DEMO_AUTH", "true")
 
+    reset_db_engine()
     reset_incident_orchestrator()
     app = create_app()
 
     print(
-        f"[Ollama Smoke] site={site_id}, model={model}, base_url={base_url}",
+        f"[Ollama Smoke] site={site_id}, model={model}, base_url={base_url}, "
+        f"tenant={tenant_id}",
         flush=True,
     )
 
     try:
         with TestClient(app) as client:
-            created = client.post("/api/incidents", json={"site_id": site_id})
+            tok_resp = client.post(
+                "/api/auth/demo-token",
+                json={
+                    "role": "COMMANDER",
+                    "tenant_id": tenant_id,
+                    "username": "smoke-commander",
+                },
+            )
+            tok_resp.raise_for_status()
+            headers = {
+                "Authorization": f"Bearer {tok_resp.json()['access_token']}"
+            }
+
+            created = client.post(
+                "/api/incidents",
+                json={"site_id": site_id},
+                headers=headers,
+            )
             created.raise_for_status()
             incident = created.json()
             incident_id = incident["incident_id"]
@@ -44,7 +71,11 @@ def run_ollama_smoke_check(site_id: str, model: str, base_url: str) -> int:
                 flush=True,
             )
 
-            triggered = client.post(f"/api/incidents/{incident_id}/trigger", json={})
+            triggered = client.post(
+                f"/api/incidents/{incident_id}/trigger",
+                json={},
+                headers=headers,
+            )
             triggered.raise_for_status()
             paused = triggered.json()
             print(
@@ -61,6 +92,7 @@ def run_ollama_smoke_check(site_id: str, model: str, base_url: str) -> int:
                         "Avoid alternate midpoint junction; expand perimeter."
                     ),
                 },
+                headers=headers,
             )
             rejected.raise_for_status()
             replanned = rejected.json()
@@ -77,20 +109,28 @@ def run_ollama_smoke_check(site_id: str, model: str, base_url: str) -> int:
                     "decision": "approve",
                     "commander_note": "Smoke check authorized dispatch.",
                 },
+                headers=headers,
             )
             approved.raise_for_status()
             resolved = approved.json()
+            audit = client.get(
+                f"/api/incidents/{incident_id}/audit",
+                headers=headers,
+            )
+            audit.raise_for_status()
+            audit_data = audit.json()
             print(
                 f"4. Resolved status={resolved['status']} | "
                 f"audit_id={resolved['audit_id']} | "
-                f"resolution={resolved['resolution']}",
+                f"traces={len(audit_data['agent_tool_traces'])} | "
+                f"pii_redactions={audit_data['pii_redactions_count']}",
                 flush=True,
             )
     except Exception as exc:
         print(
             f"[Ollama Smoke ERROR] {type(exc).__name__}: {exc}\n"
             f"Ensure Ollama is running (`ollama serve`) and model `{model}` "
-            "is pulled (`ollama pull qwen2.5:7b-instruct`).",
+            "is pulled.",
             file=sys.stderr,
         )
         return 1
@@ -99,7 +139,8 @@ def run_ollama_smoke_check(site_id: str, model: str, base_url: str) -> int:
 
 
 def main() -> int:
-    """Parse CLI arguments and run the live Ollama smoke check."""
+    """Parse CLI arguments cleanly respecting active OLLAMA_MODEL settings."""
+    settings = get_settings()
     parser = argparse.ArgumentParser(
         description="Verify live RiskEngine LangGraph + Ollama + HITL-409 flow."
     )
@@ -110,19 +151,25 @@ def main() -> int:
     )
     parser.add_argument(
         "--model",
-        default="qwen2.5:7b-instruct",
-        help="Ollama model name (default: qwen2.5:7b-instruct).",
+        default=settings.ollama_model,
+        help=f"Ollama model name (default from env/settings: {settings.ollama_model}).",
     )
     parser.add_argument(
         "--base-url",
-        default="http://localhost:11434",
-        help="Ollama server base URL (default: http://localhost:11434).",
+        default=settings.ollama_base_url,
+        help=f"Ollama server base URL (default: {settings.ollama_base_url}).",
+    )
+    parser.add_argument(
+        "--tenant",
+        default="tenant-smoke",
+        help="Tenant ID for demo token auth (default: tenant-smoke).",
     )
     args = parser.parse_args()
     return run_ollama_smoke_check(
         site_id=args.site,
         model=args.model,
         base_url=args.base_url,
+        tenant_id=args.tenant,
     )
 
 

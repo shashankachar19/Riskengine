@@ -156,3 +156,91 @@ export interface HealthResponse {
   version: string;
   llm_provider: LlmProvider;
 }
+
+export type AuthRole = 'COMMANDER' | 'OBSERVER';
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: 'bearer';
+  role: AuthRole;
+  tenant_id: string;
+  sub: string;
+  expires_in_seconds: number;
+}
+
+export interface InjectBlockageRequest {
+  /** GeoJSON longitude in [-180, 180]. */
+  lng: number;
+  /** GeoJSON latitude in [-90, 90]. */
+  lat: number;
+  radius_m?: number;
+  label?: string;
+}
+
+export interface TelemetryIngestionRequest {
+  sensor_id: string;
+  metric_name: string;
+  reading_value: number;
+  unit: string;
+  sector_id?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface AuditTelemetryEntry {
+  id: number;
+  sensor_id: string;
+  metric_name: string;
+  value: number;
+  unit: string;
+  threshold: number;
+  breached: boolean;
+  recorded_at: string | null;
+}
+
+export interface AuditToolTraceEntry {
+  id: number;
+  agent_name: string;
+  tool_name: string;
+  args_summary: string;
+  result_summary: string;
+  latency_ms: number;
+  created_at: string | null;
+}
+
+export interface AuditHitlDecisionEntry {
+  id: number;
+  commander_id: string;
+  decision: HitlDecisionType | string;
+  commander_note: string;
+  decided_at: string | null;
+}
+
+export interface AuditIncidentSummary {
+  id: string;
+  tenant_id: string;
+  site_id: string;
+  status: string;
+  origin: GeoJsonLngLat | null;
+  destination: GeoJsonLngLat | null;
+  primary_route: Record<string, unknown> | null;
+  alternate_route: Record<string, unknown> | null;
+  proposal: Record<string, unknown> | null;
+  commander_note: string;
+  replan_count: number;
+  exposed_crew_count: number;
+  response_time_s: number | null;
+  replan_latency_s: number | null;
+  pii_redactions_count: number;
+  audit_id: string | null;
+  created_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface AuditReportResponse {
+  incident: AuditIncidentSummary;
+  telemetry_events: AuditTelemetryEntry[];
+  agent_tool_traces: AuditToolTraceEntry[];
+  hitl_decisions: AuditHitlDecisionEntry[];
+  pii_redactions_count: number;
+  compliance_authority: string;
+}

@@ -1,9 +1,10 @@
-"""In-memory WebSocket connection manager and LangGraph incident orchestrator."""
+"""WebSocket connection manager and DB-persisted LangGraph incident orchestrator."""
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -18,12 +19,17 @@ from backend.app.agents.graph import (
     reset_checkpointer,
 )
 from backend.app.agents.tools import get_site_telemetry_profile, run_compute_route
+from backend.app.db.repository import IncidentRepository
+from backend.app.db.session import get_session_factory
 from backend.app.routing.sites import SITE_CONFIGS
 from backend.app.routing.solver import UnknownSiteError
 from backend.app.schemas.incidents import (
+    AuditReportResponse,
     CreateIncidentRequest,
     IncidentStateResponse,
+    InjectBlockageRequest,
     RoutePayloadResponse,
+    TelemetryIngestionRequest,
     ToolTraceResponse,
     TriggerIncidentRequest,
 )
@@ -34,14 +40,19 @@ from backend.app.schemas.protocol import (
     PrimaryVsAlternateDelta,
     RISK_ENGINE_EVENT_ADAPTER,
 )
+from backend.app.security.sanitizer import sanitize_commander_note, sanitize_payload, sanitize_text
 
 
 class IncidentNotFoundError(KeyError):
-    """Raised when an incident_id does not exist in active orchestrator state."""
+    """Raised when an incident_id does not exist in persistence or memory."""
 
 
 class IncidentConflictError(RuntimeError):
     """Raised when an operation violates current incident lifecycle state."""
+
+
+class CrossTenantAccessError(PermissionError):
+    """Raised when a caller attempts to access another tenant's incident."""
 
 
 class ConnectionManager:
@@ -87,9 +98,10 @@ class ConnectionManager:
 
 @dataclass
 class IncidentRecord:
-    """Mutable session container tracked per incident thread."""
+    """Mutable session cache tracked alongside database persistence."""
 
     incident_id: str
+    tenant_id: str
     site_id: str
     origin: GeoJsonLngLat
     destination: GeoJsonLngLat
@@ -100,6 +112,7 @@ class IncidentRecord:
     commander_note: str = ""
     replan_count: int = 0
     exposed_crew_count: int = 0
+    pii_redactions_count: int = 0
     tool_traces: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     audit_id: str | None = None
@@ -108,36 +121,127 @@ class IncidentRecord:
 
 
 class IncidentOrchestrator:
-    """Coordinates REST/WS triggers, LangGraph streams, and HITL resumption."""
+    """Coordinates RBAC-scoped triggers, LangGraph streams, and DB audits."""
 
     def __init__(self) -> None:
         self.ws_manager = ConnectionManager()
         self._incidents: dict[str, IncidentRecord] = {}
-        self._graph = build_incident_graph(checkpointer=get_checkpointer())
+        self._bound_checkpointer = get_checkpointer()
+        self._graph = build_incident_graph(checkpointer=self._bound_checkpointer)
+
+    def _active_graph(self) -> Any:
+        """Return compiled StateGraph synchronized with active checkpointer."""
+        cp = get_checkpointer()
+        if cp is not self._bound_checkpointer:
+            self._bound_checkpointer = cp
+            self._graph = build_incident_graph(checkpointer=cp)
+        return self._graph
+
+    def _repository(self) -> IncidentRepository:
+        """Construct repository bound to the currently active SQLAlchemy Engine."""
+        return IncidentRepository(get_session_factory())
 
     def reset(self) -> None:
-        """Reset active incidents, WebSocket registry, and InMemorySaver."""
+        """Clear in-memory caches and reset checkpointer between tests."""
         self._incidents.clear()
         self.ws_manager.clear()
         reset_checkpointer()
-        self._graph = build_incident_graph(checkpointer=get_checkpointer())
+        self._bound_checkpointer = get_checkpointer()
+        self._graph = build_incident_graph(checkpointer=self._bound_checkpointer)
 
     def has_incident(self, incident_id: str) -> bool:
-        """Return True if incident_id has been initialized."""
-        return incident_id in self._incidents
+        """Return True if incident_id exists in memory cache or DB."""
+        if incident_id in self._incidents:
+            return True
+        return self._repository().get_incident_tenant(incident_id) is not None
+
+    def get_incident_tenant(self, incident_id: str) -> str | None:
+        """Return owning tenant_id for incident_id without exposing incident data."""
+        cached = self._incidents.get(incident_id)
+        if cached is not None:
+            return cached.tenant_id
+        return self._repository().get_incident_tenant(incident_id)
 
     def get_site_id(self, incident_id: str) -> str | None:
-        """Return configured site_id for an incident if present."""
-        record = self._incidents.get(incident_id)
-        return record.site_id if record is not None else None
+        """Return configured site_id for incident_id if present."""
+        cached = self._incidents.get(incident_id)
+        if cached is not None:
+            return cached.site_id
+        owner = self._repository().get_incident_tenant(incident_id)
+        if owner is None:
+            return None
+        row = self._repository().get_incident(incident_id, tenant_id=owner)
+        return row.site_id if row is not None else None
 
-    def _require_record(self, incident_id: str) -> IncidentRecord:
-        record = self._incidents.get(incident_id)
-        if record is None:
-            raise IncidentNotFoundError(
-                f"Unknown incident_id '{incident_id}'."
+    def _load_or_require_record(
+        self,
+        incident_id: str,
+        tenant_id: str,
+    ) -> IncidentRecord:
+        """Return cached or DB-hydrated IncidentRecord enforcing tenant_id ownership."""
+        cached = self._incidents.get(incident_id)
+        if cached is not None:
+            if cached.tenant_id != tenant_id:
+                raise CrossTenantAccessError(
+                    "Cross-tenant access denied for this incident."
+                )
+            return cached
+
+        repo = self._repository()
+        owner_tenant = repo.get_incident_tenant(incident_id)
+        if owner_tenant is None:
+            raise IncidentNotFoundError(f"Unknown incident_id '{incident_id}'.")
+        if owner_tenant != tenant_id:
+            raise CrossTenantAccessError(
+                "Cross-tenant access denied for this incident."
             )
-        return record
+
+        bundle = repo.get_audit_bundle(incident_id, tenant_id=tenant_id)
+        if bundle is None:
+            raise IncidentNotFoundError(f"Unknown incident_id '{incident_id}'.")
+
+        inc = bundle["incident"]
+        origin_raw = inc["origin"] or [0.0, 0.0]
+        dest_raw = inc["destination"] or [0.0, 0.0]
+        resolution_payload = (
+            {
+                "audit_id": inc["audit_id"],
+                "response_time_s": inc["response_time_s"],
+                "replan_latency_s": inc["replan_latency_s"],
+                "tool_calls_count": len(bundle["agent_tool_traces"]),
+            }
+            if inc["status"] == "RESOLVED"
+            else None
+        )
+        hydrated = IncidentRecord(
+            incident_id=inc["id"],
+            tenant_id=inc["tenant_id"],
+            site_id=inc["site_id"],
+            origin=(float(origin_raw[0]), float(origin_raw[1])),
+            destination=(float(dest_raw[0]), float(dest_raw[1])),
+            status=inc["status"],
+            primary_route=inc["primary_route"],
+            alternate_route=inc["alternate_route"],
+            proposal=inc["proposal"],
+            commander_note=inc["commander_note"],
+            replan_count=int(inc["replan_count"]),
+            exposed_crew_count=int(inc["exposed_crew_count"]),
+            pii_redactions_count=int(inc["pii_redactions_count"]),
+            tool_traces=[
+                {
+                    "tool_name": tr["tool_name"],
+                    "args_summary": tr["args_summary"],
+                    "result_summary": tr["result_summary"],
+                    "latency_ms": tr["latency_ms"],
+                }
+                for tr in bundle["agent_tool_traces"]
+            ],
+            events=[],
+            audit_id=inc["audit_id"],
+            resolution=resolution_payload,
+        )
+        self._incidents[incident_id] = hydrated
+        return hydrated
 
     def _to_response(self, record: IncidentRecord) -> IncidentStateResponse:
         primary = (
@@ -156,6 +260,7 @@ class IncidentOrchestrator:
         ]
         return IncidentStateResponse(
             incident_id=record.incident_id,
+            tenant_id=record.tenant_id,
             site_id=record.site_id,
             status=record.status,
             origin=record.origin,
@@ -166,6 +271,7 @@ class IncidentOrchestrator:
             commander_note=record.commander_note,
             replan_count=record.replan_count,
             exposed_crew_count=record.exposed_crew_count,
+            pii_redactions_count=record.pii_redactions_count,
             tool_traces=traces,
             events=list(record.events),
             audit_id=record.audit_id,
@@ -175,8 +281,10 @@ class IncidentOrchestrator:
     async def create_incident(
         self,
         payload: CreateIncidentRequest,
+        *,
+        tenant_id: str,
     ) -> IncidentStateResponse:
-        """Initialize incident state and compute baseline ground route."""
+        """Initialize and persist incident state with baseline ground route."""
         site = SITE_CONFIGS.get(payload.site_id)
         if site is None:
             known = ", ".join(sorted(SITE_CONFIGS.keys()))
@@ -186,7 +294,7 @@ class IncidentOrchestrator:
 
         profile = get_site_telemetry_profile(payload.site_id)
         incident_id = payload.incident_id or f"inc-{payload.site_id}-{uuid4().hex[:8]}"
-        if incident_id in self._incidents:
+        if self.has_incident(incident_id):
             raise IncidentConflictError(
                 f"Incident '{incident_id}' already exists."
             )
@@ -200,44 +308,101 @@ class IncidentOrchestrator:
             blocked_points=[],
             allow_aerial_fallback=True,
         )
+        primary_dict = {
+            "site_id": primary_res.site_id,
+            "route_id": primary_res.route_id,
+            "route_label": primary_res.route_label,
+            "coordinates": [list(pt) for pt in primary_res.coordinates],
+            "distance_km": primary_res.distance_km,
+            "eta_seconds": primary_res.eta_seconds,
+            "mode": primary_res.mode,
+            "blocked_edges_count": primary_res.blocked_edges_count,
+            "ground_reachable": primary_res.ground_reachable,
+        }
+        exposed_count = profile.sector_crew[profile.default_sector]
+
+        self._repository().create_incident(
+            incident_id=incident_id,
+            tenant_id=tenant_id,
+            site_id=payload.site_id,
+            status="OPERATIONAL",
+            origin=list(origin),
+            destination=list(destination),
+            primary_route=primary_dict,
+            exposed_crew_count=exposed_count,
+        )
 
         record = IncidentRecord(
             incident_id=incident_id,
+            tenant_id=tenant_id,
             site_id=payload.site_id,
             origin=origin,
             destination=destination,
             status="OPERATIONAL",
-            primary_route={
-                "site_id": primary_res.site_id,
-                "route_id": primary_res.route_id,
-                "route_label": primary_res.route_label,
-                "coordinates": [list(pt) for pt in primary_res.coordinates],
-                "distance_km": primary_res.distance_km,
-                "eta_seconds": primary_res.eta_seconds,
-                "mode": primary_res.mode,
-                "blocked_edges_count": primary_res.blocked_edges_count,
-                "ground_reachable": primary_res.ground_reachable,
-            },
-            exposed_crew_count=profile.sector_crew[profile.default_sector],
+            primary_route=primary_dict,
+            exposed_crew_count=exposed_count,
         )
         self._incidents[incident_id] = record
         return self._to_response(record)
 
-    def get_incident(self, incident_id: str) -> IncidentStateResponse:
-        """Return current serialized snapshot for incident_id."""
-        record = self._require_record(incident_id)
+    def get_incident(
+        self,
+        incident_id: str,
+        *,
+        tenant_id: str,
+    ) -> IncidentStateResponse:
+        """Return serialized snapshot after checking tenant ownership."""
+        record = self._load_or_require_record(incident_id, tenant_id)
         return self._to_response(record)
+
+    def get_audit_report(
+        self,
+        incident_id: str,
+        *,
+        tenant_id: str,
+    ) -> AuditReportResponse:
+        """Fetch database-backed compliance audit report strictly scoped to tenant."""
+        repo = self._repository()
+        owner = repo.get_incident_tenant(incident_id)
+        if owner is None:
+            raise IncidentNotFoundError(f"Unknown incident_id '{incident_id}'.")
+        if owner != tenant_id:
+            raise CrossTenantAccessError(
+                "Cross-tenant access denied for incident audit report."
+            )
+
+        bundle = repo.get_audit_bundle(incident_id, tenant_id=tenant_id)
+        if bundle is None:
+            raise IncidentNotFoundError(f"Unknown incident_id '{incident_id}'.")
+
+        site_id = bundle["incident"]["site_id"]
+        profile = get_site_telemetry_profile(site_id)
+        return AuditReportResponse(
+            incident=bundle["incident"],
+            telemetry_events=bundle["telemetry_events"],
+            agent_tool_traces=bundle["agent_tool_traces"],
+            hitl_decisions=bundle["hitl_decisions"],
+            pii_redactions_count=int(
+                bundle["incident"]["pii_redactions_count"]
+            ),
+            compliance_authority=profile.authority,
+        )
 
     async def _run_graph_stream(
         self,
         record: IncidentRecord,
         graph_input: Any,
+        *,
+        record_breach_telemetry: bool = True,
+        extra_redactions: int = 0,
     ) -> IncidentStateResponse:
-        """Execute graph stream, validate every emitted frame, and emit HITL-409 cleanly."""
+        """Execute graph stream, broadcast WS frames, and persist DB audit state."""
+        repo = self._repository()
+        graph = self._active_graph()
         config = {"configurable": {"thread_id": record.incident_id}}
         saw_interrupt = False
 
-        async for mode, chunk in self._graph.astream(
+        async for mode, chunk in graph.astream(
             graph_input,
             config=config,
             stream_mode=["updates", "custom"],
@@ -247,6 +412,31 @@ class IncidentOrchestrator:
                 serialized = validated.model_dump(mode="json")
                 record.events.append(serialized)
                 await self.ws_manager.broadcast(record.incident_id, serialized)
+
+                ev_type = serialized["type"]
+                if ev_type == "TOOL_CALL":
+                    repo.record_tool_trace(
+                        incident_id=record.incident_id,
+                        tenant_id=record.tenant_id,
+                        agent_name=serialized["agent_name"],
+                        tool_name=serialized["tool_name"],
+                        args_summary=serialized["args_summary"],
+                        result_summary=serialized["result_summary"],
+                        latency_ms=float(serialized["latency_ms"]),
+                    )
+                elif ev_type == "TELEMETRY_BREACH" and record_breach_telemetry:
+                    val = float(serialized["reading_value"])
+                    thresh = float(serialized["threshold_value"])
+                    repo.record_telemetry_event(
+                        incident_id=record.incident_id,
+                        tenant_id=record.tenant_id,
+                        sensor_id=serialized["sensor_id"],
+                        metric_name=serialized["metric_name"],
+                        value=val,
+                        unit=serialized["unit"],
+                        threshold=thresh,
+                        breached=val >= thresh,
+                    )
             elif (
                 mode == "updates"
                 and isinstance(chunk, dict)
@@ -254,7 +444,7 @@ class IncidentOrchestrator:
             ):
                 saw_interrupt = True
 
-        snapshot = await self._graph.aget_state(config)
+        snapshot = await graph.aget_state(config)
         values = dict(snapshot.values or {})
         pending_interrupts = tuple(getattr(snapshot, "interrupts", ()) or ())
 
@@ -292,69 +482,120 @@ class IncidentOrchestrator:
         record.exposed_crew_count = int(
             values.get("exposed_crew_count", record.exposed_crew_count)
         )
+        record.pii_redactions_count = max(
+            record.pii_redactions_count + extra_redactions,
+            int(values.get("pii_redactions_count", 0)) + extra_redactions,
+        )
         record.tool_traces = list(values.get("tool_traces", record.tool_traces))
         record.audit_id = values.get("audit_id", record.audit_id)
         record.resolution = values.get("resolution", record.resolution)
 
+        if record.status == "RESOLVED" and record.resolution is not None:
+            repo.update_incident_resolution(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                status=record.status,
+                replan_count=record.replan_count,
+                response_time_s=float(record.resolution["response_time_s"]),
+                replan_latency_s=float(record.resolution["replan_latency_s"]),
+                pii_redactions_count=record.pii_redactions_count,
+                audit_id=record.audit_id,
+                resolved_at=datetime.now(timezone.utc),
+                alternate_route=record.alternate_route,
+                proposal=record.proposal,
+                commander_note=record.commander_note,
+            )
+        else:
+            repo.update_incident_progress(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                status=record.status,
+                alternate_route=record.alternate_route,
+                proposal=record.proposal,
+                commander_note=record.commander_note,
+                replan_count=record.replan_count,
+                exposed_crew_count=record.exposed_crew_count,
+                replan_latency_s=float(values.get("replan_latency_s", 0.0001)),
+                pii_redactions_count=record.pii_redactions_count,
+            )
+
         return self._to_response(record)
+
+    async def _trigger_unlocked(
+        self,
+        record: IncidentRecord,
+        payload: TriggerIncidentRequest,
+        *,
+        record_breach_telemetry: bool = True,
+        extra_redactions: int = 0,
+    ) -> IncidentStateResponse:
+        if record.status != "OPERATIONAL":
+            raise IncidentConflictError(
+                f"Incident '{record.incident_id}' is '{record.status}' and "
+                "cannot be re-triggered."
+            )
+
+        site = SITE_CONFIGS[record.site_id]
+        profile = get_site_telemetry_profile(record.site_id)
+
+        sensor_dict: dict[str, Any] = {}
+        if payload.sensor_reading is not None:
+            sensor_dict = {
+                k: v
+                for k, v in payload.sensor_reading.model_dump().items()
+                if v is not None
+            }
+
+        if payload.blocked_points is None:
+            blocked_list = [
+                {
+                    "lng": site.default_hazard_point[0],
+                    "lat": site.default_hazard_point[1],
+                    "radius_m": profile.default_hazard_radius_m,
+                }
+            ]
+        else:
+            blocked_list = [pt.model_dump() for pt in payload.blocked_points]
+
+        initial_state = build_initial_incident_state(
+            incident_id=record.incident_id,
+            site_id=record.site_id,
+            origin=record.origin,
+            destination=record.destination,
+            sensor_reading=sensor_dict,
+            blocked_points=blocked_list,
+            primary_route=record.primary_route,
+        )
+        return await self._run_graph_stream(
+            record,
+            initial_state,
+            record_breach_telemetry=record_breach_telemetry,
+            extra_redactions=extra_redactions,
+        )
 
     async def trigger_incident(
         self,
         incident_id: str,
         payload: TriggerIncidentRequest,
+        *,
+        tenant_id: str,
     ) -> IncidentStateResponse:
         """Start the 5-agent workflow on incident_id up to HITL-409 pause."""
-        record = self._require_record(incident_id)
+        record = self._load_or_require_record(incident_id, tenant_id)
         async with record.lock:
-            if record.status != "OPERATIONAL":
-                raise IncidentConflictError(
-                    f"Incident '{incident_id}' is '{record.status}' and "
-                    "cannot be re-triggered."
-                )
-
-            site = SITE_CONFIGS[record.site_id]
-            profile = get_site_telemetry_profile(record.site_id)
-
-            sensor_dict: dict[str, Any] = {}
-            if payload.sensor_reading is not None:
-                sensor_dict = {
-                    k: v
-                    for k, v in payload.sensor_reading.model_dump().items()
-                    if v is not None
-                }
-
-            if payload.blocked_points is None:
-                blocked_list = [
-                    {
-                        "lng": site.default_hazard_point[0],
-                        "lat": site.default_hazard_point[1],
-                        "radius_m": profile.default_hazard_radius_m,
-                    }
-                ]
-            else:
-                blocked_list = [
-                    pt.model_dump() for pt in payload.blocked_points
-                ]
-
-            initial_state = build_initial_incident_state(
-                incident_id=record.incident_id,
-                site_id=record.site_id,
-                origin=record.origin,
-                destination=record.destination,
-                sensor_reading=sensor_dict,
-                blocked_points=blocked_list,
-                primary_route=record.primary_route,
-            )
-            return await self._run_graph_stream(record, initial_state)
+            return await self._trigger_unlocked(record, payload)
 
     async def submit_hitl_decision(
         self,
         incident_id: str,
         decision: HitlDecisionType,
         commander_note: str = "",
+        *,
+        tenant_id: str,
+        commander_id: str = "COMMANDER",
     ) -> IncidentStateResponse:
-        """Resume a paused HITL-409 checkpoint via Command(resume=...)."""
-        record = self._require_record(incident_id)
+        """Persist human decision and resume checkpointed HITL-409 execution."""
+        record = self._load_or_require_record(incident_id, tenant_id)
         async with record.lock:
             if record.status != "AWAITING_APPROVAL":
                 raise IncidentConflictError(
@@ -362,14 +603,152 @@ class IncidentOrchestrator:
                     "AWAITING_APPROVAL."
                 )
 
+            note_san = sanitize_commander_note(commander_note)
+            sanitized_note = note_san.text or commander_note
+            self._repository().record_hitl_decision(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                commander_id=sanitize_text(commander_id).text,
+                decision=decision,
+                commander_note=sanitized_note,
+            )
+
             return await self._run_graph_stream(
                 record,
                 Command(
                     resume={
                         "decision": decision,
-                        "commander_note": commander_note,
+                        "commander_note": sanitized_note,
                     }
                 ),
+                extra_redactions=note_san.redactions_count,
+            )
+
+    async def ingest_telemetry(
+        self,
+        incident_id: str,
+        payload: TelemetryIngestionRequest,
+        *,
+        tenant_id: str,
+    ) -> IncidentStateResponse:
+        """Persist live sensor reading and auto-trigger LangGraph on threshold breach."""
+        record = self._load_or_require_record(incident_id, tenant_id)
+        async with record.lock:
+            profile = get_site_telemetry_profile(record.site_id)
+            sanitized_meta = sanitize_payload(payload.metadata)
+            sensor_san = sanitize_text(payload.sensor_id)
+            metric_san = sanitize_text(payload.metric_name)
+            sector_san = sanitize_text(payload.sector_id)
+            redactions = (
+                sanitized_meta.redactions_count
+                + sensor_san.redactions_count
+                + metric_san.redactions_count
+                + sector_san.redactions_count
+            )
+
+            breached = payload.reading_value >= profile.threshold_value
+            self._repository().record_telemetry_event(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                sensor_id=sensor_san.text,
+                metric_name=metric_san.text,
+                value=payload.reading_value,
+                unit=payload.unit,
+                threshold=profile.threshold_value,
+                breached=breached,
+            )
+            record.pii_redactions_count += redactions
+            self._repository().update_incident_progress(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                status=record.status,
+                pii_redactions_count=record.pii_redactions_count,
+            )
+
+            if breached and record.status == "OPERATIONAL":
+                from backend.app.schemas.incidents import SensorBreachInput
+
+                trigger_req = TriggerIncidentRequest(
+                    sensor_reading=SensorBreachInput(
+                        sensor_id=sensor_san.text,
+                        metric_name=metric_san.text,
+                        reading_value=payload.reading_value,
+                        unit=payload.unit,
+                        sector_id=sector_san.text,
+                    )
+                )
+                return await self._trigger_unlocked(
+                    record,
+                    trigger_req,
+                    record_breach_telemetry=False,
+                )
+
+            return self._to_response(record)
+
+    async def inject_blockage(
+        self,
+        incident_id: str,
+        payload: InjectBlockageRequest,
+        *,
+        tenant_id: str,
+    ) -> IncidentStateResponse:
+        """Persist clicked hazard coordinate, recompute graph bypass, pause at HITL-409."""
+        record = self._load_or_require_record(incident_id, tenant_id)
+        async with record.lock:
+            if record.status in ("RESOLVED", "FAILED"):
+                raise IncidentConflictError(
+                    f"Cannot inject hazard on incident in '{record.status}' state."
+                )
+
+            label_san = sanitize_commander_note(payload.label)
+            self._repository().record_telemetry_event(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                sensor_id="MAP-CLICK-BLOCKAGE",
+                metric_name="corridor_blockage_radius",
+                value=payload.radius_m,
+                unit="m",
+                threshold=0.0,
+                breached=True,
+            )
+
+            injected_point = {
+                "lng": payload.lng,
+                "lat": payload.lat,
+                "radius_m": payload.radius_m,
+            }
+
+            if record.status == "OPERATIONAL":
+                from backend.app.schemas.routing import BlockedPointRequest
+
+                return await self._trigger_unlocked(
+                    record,
+                    TriggerIncidentRequest(
+                        blocked_points=[
+                            BlockedPointRequest(
+                                lng=payload.lng,
+                                lat=payload.lat,
+                                radius_m=payload.radius_m,
+                            )
+                        ]
+                    ),
+                    extra_redactions=label_san.redactions_count,
+                )
+
+            note = (
+                f"Live hazard injected at [{payload.lng:.5f}, {payload.lat:.5f}]: "
+                f"{label_san.text}."
+            )
+            return await self._run_graph_stream(
+                record,
+                Command(
+                    resume={
+                        "decision": "reject_replan",
+                        "commander_note": note,
+                        "extra_blocked_points": [injected_point],
+                    }
+                ),
+                extra_redactions=label_san.redactions_count,
             )
 
 

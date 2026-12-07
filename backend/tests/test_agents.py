@@ -456,28 +456,51 @@ def _receive_until_type(websocket: object, target_type: str) -> list[dict]:
 
 
 def test_api_incidents_rest_hitl_lifecycle_and_errors(
+    tmp_path: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify REST /api/incidents lifecycle, HITL-409 reject/approve, and 404/409."""
+    from pathlib import Path
+
+    db_url = f"sqlite:///{(Path(str(tmp_path)) / 'rest_agents.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("LLM_PROVIDER", "mock")
 
     from fastapi.testclient import TestClient
 
     from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
     from backend.app.main import create_app
 
+    reset_db_engine()
     reset_incident_orchestrator()
     app = create_app()
 
     with TestClient(app) as client:
+        tok_resp = client.post(
+            "/api/auth/demo-token",
+            json={
+                "role": "COMMANDER",
+                "tenant_id": "tenant-agents-rest",
+                "username": "cmd-rest",
+            },
+        )
+        assert tok_resp.status_code == 200
+        headers = {"Authorization": f"Bearer {tok_resp.json()['access_token']}"}
+
         # Unknown site -> 404
-        bad_site = client.post("/api/incidents", json={"site_id": "missing-site"})
+        bad_site = client.post(
+            "/api/incidents",
+            json={"site_id": "missing-site"},
+            headers=headers,
+        )
         assert bad_site.status_code == 404
 
         # Initialize Dubai Metro incident
         created = client.post(
             "/api/incidents",
             json={"site_id": "dubai-metro-blue", "incident_id": "inc-rest-01"},
+            headers=headers,
         )
         assert created.status_code == 201
         created_data = created.json()
@@ -489,6 +512,7 @@ def test_api_incidents_rest_hitl_lifecycle_and_errors(
         premature_hitl = client.post(
             "/api/incidents/inc-rest-01/hitl",
             json={"decision": "approve", "commander_note": "Too early"},
+            headers=headers,
         )
         assert premature_hitl.status_code == 409
 
@@ -502,6 +526,7 @@ def test_api_incidents_rest_hitl_lifecycle_and_errors(
                     {"lng": mid_lng, "lat": mid_lat, "radius_m": 120.0}
                 ]
             },
+            headers=headers,
         )
         assert triggered.status_code == 200
         trig_data = triggered.json()
@@ -512,7 +537,7 @@ def test_api_incidents_rest_hitl_lifecycle_and_errors(
         assert "DISPATCH_CONFIRMED" not in trig_types
 
         # GET /api/incidents/{id} reflects paused state
-        fetched = client.get("/api/incidents/inc-rest-01")
+        fetched = client.get("/api/incidents/inc-rest-01", headers=headers)
         assert fetched.status_code == 200
         assert fetched.json()["status"] == "AWAITING_APPROVAL"
 
@@ -523,6 +548,7 @@ def test_api_incidents_rest_hitl_lifecycle_and_errors(
                 "decision": "reject_replan",
                 "commander_note": "Avoid alternate midpoint; widen perimeter.",
             },
+            headers=headers,
         )
         assert rejected.status_code == 200
         rej_data = rejected.json()
@@ -534,6 +560,7 @@ def test_api_incidents_rest_hitl_lifecycle_and_errors(
         approved = client.post(
             "/api/incidents/inc-rest-01/hitl",
             json={"decision": "approve", "commander_note": "Clear for dispatch."},
+            headers=headers,
         )
         assert approved.status_code == 200
         app_data = approved.json()
@@ -546,29 +573,51 @@ def test_api_incidents_rest_hitl_lifecycle_and_errors(
 
 
 def test_websocket_live_streaming_and_hitl_decision_over_socket(
+    tmp_path: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify live WS streaming of agent events and WS HITL_DECISION resume."""
+    from pathlib import Path
+
+    db_url = f"sqlite:///{(Path(str(tmp_path)) / 'ws_agents.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("LLM_PROVIDER", "mock")
 
     from fastapi.testclient import TestClient
 
     from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
     from backend.app.main import create_app
 
+    reset_db_engine()
     reset_incident_orchestrator()
     app = create_app()
 
     with TestClient(app) as client:
+        tok_resp = client.post(
+            "/api/auth/demo-token",
+            json={
+                "role": "COMMANDER",
+                "tenant_id": "tenant-agents-ws",
+                "username": "cmd-ws",
+            },
+        )
+        assert tok_resp.status_code == 200
+        token = tok_resp.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
         created = client.post(
             "/api/incidents",
             json={"site_id": "flood-response", "incident_id": "inc-ws-flood-01"},
+            headers=headers,
         )
         assert created.status_code == 201
         primary_coords = created.json()["primary_route"]["coordinates"]
         mid_lng, mid_lat = primary_coords[len(primary_coords) // 2]
 
-        with client.websocket_connect("/ws/incidents/inc-ws-flood-01") as ws:
+        with client.websocket_connect(
+            f"/ws/incidents/inc-ws-flood-01?token={token}"
+        ) as ws:
             handshake = ws.receive_json()
             RISK_ENGINE_EVENT_ADAPTER.validate_python(handshake)
             assert handshake["type"] == "SESSION_READY"
@@ -582,6 +631,7 @@ def test_websocket_live_streaming_and_hitl_decision_over_socket(
                         {"lng": mid_lng, "lat": mid_lat, "radius_m": 500.0}
                     ]
                 },
+                headers=headers,
             )
             assert trigger_resp.status_code == 200
 

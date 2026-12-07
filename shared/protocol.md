@@ -30,11 +30,15 @@ Returns service readiness, version, and active LLM runtime configuration (`ollam
 }
 ```
 
-### 2.2 Reserved Endpoints (Modules 2–3 Forward Declarations)
-- `POST /api/incidents` — Create a new simulated or live crisis session (`scenario_id`) and initialize graph + LangGraph `thread_id`.
-- `POST /api/incidents/{incident_id}/hazard` — Inject an unscripted click-to-block coordinate or sensor anomaly (`COMMANDER` JWT required).
-- `POST /api/incidents/{incident_id}/hitl` — Submit a `HITL_DECISION` (`approve` or `reject_replan`) to resume a checkpointed LangGraph `interrupt()` (`COMMANDER` JWT required).
-- `GET /api/incidents/{incident_id}/audit` — Retrieve persisted, measured coordination metrics and compliance report payload.
+### 2.2 Incident Orchestration, Auth & Fault-Injection Endpoints (Modules 2–3)
+- `POST /api/auth/demo-token` — Issue a signed HS256 JWT (`role`: `"COMMANDER" | "OBSERVER"`, `tenant_id`, `username`) returning `AuthTokenResponse` when `ENABLE_DEMO_AUTH=true`.
+- `POST /api/incidents` — Create a new tenant-scoped crisis session (`site_id`), persist in DB, and compute primary route (`COMMANDER` JWT required).
+- `POST /api/incidents/{incident_id}/trigger` — Execute 5-node LangGraph workflow until `HITL-409` pause (`COMMANDER` JWT required).
+- `POST /api/incidents/{incident_id}/telemetry` — Persist sensor readings into `telemetry_events` and auto-trigger `HITL-409` on threshold breach (`COMMANDER` JWT required).
+- `POST /api/incidents/{incident_id}/inject-blockage` — Inject clicked `[lng, lat]` GeoJSON blockage (`InjectBlockageRequest`), persist hazard, recompute dynamic detour, and halt at `HITL-409` (`COMMANDER` JWT required).
+- `POST /api/incidents/{incident_id}/hitl` — Submit `HITL_DECISION` (`approve` or `reject_replan`) to resume a checkpointed LangGraph `interrupt()` (`COMMANDER` JWT required).
+- `GET /api/incidents/{incident_id}` — Read tenant-scoped incident snapshot (`COMMANDER` or `OBSERVER` JWT).
+- `GET /api/incidents/{incident_id}/audit` — Retrieve database-persisted `AuditReportResponse` including `telemetry_events`, `agent_tool_traces`, `hitl_decisions`, and `pii_redactions_count` (`COMMANDER` or `OBSERVER` JWT).
 
 ---
 
