@@ -1,0 +1,318 @@
+"""Deterministic telemetry profiles and instrumented geospatial LangChain tools."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import time
+from typing import Any
+
+from langchain_core.tools import tool
+
+from backend.app.routing.sites import SITE_CONFIGS
+from backend.app.routing.solver import (
+    BlockedPoint,
+    ComputedRouteResult,
+    InvalidationResult,
+    UnknownSiteError,
+    compute_route,
+    invalidate_edges_near,
+)
+from backend.app.schemas.protocol import GeoJsonLngLat
+
+
+@dataclass(frozen=True, slots=True)
+class SiteTelemetryProfile:
+    """Canonical sensor thresholds, responder metadata, and anonymized headcounts."""
+
+    site_id: str
+    sensor_id: str
+    metric_name: str
+    default_reading: float
+    threshold_value: float
+    extreme_threshold: float
+    unit: str
+    default_sector: str
+    sector_crew: dict[str, int]
+    backup_unit_id: str
+    backup_unit_label: str
+    authority: str
+    default_hazard_radius_m: float
+
+    @property
+    def total_site_crew(self) -> int:
+        """Return aggregated anonymized workforce across all site sectors."""
+        return sum(self.sector_crew.values())
+
+
+SITE_TELEMETRY_PROFILES: dict[str, SiteTelemetryProfile] = {
+    "mine-crisis": SiteTelemetryProfile(
+        site_id="mine-crisis",
+        sensor_id="GEO-SENSOR-402",
+        metric_name="slope_displacement",
+        default_reading=12.4,
+        threshold_value=10.0,
+        extreme_threshold=15.0,
+        unit="mm",
+        default_sector="S4",
+        sector_crew={"S1": 12, "S4": 17},
+        backup_unit_id="AMB-2",
+        backup_unit_label="Ambulance 2",
+        authority="DGMS",
+        default_hazard_radius_m=75.0,
+    ),
+    "flood-response": SiteTelemetryProfile(
+        site_id="flood-response",
+        sensor_id="RADAR-GAUGE-09",
+        metric_name="river_discharge",
+        default_reading=4820.0,
+        threshold_value=3500.0,
+        extreme_threshold=4500.0,
+        unit="m3/s",
+        default_sector="S4",
+        sector_crew={"S1": 34, "S4": 24},
+        backup_unit_id="AIR-1",
+        backup_unit_label="Rescue Helicopter Air-1",
+        authority="NDMA",
+        default_hazard_radius_m=500.0,
+    ),
+    "metro-collapse": SiteTelemetryProfile(
+        site_id="metro-collapse",
+        sensor_id="PIEZO-SENSOR-108",
+        metric_name="hydrostatic_pressure",
+        default_reading=18.6,
+        threshold_value=15.0,
+        extreme_threshold=20.0,
+        unit="bar",
+        default_sector="S4",
+        sector_crew={"S1": 45, "S4": 19},
+        backup_unit_id="TRU-2",
+        backup_unit_label="Tunnel Rescue Unit 2",
+        authority="BMRCL",
+        default_hazard_radius_m=75.0,
+    ),
+    "dubai-metro-blue": SiteTelemetryProfile(
+        site_id="dubai-metro-blue",
+        sensor_id="PIEZO-DUBAI-07",
+        metric_name="hydrostatic_pressure",
+        default_reading=16.2,
+        threshold_value=12.0,
+        extreme_threshold=18.0,
+        unit="bar",
+        default_sector="S4",
+        sector_crew={"S1": 38, "S4": 14},
+        backup_unit_id="DCD-TRU-2",
+        backup_unit_label="DCD Tunnel Rescue Unit 2",
+        authority="RTA / Dubai Civil Defence (DCD)",
+        default_hazard_radius_m=100.0,
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ToolTraceRecord:
+    """Measured telemetry trace for one deterministic tool invocation."""
+
+    tool_name: str
+    args_summary: str
+    result_summary: str
+    latency_ms: float
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize trace cleanly for JSON checkpoint storage."""
+        return {
+            "tool_name": self.tool_name,
+            "args_summary": self.args_summary,
+            "result_summary": self.result_summary,
+            "latency_ms": self.latency_ms,
+        }
+
+
+def get_site_telemetry_profile(site_id: str) -> SiteTelemetryProfile:
+    """Return site telemetry profile or raise UnknownSiteError."""
+    profile = SITE_TELEMETRY_PROFILES.get(site_id)
+    if profile is None:
+        known = ", ".join(sorted(SITE_CONFIGS.keys()))
+        raise UnknownSiteError(
+            f"Unknown site_id '{site_id}'. Configured sites: {known}."
+        )
+    return profile
+
+
+def _measured_latency_ms(started_counter: float) -> float:
+    """Preserve sub-millisecond precision so valid timings never round to 0.0."""
+    elapsed_ms = (time.perf_counter() - started_counter) * 1000.0
+    return max(round(elapsed_ms, 4), 0.0001)
+
+
+def run_query_exposed_personnel(
+    site_id: str,
+    hazard_zone: str = "S4",
+) -> tuple[dict[str, Any], ToolTraceRecord]:
+    """Return anonymized personnel exposure counts (zero PII) with timing."""
+    t0 = time.perf_counter()
+    profile = get_site_telemetry_profile(site_id)
+    zone_key = hazard_zone.strip() or profile.default_sector
+    exposed_count = profile.sector_crew.get(
+        zone_key, profile.sector_crew[profile.default_sector]
+    )
+    report = {
+        "site_id": site_id,
+        "sector_id": zone_key,
+        "exposed_crew_count": exposed_count,
+        "total_site_crew": profile.total_site_crew,
+        "compliance_authority": profile.authority,
+    }
+    latency_ms = _measured_latency_ms(t0)
+    trace = ToolTraceRecord(
+        tool_name="query_exposed_personnel",
+        args_summary=f"site_id={site_id}, hazard_zone={zone_key}",
+        result_summary=(
+            f"exposed={exposed_count} anonymized personnel; "
+            f"total_site_crew={profile.total_site_crew}"
+        ),
+        latency_ms=latency_ms,
+    )
+    return report, trace
+
+
+def run_invalidate_edges_near(
+    site_id: str,
+    lng: float,
+    lat: float,
+    radius_m: float = 75.0,
+) -> tuple[InvalidationResult, ToolTraceRecord]:
+    """Run Module 1 road-edge invalidation and capture measured latency."""
+    t0 = time.perf_counter()
+    result = invalidate_edges_near(
+        site_id=site_id,
+        lng=lng,
+        lat=lat,
+        radius_m=radius_m,
+    )
+    latency_ms = _measured_latency_ms(t0)
+    trace = ToolTraceRecord(
+        tool_name="invalidate_edges_near",
+        args_summary=(
+            f"site_id={site_id}, coord=[{lng:.5f}, {lat:.5f}], "
+            f"radius_m={radius_m:.1f}"
+        ),
+        result_summary=(
+            f"invalidated={result.invalidated_edges_count} edge(s); "
+            f"snapped={list(result.snapped_blockage_lnglat)}"
+        ),
+        latency_ms=latency_ms,
+    )
+    return result, trace
+
+
+def run_compute_route(
+    site_id: str,
+    origin: GeoJsonLngLat,
+    destination: GeoJsonLngLat,
+    blocked_points: list[BlockedPoint] | None = None,
+    allow_aerial_fallback: bool = True,
+) -> tuple[ComputedRouteResult, ToolTraceRecord]:
+    """Run Module 1 weighted A* solver cleanly with measured latency trace."""
+    t0 = time.perf_counter()
+    points = blocked_points or []
+    result = compute_route(
+        site_id=site_id,
+        origin_lnglat=origin,
+        dest_lnglat=destination,
+        blocked_points=points,
+        allow_aerial_fallback=allow_aerial_fallback,
+    )
+    latency_ms = _measured_latency_ms(t0)
+    trace = ToolTraceRecord(
+        tool_name="compute_route",
+        args_summary=(
+            f"site_id={site_id}, blocked_points={len(points)}, "
+            f"aerial_fallback={allow_aerial_fallback}"
+        ),
+        result_summary=(
+            f"mode={result.mode}, distance_km={result.distance_km}, "
+            f"eta_s={result.eta_seconds}, blocked_edges={result.blocked_edges_count}"
+        ),
+        latency_ms=latency_ms,
+    )
+    return result, trace
+
+
+@tool("query_exposed_personnel")
+def query_exposed_personnel(
+    site_id: str,
+    hazard_zone: str = "S4",
+) -> dict[str, Any]:
+    """Return anonymized personnel exposure headcounts for a hazard sector."""
+    report, _trace = run_query_exposed_personnel(
+        site_id=site_id,
+        hazard_zone=hazard_zone,
+    )
+    return report
+
+
+@tool("invalidate_edges_near")
+def invalidate_edges_near_tool(
+    site_id: str,
+    lng: float,
+    lat: float,
+    radius_m: float = 75.0,
+) -> dict[str, Any]:
+    """Identify road graph edges intersecting a hazard perimeter [lng, lat]."""
+    res, _trace = run_invalidate_edges_near(
+        site_id=site_id,
+        lng=lng,
+        lat=lat,
+        radius_m=radius_m,
+    )
+    return {
+        "site_id": res.site_id,
+        "radius_m": res.radius_m,
+        "invalidated_edges_count": res.invalidated_edges_count,
+        "snapped_blockage_lnglat": list(res.snapped_blockage_lnglat),
+    }
+
+
+@tool("compute_route")
+def compute_route_tool(
+    site_id: str,
+    origin_lng: float,
+    origin_lat: float,
+    dest_lng: float,
+    dest_lat: float,
+    blocked_points: list[dict[str, float]] | None = None,
+    allow_aerial_fallback: bool = True,
+) -> dict[str, Any]:
+    """Compute a dynamic ground bypass or aerial fallback route on site graphs."""
+    parsed_blocks = [
+        BlockedPoint(
+            lng=float(pt["lng"]),
+            lat=float(pt["lat"]),
+            radius_m=float(pt.get("radius_m", 75.0)),
+        )
+        for pt in (blocked_points or [])
+    ]
+    res, _trace = run_compute_route(
+        site_id=site_id,
+        origin=(origin_lng, origin_lat),
+        destination=(dest_lng, dest_lat),
+        blocked_points=parsed_blocks,
+        allow_aerial_fallback=allow_aerial_fallback,
+    )
+    return {
+        "route_id": res.route_id,
+        "route_label": res.route_label,
+        "distance_km": res.distance_km,
+        "eta_seconds": res.eta_seconds,
+        "mode": res.mode,
+        "blocked_edges_count": res.blocked_edges_count,
+        "ground_reachable": res.ground_reachable,
+        "waypoints_count": len(res.coordinates),
+    }
+
+
+ALL_AGENT_TOOLS = [
+    query_exposed_personnel,
+    invalidate_edges_near_tool,
+    compute_route_tool,
+]
