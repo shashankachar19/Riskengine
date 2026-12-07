@@ -47,15 +47,15 @@
 
 ## Phase 3: Tool-Call Logs, HITL-409 Modal, Header Role Pills, Live Audit PDF & E2E Verification
 
-- [~] Task: Upgrade `CommandLog.tsx`, `ApprovalModal.tsx`, `Header.tsx`, and `ImpactReportModal.tsx`
-  - [ ] Update `src/components/CommandLog.tsx` to render structured `TOOL_CALL` cards (`tool_name`, `latency_ms`, `args_summary`, `result_summary`) and PII firewall redaction badges alongside streamed `AGENT_THOUGHT` rows
-  - [ ] Update `src/components/ApprovalModal.tsx` to render live `HITL-409` distance/ETA deltas, `replan_count`, tactical directive textarea (`commanderNote`), `[ REJECT & REPLAN ]` button, `[ AUTHORIZE DYNAMIC REPLAN ]` button, and `OBSERVER` RBAC notice
-  - [ ] Update `src/components/Header.tsx` with `LIVE AGENT` / `OFFLINE SIM` pill, `COMMANDER` / `OBSERVER` switcher, and RBAC toast banner in `CommandCenter.tsx`
-  - [ ] Update `src/components/ImpactReportModal.tsx` and `handleDownloadPDF()` to display real DB-backed `audit_id`, `response_time_s`, `replan_latency_s`, `tool_calls_count`, `pii_redactions_count`, and chronological tool traces / HITL decisions when in Live Mode
+- [x] Task: Upgrade `CommandLog.tsx`, `ApprovalModal.tsx`, `Header.tsx`, and `ImpactReportModal.tsx` (`8960529`)
+  - [x] Update `src/components/CommandLog.tsx` to render structured `TOOL_CALL` cards (`tool_name`, `latency_ms`, `args_summary`, `result_summary`) and PII firewall redaction badges alongside streamed `AGENT_THOUGHT` rows
+  - [x] Update `src/components/ApprovalModal.tsx` to render live `HITL-409` distance/ETA deltas, `replan_count`, tactical directive textarea (`commanderNote`), `[ REJECT & REPLAN ]` button, `[ AUTHORIZE DYNAMIC REPLAN ]` button, and `OBSERVER` RBAC notice
+  - [x] Update `src/components/Header.tsx` with `LIVE AGENT` / `OFFLINE SIM` pill, `COMMANDER` / `OBSERVER` switcher, and RBAC toast banner in `CommandCenter.tsx`
+  - [x] Update `src/components/ImpactReportModal.tsx` and `handleDownloadPDF()` to display real DB-backed `audit_id`, `response_time_s`, `replan_latency_s`, `tool_calls_count`, `pii_redactions_count`, and chronological tool traces / HITL decisions when in Live Mode
 
-- [ ] Task: Run automated unit checks, cross-stack build gates, and live UI-to-Backend E2E check
-  - [ ] Execute temporary local FastAPI (`LLM_PROVIDER=mock`) + Vite end-to-end Playwright verification confirming live connection, streamed `TOOL_CALL` rendering, `INJECT LIVE HAZARD` map click, `reject_replan` -> `approve`, live `ImpactReportModal` metrics, and `OBSERVER` `403` toast, then cleanly shut down both servers
-  - [ ] Confirm `src/scenarios/index.ts` does NOT include `dubai-metro-blue` yet (`3` scenarios only)
-  - [ ] Run `backend\.venv\Scripts\python -m pytest -v`, `npm test`, `npx --no-install tsc --noEmit`, and `npm run build` cleanly with zero background dev servers running
+- [x] Task: Run automated unit checks, cross-stack build gates, and live UI-to-Backend E2E check (`8960529`)
+  - [x] Execute temporary local FastAPI (`LLM_PROVIDER=mock`) + Vite end-to-end Playwright verification confirming live connection, streamed `TOOL_CALL` rendering, `INJECT LIVE HAZARD` map click, `reject_replan` -> `approve`, live `ImpactReportModal` metrics, and `OBSERVER` `403` toast, then cleanly shut down both servers
+  - [x] Confirm `src/scenarios/index.ts` does NOT include `dubai-metro-blue` yet (`3` scenarios only)
+  - [x] Run `backend\.venv\Scripts\python -m pytest -v`, `npm test`, `npx --no-install tsc --noEmit`, and `npm run build` cleanly with zero background dev servers running
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [checkpoint: `8960529`]
