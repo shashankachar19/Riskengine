@@ -2,11 +2,24 @@ import { useSimulation } from '../store/SimContext';
 import { Terminal, AlertTriangle, ShieldAlert, Cpu, ShieldCheck, Loader, Info } from 'lucide-react';
 
 export default function HoverBottomNav() {
-  const { state, activeScenario, goToStep, missionStarted, openApprovalModal, openImpactReport, returnToHome } = useSimulation();
+  const {
+    state,
+    activeScenario,
+    goToStep,
+    missionStarted,
+    openApprovalModal,
+    openImpactReport,
+    engineMode,
+    liveSession,
+  } = useSimulation();
 
   if (!missionStarted) return null;
 
   const currentStepConfig = activeScenario.steps[state.step] || activeScenario.steps[0];
+  const liveStep3Text =
+    engineMode === 'live' && state.step === 3 && liveSession.liveProposal
+      ? liveSession.liveProposal.proposal_summary
+      : currentStepConfig.navText;
 
   let icon = null;
   let action = () => {};
@@ -52,7 +65,7 @@ export default function HoverBottomNav() {
           {icon}
         </div>
         <div className={`font-sans text-xs sm:text-sm md:text-base tracking-wide leading-tight line-clamp-2 ${textClass}`}>
-          {state.isProcessing ? (state.processingMessage || 'AI Processing...') : currentStepConfig.navText}
+          {state.isProcessing ? (state.processingMessage || 'AI Processing...') : liveStep3Text}
         </div>
       </div>
 
@@ -63,8 +76,12 @@ export default function HoverBottomNav() {
       ) : (
         <div className="relative group shrink-0">
           <button
-            onClick={action}
-            className={`px-7 py-3.5 rounded-[1.25rem] font-mono text-xs md:text-sm tracking-widest font-black uppercase transition-all duration-200 hover:-translate-y-0.5 active:translate-y-[1px] ${buttonClass}`}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              action();
+            }}
+            className={`px-7 py-3.5 rounded-[1.25rem] font-mono text-xs md:text-sm tracking-widest font-black uppercase transition-all duration-200 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${buttonClass}`}
           >
             {currentStepConfig.navButton}
           </button>

@@ -1,34 +1,71 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { getMarkerSvgHtml } from './icons/SvgIcons';
+import { closestPointIndexOnPolyline, polylineMidpoint } from '../utils/geo';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Minimize2, Maximize2 } from 'lucide-react';
+import { Crosshair, Minimize2, Maximize2, XCircle } from 'lucide-react';
 
 function SlopeDisplacementPanel() {
-  const { activeScenario, state } = useSimulation();
+  const { activeScenario, state, engineMode, liveSession } = useSimulation();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const panel = activeScenario.map.sensorPanel;
-  const title = panel?.title || 'Slope Displacement';
-  const sensorId = panel?.sensorId || 'GEO-SENSOR 402 — LIVE FEED';
-  const readings = panel?.readings || [
-    { offsetMin: 6, value: '2 mm', pct: '15%', color: 'bg-emerald-500', textColor: 'text-emerald-600' },
-    { offsetMin: 4, value: '4 mm', pct: '30%', color: 'bg-amber-500', textColor: 'text-amber-600' },
-    { offsetMin: 2, value: '7 mm', pct: '55%', color: 'bg-orange-500', textColor: 'text-orange-600' },
-    { offsetMin: 0, value: '12 mm', pct: '85%', color: 'bg-red-500 animate-pulse', textColor: 'text-red-600' },
-  ];
-  const footer = panel?.footer || 'Threshold exceeded — Evacuation triggered';
-  const latestReading = readings[readings.length - 1]?.value || '';
+  const liveTelemetry =
+    engineMode === 'live' ? liveSession.liveTelemetryReading : null;
 
-  // Synchronize telemetry packet timestamp with the incident log for 100% forensic realism
+  const title = panel?.title || 'Slope Displacement';
+  const sensorId = liveTelemetry
+    ? `${liveTelemetry.sensorId} — LIVE FEED`
+    : panel?.sensorId || 'GEO-SENSOR 402 — LIVE FEED';
+  const readings = panel?.readings || [
+    {
+      offsetMin: 6,
+      value: '2 mm',
+      pct: '15%',
+      color: 'bg-emerald-500',
+      textColor: 'text-emerald-600',
+    },
+    {
+      offsetMin: 4,
+      value: '4 mm',
+      pct: '30%',
+      color: 'bg-amber-500',
+      textColor: 'text-amber-600',
+    },
+    {
+      offsetMin: 2,
+      value: '7 mm',
+      pct: '55%',
+      color: 'bg-orange-500',
+      textColor: 'text-orange-600',
+    },
+    {
+      offsetMin: 0,
+      value: '12 mm',
+      pct: '85%',
+      color: 'bg-red-500 animate-pulse',
+      textColor: 'text-red-600',
+    },
+  ];
+  const footer = liveTelemetry
+    ? `${liveTelemetry.severity.toUpperCase()} THRESHOLD BREACH — SECTOR ${liveTelemetry.sectorId} (${liveTelemetry.exposedWorkersCount} CREW)`
+    : panel?.footer || 'Threshold exceeded — Evacuation triggered';
+  const latestReading = liveTelemetry
+    ? `${liveTelemetry.readingValue} ${liveTelemetry.unit}`
+    : readings[readings.length - 1]?.value || '';
+
   const incidentDate = useMemo(() => {
     const perceptionLog = state.visibleLogs.find(
-      (l) => l.step === 1 && (l.level === 'perception' || l.source?.includes('SENSOR') || l.source?.includes('GAUGE'))
+      (l) =>
+        l.step === 1 &&
+        (l.level === 'perception' ||
+          l.source?.includes('SENSOR') ||
+          l.source?.includes('GAUGE'))
     );
     if (perceptionLog?.timestamp) {
       const parts = perceptionLog.timestamp.split(':').map(Number);
-      if (parts.length === 3 && !parts.some(isNaN)) {
+      if (parts.length === 3 && !parts.some(Number.isNaN)) {
         const d = new Date();
         d.setHours(parts[0], parts[1], parts[2], 0);
         return d;
@@ -37,7 +74,6 @@ function SlopeDisplacementPanel() {
     return new Date();
   }, [state.step, state.visibleLogs]);
 
-  // Format realistic historical telemetry polling timestamps (-25s, -12s, +4s, 0s)
   const getRealisticTime = (offsetMin: number, idx: number) => {
     const staggers = [-25, -12, 4, 0];
     const jitter = staggers[idx] ?? 0;
@@ -83,7 +119,6 @@ function SlopeDisplacementPanel() {
 
   return (
     <div className="absolute bottom-28 left-4 w-[21.5rem] bg-white/95 backdrop-blur-xl rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.18)] border border-stone-200/90 z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-300 overflow-hidden font-mono select-none">
-      {/* Header with Shrink Button */}
       <div
         onClick={() => setIsCollapsed(true)}
         className="px-4 py-3 bg-red-50/90 border-b border-red-100 flex items-center justify-between cursor-pointer hover:bg-red-100/60 transition-colors"
@@ -110,40 +145,46 @@ function SlopeDisplacementPanel() {
         </button>
       </div>
 
-      {/* Body */}
       <div className="px-4 py-3.5 font-sans">
         <div className="text-xs font-bold text-stone-500 uppercase tracking-widest mb-3 flex items-center justify-between">
-          <span>{sensorId.toUpperCase()}</span>
+          <span className="truncate">{sensorId.toUpperCase()}</span>
           <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-black">
             SYNCED
           </span>
         </div>
 
         <div className="space-y-2.5">
-          {readings.map((r, i) => (
-            <div key={i} className="flex items-center justify-between text-xs">
-              <span className="font-mono font-bold text-stone-600 tracking-tight text-xs">
-                {getRealisticTime(r.offsetMin ?? 0, i)}
-              </span>
-
-              <div className="flex items-center gap-2.5">
-                {/* Visual Bar Gauge with clean background and border */}
-                <div className="w-24 bg-stone-100 rounded-full h-2.5 overflow-hidden border border-stone-200/60 p-[1px]">
-                  <div
-                    className={`${r.color} h-full rounded-full transition-all duration-500`}
-                    style={{ width: r.pct }}
-                  />
-                </div>
-
-                <span className={`font-mono font-black ${r.textColor} w-20 text-right text-sm`}>
-                  {r.value}
+          {readings.map((r, i) => {
+            const isFinal = i === readings.length - 1;
+            const displayVal =
+              isFinal && liveTelemetry
+                ? `${liveTelemetry.readingValue} ${liveTelemetry.unit}`
+                : r.value;
+            return (
+              <div key={i} className="flex items-center justify-between text-xs">
+                <span className="font-mono font-bold text-stone-600 tracking-tight text-xs">
+                  {getRealisticTime(r.offsetMin ?? 0, i)}
                 </span>
+
+                <div className="flex items-center gap-2.5">
+                  <div className="w-24 bg-stone-100 rounded-full h-2.5 overflow-hidden border border-stone-200/60 p-[1px]">
+                    <div
+                      className={`${r.color} h-full rounded-full transition-all duration-500`}
+                      style={{ width: r.pct }}
+                    />
+                  </div>
+
+                  <span
+                    className={`font-mono font-black ${r.textColor} w-20 text-right text-sm`}
+                  >
+                    {displayVal}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
-        {/* Footer Alert */}
         <div className="mt-3.5 pt-2.5 border-t border-stone-100 text-xs font-black text-red-600 uppercase tracking-wider flex items-start gap-2 leading-snug">
           <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse shrink-0 mt-0.5" />
           <span>{footer.toUpperCase()}</span>
@@ -153,13 +194,21 @@ function SlopeDisplacementPanel() {
   );
 }
 
-// Helper: Interpolate route for smooth animation
-function interpolateRoute(route: [number, number][], stepsPerSegment = 25): [number, number][] {
+function interpolateRoute(
+  route: [number, number][],
+  stepsPerSegment = 25
+): [number, number][] {
+  if (route.length === 0) {
+    return [];
+  }
+  if (route.length === 1) {
+    return [route[0]];
+  }
   const points: [number, number][] = [];
-  for (let i = 0; i < route.length - 1; i++) {
+  for (let i = 0; i < route.length - 1; i += 1) {
     const start = route[i];
     const end = route[i + 1];
-    for (let j = 0; j <= stepsPerSegment; j++) {
+    for (let j = 0; j <= stepsPerSegment; j += 1) {
       const t = j / stepsPerSegment;
       points.push([
         start[0] + (end[0] - start[0]) * t,
@@ -187,52 +236,114 @@ const tooltipOpts: L.TooltipOptions = {
 };
 
 export default function GISMap() {
-  const { state, activeScenario, openImpactReport } = useSimulation();
+  const {
+    state,
+    activeScenario,
+    openImpactReport,
+    engineMode,
+    missionStarted,
+    liveSession,
+    toggleHazardInjectMode,
+    injectLiveBlockage,
+  } = useSimulation();
+
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const activeIntervalsRef = useRef<number[]>([]);
   const activeTimeoutsRef = useRef<number[]>([]);
+  const autoOpenedIncidentRef = useRef<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
 
-  // Initialize Map
+  // Initialize Leaflet Map cleanly (StrictMode-safe cleanup)
   useEffect(() => {
-    if (mapRef.current && !mapInstance.current) {
-      const map = L.map(mapRef.current, {
-        center: activeScenario.map.center,
-        zoom: activeScenario.map.zoom,
-        zoomControl: false,
-        attributionControl: false,
-        scrollWheelZoom: true,
-        dragging: true,
-      });
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-      }).addTo(map);
-
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
-
-      layerGroupRef.current = L.layerGroup().addTo(map);
-      routeLayerRef.current = L.layerGroup().addTo(map);
-
-      mapInstance.current = map;
+    const container = mapRef.current;
+    if (!container || mapInstance.current) {
+      return undefined;
     }
+
+    const map = L.map(container, {
+      center: activeScenario.map.center,
+      zoom: activeScenario.map.zoom,
+      zoomControl: false,
+      attributionControl: false,
+      scrollWheelZoom: true,
+      dragging: true,
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+    }).addTo(map);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    layerGroupRef.current = L.layerGroup().addTo(map);
+    routeLayerRef.current = L.layerGroup().addTo(map);
+    mapInstance.current = map;
+    setMapReady(true);
+
+    return () => {
+      setMapReady(false);
+      map.remove();
+      mapInstance.current = null;
+      layerGroupRef.current = null;
+      routeLayerRef.current = null;
+    };
   }, []);
 
-  // Smooth camera pan to new scenario center
+  // Reset auto-open impact report tracker on new scenario/incident
   useEffect(() => {
-    if (mapInstance.current) {
-      mapInstance.current.flyTo(activeScenario.map.center, activeScenario.map.zoom, {
-        duration: 1.5,
-        easeLinearity: 0.25,
-      });
-    }
-  }, [activeScenario.id]);
+    autoOpenedIncidentRef.current = null;
+  }, [activeScenario.id, liveSession.incidentId]);
 
-  // Render Markers and Routes based on Scenario and Step
+  // Smooth camera pan on scenario change
   useEffect(() => {
-    // Clear any running animation intervals and timeouts from previous step
+    if (mapReady && mapInstance.current) {
+      mapInstance.current.flyTo(
+        activeScenario.map.center,
+        activeScenario.map.zoom,
+        {
+          duration: 1.5,
+          easeLinearity: 0.25,
+        }
+      );
+    }
+  }, [activeScenario.id, mapReady]);
+
+  // Register imperative Leaflet click listener only while hazard inject mode is active
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!mapReady || !map) {
+      return undefined;
+    }
+
+    const container = map.getContainer();
+    if (!liveSession.isHazardInjectMode || engineMode !== 'live') {
+      container.style.cursor = '';
+      return undefined;
+    }
+
+    container.style.cursor = 'crosshair';
+
+    function handleMapClick(ev: L.LeafletMouseEvent) {
+      void injectLiveBlockage(ev.latlng.lat, ev.latlng.lng);
+    }
+
+    map.on('click', handleMapClick);
+    return () => {
+      container.style.cursor = '';
+      map.off('click', handleMapClick);
+    };
+  }, [
+    engineMode,
+    injectLiveBlockage,
+    liveSession.isHazardInjectMode,
+    mapReady,
+  ]);
+
+  // Render markers, sectors, live/offline polylines, and vehicle animations
+  useEffect(() => {
     activeIntervalsRef.current.forEach(window.clearInterval);
     activeIntervalsRef.current = [];
     activeTimeoutsRef.current.forEach(window.clearTimeout);
@@ -240,27 +351,93 @@ export default function GISMap() {
 
     const layers = layerGroupRef.current;
     const routeLayers = routeLayerRef.current;
-    if (!layers || !routeLayers) return;
+    if (!mapReady || !layers || !routeLayers) {
+      return undefined;
+    }
 
     layers.clearLayers();
     routeLayers.clearLayers();
 
     const { map } = activeScenario;
-    const haltIdx = map.primaryResponderHaltIndex ?? 10;
-    const crashIdx = 13;
-    const driveToIndex = map.primaryResponderDriveToIndex;
+    const isLive = engineMode === 'live';
+
+    const primaryPath =
+      isLive &&
+      liveSession.livePrimaryRoute &&
+      liveSession.livePrimaryRoute.length >= 2
+        ? liveSession.livePrimaryRoute
+        : map.primaryRoute.path;
+
+    const alternatePath =
+      isLive &&
+      liveSession.liveAlternateRoute &&
+      liveSession.liveAlternateRoute.length >= 2
+        ? liveSession.liveAlternateRoute
+        : map.alternateRoute.path;
+
+    const primaryLabelText =
+      isLive && liveSession.livePrimaryRouteLabel
+        ? liveSession.livePrimaryRouteLabel
+        : map.primaryRoute.label;
+
+    const alternateLabelText =
+      isLive && liveSession.liveAlternateRouteLabel
+        ? liveSession.liveAlternateRouteLabel
+        : map.alternateRoute.label;
+
+    const isAerialRoute = isLive
+      ? liveSession.liveRouteMode === 'aerial'
+      : map.backupResponder.iconType === 'helicopter';
+
+    const hazardsToRender =
+      isLive && liveSession.injectedHazards.length > 0
+        ? liveSession.injectedHazards
+        : null;
+    const primaryHazardPos = hazardsToRender
+      ? hazardsToRender[hazardsToRender.length - 1].position
+      : map.blockingVehicle.crashPosition;
+
+    const computedCrashIdx = hazardsToRender
+      ? closestPointIndexOnPolyline(primaryPath, primaryHazardPos)
+      : Math.min(13, Math.max(1, primaryPath.length - 1));
+    const crashIdx = Math.max(
+      1,
+      Math.min(primaryPath.length - 1, computedCrashIdx)
+    );
+    const haltIdx = Math.max(
+      0,
+      Math.min(
+        crashIdx - 1,
+        hazardsToRender
+          ? Math.max(0, crashIdx - 2)
+          : map.primaryResponderHaltIndex ?? Math.max(0, crashIdx - 2)
+      )
+    );
+    const driveToIndex = Math.min(
+      haltIdx,
+      Math.max(1, map.primaryResponderDriveToIndex)
+    );
+
+    const primaryMidLabelPos =
+      isLive && liveSession.livePrimaryRoute
+        ? polylineMidpoint(primaryPath) ?? map.primaryRoute.labelPosition
+        : map.primaryRoute.labelPosition;
+
+    const alternateMidLabelPos =
+      isLive && liveSession.liveAlternateRoute
+        ? polylineMidpoint(alternatePath) ?? map.alternateRoute.labelPosition
+        : map.alternateRoute.labelPosition;
 
     // ── Primary Route Rendering ──
     if (state.step < 3) {
-      // Step 0-2: Clear, open operational road
-      L.polyline(map.primaryRoute.path, {
+      L.polyline(primaryPath, {
         color: '#e5e7eb',
         weight: 12,
         opacity: 0.8,
         lineCap: 'round',
       }).addTo(routeLayers);
 
-      L.polyline(map.primaryRoute.path, {
+      L.polyline(primaryPath, {
         className: state.step === 2 ? 'animated-route' : undefined,
         color: '#3b82f6',
         weight: 5,
@@ -268,71 +445,84 @@ export default function GISMap() {
         lineCap: 'round',
       }).addTo(routeLayers);
 
-      L.marker(map.primaryRoute.labelPosition, {
+      L.marker(primaryMidLabelPos, {
         icon: L.divIcon({
-          html: `<div style="background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${map.primaryRoute.label}</div>`,
+          html: `<div style="background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${primaryLabelText}</div>`,
           className: 'custom-marker',
           iconSize: [220, 32],
           iconAnchor: [110, 16],
         }),
       }).addTo(routeLayers);
     } else {
-      // Step 3+: Route is fractured by the secondary incident!
-      // 1. Traversed segment (Depot to Ambulance Halt position)
-      const traversedPath = map.primaryRoute.path.slice(0, haltIdx + 1);
-      L.polyline(traversedPath, {
-        color: '#e2e8f0',
-        weight: 12,
-        opacity: 0.8,
-        lineCap: 'round',
-      }).addTo(routeLayers);
+      const traversedPath = primaryPath.slice(0, haltIdx + 1);
+      if (traversedPath.length >= 2) {
+        L.polyline(traversedPath, {
+          color: '#e2e8f0',
+          weight: 12,
+          opacity: 0.8,
+          lineCap: 'round',
+        }).addTo(routeLayers);
 
-      L.polyline(traversedPath, {
-        color: '#64748b',
-        weight: 5,
-        opacity: 0.85,
-        lineCap: 'round',
-      }).addTo(routeLayers);
+        L.polyline(traversedPath, {
+          color: '#64748b',
+          weight: 5,
+          opacity: 0.85,
+          lineCap: 'round',
+        }).addTo(routeLayers);
+      }
 
-      // 2. Caution Braking Buffer (Ambulance Halt to Crash Site ~40m)
-      const bufferPath = map.primaryRoute.path.slice(haltIdx, crashIdx + 1);
-      L.polyline(bufferPath, {
-        color: '#f59e0b',
-        weight: 6,
-        opacity: 0.95,
-        dashArray: '6 6',
-        lineCap: 'round',
-      }).addTo(routeLayers);
+      const bufferPath = primaryPath.slice(haltIdx, crashIdx + 1);
+      if (bufferPath.length >= 2) {
+        L.polyline(bufferPath, {
+          color: '#f59e0b',
+          weight: 6,
+          opacity: 0.95,
+          dashArray: '6 6',
+          lineCap: 'round',
+        }).addTo(routeLayers);
+      }
 
-      // 3. Collision Blast Radius circle
-      L.circle(map.blockingVehicle.crashPosition, {
-        radius: 35,
-        color: '#dc2626',
-        weight: 2,
-        fillColor: '#ef4444',
-        fillOpacity: 0.25,
-        dashArray: '4 4',
-      }).addTo(routeLayers);
+      if (hazardsToRender) {
+        for (const haz of hazardsToRender) {
+          L.circle(haz.position, {
+            radius: Math.max(35, Math.min(haz.radiusM, 500)),
+            color: '#dc2626',
+            weight: 2,
+            fillColor: '#ef4444',
+            fillOpacity: 0.25,
+            dashArray: '4 4',
+          }).addTo(routeLayers);
+        }
+      } else {
+        L.circle(map.blockingVehicle.crashPosition, {
+          radius: 35,
+          color: '#dc2626',
+          weight: 2,
+          fillColor: '#ef4444',
+          fillOpacity: 0.25,
+          dashArray: '4 4',
+        }).addTo(routeLayers);
+      }
 
-      // 4. Severed Road Segment (Crash site onward to destination)
-      const severedPath = map.primaryRoute.path.slice(crashIdx);
-      L.polyline(severedPath, {
-        color: '#fee2e2',
-        weight: 12,
-        opacity: 0.7,
-        lineCap: 'round',
-      }).addTo(routeLayers);
+      const severedPath = primaryPath.slice(crashIdx);
+      if (severedPath.length >= 2) {
+        L.polyline(severedPath, {
+          color: '#fee2e2',
+          weight: 12,
+          opacity: 0.7,
+          lineCap: 'round',
+        }).addTo(routeLayers);
 
-      L.polyline(severedPath, {
-        color: '#ef4444',
-        weight: 5,
-        opacity: 0.85,
-        dashArray: '8 8',
-        lineCap: 'round',
-      }).addTo(routeLayers);
+        L.polyline(severedPath, {
+          color: '#ef4444',
+          weight: 5,
+          opacity: 0.85,
+          dashArray: '8 8',
+          lineCap: 'round',
+        }).addTo(routeLayers);
+      }
 
-      // Route blocked label placed cleanly at route midpoint (never overlaps crash site or ambulance)
-      L.marker(map.primaryRoute.labelPosition, {
+      L.marker(primaryMidLabelPos, {
         icon: L.divIcon({
           html: `<div style="background:#fee2e2;color:#dc2626;border:2px solid #ef4444;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(220,38,38,0.25)">${map.primaryRoute.blockedLabel}</div>`,
           className: 'custom-marker',
@@ -342,41 +532,53 @@ export default function GISMap() {
       }).addTo(routeLayers);
     }
 
-    // ── Alternate Route (appears at step 4) ──
-    if (state.step >= 4) {
-      L.polyline(map.alternateRoute.path, {
-        color: '#e5e7eb',
+    // ── Alternate Route (Live renders proposed bypass at Step >= 3 so reject_replan updates visibly) ──
+    const showAlternateRoute =
+      state.step >= 4 || (isLive && state.step >= 3 && Boolean(liveSession.liveAlternateRoute));
+    if (showAlternateRoute && alternatePath.length >= 2) {
+      const altStrokeColor = isAerialRoute ? '#06b6d4' : '#10b981';
+      const altUnderlayColor = isAerialRoute ? '#cffafe' : '#e5e7eb';
+      const altDash = isAerialRoute ? '8 10' : '12 12';
+      const altPillBg = isAerialRoute ? '#ecfeff' : '#ecfdf5';
+      const altPillFg = isAerialRoute ? '#0e7490' : '#047857';
+      const altLabelFull = isAerialRoute
+        ? `AIR CORRIDOR // 180 KM/H · ${alternateLabelText}`
+        : state.step === 3
+          ? `PROPOSED BYPASS · ${alternateLabelText}`
+          : alternateLabelText;
+
+      L.polyline(alternatePath, {
+        color: altUnderlayColor,
         weight: 12,
-        opacity: 0.8,
+        opacity: state.step === 3 ? 0.65 : 0.85,
         lineCap: 'round',
       }).addTo(routeLayers);
 
-      L.polyline(map.alternateRoute.path, {
+      L.polyline(alternatePath, {
         className: 'animated-route',
-        color: '#10b981',
+        color: altStrokeColor,
         weight: 5,
-        opacity: 1,
+        opacity: state.step === 3 ? 0.88 : 1,
         lineCap: 'round',
-        dashArray: '12 12',
+        dashArray: altDash,
       }).addTo(routeLayers);
 
-      L.marker(map.alternateRoute.labelPosition, {
+      L.marker(alternateMidLabelPos, {
         icon: L.divIcon({
-          html: `<div style="background:#ecfdf5;color:#047857;border:2px solid #10b981;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${map.alternateRoute.label}</div>`,
+          html: `<div style="background:${altPillBg};color:${altPillFg};border:2px solid ${altStrokeColor};padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${altLabelFull}</div>`,
           className: 'custom-marker',
-          iconSize: [220, 32],
-          iconAnchor: [110, 16],
+          iconSize: [280, 32],
+          iconAnchor: [140, 16],
         }),
       }).addTo(routeLayers);
     }
 
-    // ── Sectors (100% SVG Markers & Sonar Ripple) ──
-    map.sectors.forEach(sector => {
+    // ── Sectors (SVG Markers & Sonar Ripple) ──
+    map.sectors.forEach((sector) => {
       const isHazardActive = sector.isHazardZone && state.step >= 1;
       let sectorHtml = '';
 
       if (isHazardActive) {
-        // High-tech multi-ring expanding sonar waves + SVG Hazard Triangle
         sectorHtml = `
           <div style="position:relative;display:flex;align-items:center;justify-content:center;width:60px;height:60px">
             <div style="position:absolute;width:60px;height:60px;border-radius:50%;border:2.5px solid #ef4444;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) infinite;opacity:0.8"></div>
@@ -397,12 +599,14 @@ export default function GISMap() {
           </div>`;
       }
 
-      const itemsToShow = isHazardActive && sector.hazardTooltipItems
-        ? sector.hazardTooltipItems
-        : sector.tooltipItems;
-
+      const itemsToShow =
+        isHazardActive && sector.hazardTooltipItems
+          ? sector.hazardTooltipItems
+          : sector.tooltipItems;
       const titleColor = isHazardActive ? '#b91c1c' : '#78716c';
-      const borderTop = isHazardActive ? '2px solid #fecaca' : '1px solid #e7e5e4';
+      const borderTop = isHazardActive
+        ? '2px solid #fecaca'
+        : '1px solid #e7e5e4';
 
       const tooltipContent = `
         <div style="font-family:'Outfit',sans-serif;min-width:240px">
@@ -410,15 +614,23 @@ export default function GISMap() {
             ${sector.label}
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
-            ${itemsToShow.map(item => `
+            ${itemsToShow
+              .map(
+                (item) => `
               <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:${isHazardActive ? '#991b1b' : '#44403c'}">
                 <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;background:${isHazardActive ? '#fee2e2' : '#f5f5f4'};flex-shrink:0">
                   ${getMarkerSvgHtml(isHazardActive ? 'hazard' : 'shield', isHazardActive ? '#dc2626' : '#78716c', 12)}
                 </span>
                 <span>${item}</span>
               </div>
-            `).join('')}
-            ${isHazardActive && sector.hazardFooter ? `<div style="font-size:12px;color:#dc2626;margin-top:4px;font-weight:600;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#ef4444"></span>${sector.hazardFooter}</div>` : ''}
+            `
+              )
+              .join('')}
+            ${
+              isHazardActive && sector.hazardFooter
+                ? `<div style="font-size:12px;color:#dc2626;margin-top:4px;font-weight:600;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#ef4444"></span>${sector.hazardFooter}</div>`
+                : ''
+            }
           </div>
         </div>`;
 
@@ -427,49 +639,76 @@ export default function GISMap() {
         .bindTooltip(tooltipContent, { ...tooltipOpts });
     });
 
-    // ── Depot HQ (100% SVG) ──
+    // ── Depot HQ ──
     const depotIconHtml = `
       <div style="width:44px;height:44px;border-radius:50%;background:white;border:2.5px solid #6366f1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(99,102,241,0.25);cursor:pointer">
         ${getMarkerSvgHtml(map.depot.iconType, '#4f46e5', 22)}
       </div>
     `;
-
     L.marker(map.depot.position, { icon: createIcon(depotIconHtml, [44, 44]) })
       .addTo(layers)
-      .bindTooltip(`
+      .bindTooltip(
+        `
         <div style="font-family:'Outfit',sans-serif;min-width:200px">
           <div style="font-size:13px;font-weight:900;color:#4f46e5;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">${map.depot.tooltipTitle}</div>
           <div style="font-size:14px;font-weight:600;color:#57534e">${map.depot.tooltipDescription}</div>
         </div>
-      `, { ...tooltipOpts });
+      `,
+        { ...tooltipOpts }
+      );
 
-    // ── Blocking Vehicle / Collision / Incident Void ──
-    if (state.step >= 3) {
+    // ── Blocking Vehicle / Live Clicked Hazards ──
+    if (state.step >= 3 && hazardsToRender) {
+      for (const haz of hazardsToRender) {
+        const liveCrashHtml = `
+          <div style="position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center;cursor:pointer">
+            <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#ef4444;opacity:0.6"></div>
+            <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:white;border:3px solid #dc2626;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(220,38,38,0.75);position:relative;z-index:10">
+              ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 26)}
+            </div>
+            <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#991b1b;color:white;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(0,0,0,0.3)">
+              LIVE BLOCK // ${haz.radiusM}M
+            </div>
+          </div>
+        `;
+        L.marker(haz.position, { icon: createIcon(liveCrashHtml, [62, 62]) })
+          .addTo(layers)
+          .bindTooltip(
+            `
+            <div style="font-family:'Outfit',sans-serif;min-width:240px">
+              <div style="font-size:13px;font-weight:900;color:#dc2626;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px">${haz.label}</div>
+              <div style="font-size:12px;font-family:monospace;color:#78716c">${haz.position[0].toFixed(5)}°N, ${haz.position[1].toFixed(5)}°E · ${haz.radiusM}m exclusion</div>
+            </div>
+          `,
+            { ...tooltipOpts }
+          );
+      }
+    } else if (state.step >= 3) {
       const crashIconHtml = `
         <div style="position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center;cursor:pointer">
-          <!-- Expanding impact shockwave -->
           <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#ef4444;opacity:0.6"></div>
-          
-          <!-- Jackknifed / overturned chassis with collision tilt -->
           <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:white;border:3px solid #dc2626;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(220,38,38,0.75);position:relative;z-index:10">
             ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 26)}
           </div>
-          
-          <!-- Incident site tag -->
           <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#991b1b;color:white;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(0,0,0,0.3)">
             ${map.blockingVehicle.crashTag || 'INCIDENT // SEVERED'}
           </div>
         </div>
       `;
 
-      L.marker(map.blockingVehicle.crashPosition, { icon: createIcon(crashIconHtml, [62, 62]) })
+      L.marker(map.blockingVehicle.crashPosition, {
+        icon: createIcon(crashIconHtml, [62, 62]),
+      })
         .addTo(layers)
-        .bindTooltip(`
+        .bindTooltip(
+          `
           <div style="font-family:'Outfit',sans-serif;min-width:260px">
             <div style="font-size:13px;font-weight:900;color:#dc2626;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">${map.blockingVehicle.crashTooltipTitle}</div>
             <div style="font-size:14px;font-weight:600;color:#991b1b">${map.blockingVehicle.crashTooltipDescription}</div>
           </div>
-        `, { ...tooltipOpts });
+        `,
+          { ...tooltipOpts }
+        );
     } else {
       const vehicleIconHtml = `
         <div style="width:42px;height:42px;border-radius:50%;background:white;border:2px solid #a8a29e;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.12);cursor:pointer">
@@ -477,18 +716,23 @@ export default function GISMap() {
         </div>
       `;
 
-      L.marker(map.blockingVehicle.position, { icon: createIcon(vehicleIconHtml, [42, 42]) })
+      L.marker(map.blockingVehicle.position, {
+        icon: createIcon(vehicleIconHtml, [42, 42]),
+      })
         .addTo(layers)
-        .bindTooltip(`
+        .bindTooltip(
+          `
           <div style="font-family:'Outfit',sans-serif;min-width:220px">
             <div style="font-size:13px;font-weight:900;color:#44403c;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">${map.blockingVehicle.tooltipTitle}</div>
             <div style="font-size:14px;font-weight:600;color:#57534e">${map.blockingVehicle.tooltipDescription}</div>
           </div>
-        `, { ...tooltipOpts });
+        `,
+          { ...tooltipOpts }
+        );
     }
 
-    // ── Primary Responder (Ambulance 1) ──
-    const haltPosition = map.primaryRoute.path[haltIdx];
+    // ── Primary Responder ──
+    const haltPosition = primaryPath[haltIdx] ?? map.depot.position;
     let pBorder = '#a8a29e';
     let pShadow = 'rgba(0,0,0,0.1)';
     let pStatus = `Standby at ${map.depot.label}`;
@@ -498,16 +742,16 @@ export default function GISMap() {
     if (state.step === 2) {
       pBorder = '#3b82f6';
       pShadow = 'rgba(59,130,246,0.4)';
-      pStatus = `En route via ${map.primaryRoute.label}`;
+      pStatus = `En route via ${primaryLabelText}`;
       pColor = '#1d4ed8';
     } else if (state.step >= 3) {
       pBorder = '#f59e0b';
       pShadow = 'rgba(245,158,11,0.5)';
-      pStatus = `⚠️ EMERGENCY BRAKE ENGAGED — Blocked 40m before wreckage`;
+      pStatus = 'EMERGENCY BRAKE ENGAGED — Halted safely ahead of hazard';
       pColor = '#b45309';
       pTag = `
         <div style="position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:#92400e;color:white;font-size:9px;font-weight:900;padding:2px 8px;border-radius:5px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 3px 10px rgba(0,0,0,0.25);border:1px solid #fde68a">
-          ⚠️ STOPPED (40m BUFFER)
+          STOPPED (BUFFER)
         </div>
       `;
     }
@@ -523,97 +767,127 @@ export default function GISMap() {
       </div>
     `;
 
-    // Position setup:
     const initialPos = state.step >= 3 ? haltPosition : map.depot.position;
-    const primaryMarker = L.marker(initialPos, { icon: createIcon(pIconHtml, [46, 46]) }).addTo(layers);
+    const primaryMarker = L.marker(initialPos, {
+      icon: createIcon(pIconHtml, [46, 46]),
+    }).addTo(layers);
 
     if (state.step === 2) {
-      // Step 2: Smooth drive from Depot up to driveToIndex (index 8)
-      const driveEndIdx = driveToIndex + 1;
-      const routeSlice = map.primaryRoute.path.slice(0, driveEndIdx);
-      const interpolated = interpolateRoute(routeSlice, 30);
+      const routeSlice = primaryPath.slice(0, driveToIndex + 1);
+      const interpolated = interpolateRoute(routeSlice, 20);
       let idx = 0;
       const iv = window.setInterval(() => {
         if (idx < interpolated.length) {
           primaryMarker.setLatLng(interpolated[idx]);
-          idx++;
+          idx += 1;
         } else {
           window.clearInterval(iv);
         }
       }, 25);
       activeIntervalsRef.current.push(iv);
     } else if (state.step >= 3) {
-      // Step 3: Decelerate smoothly from driveToIndex (index 8) to haltPosition (index 10)
-      const brakeSlice = map.primaryRoute.path.slice(driveToIndex, haltIdx + 1);
-      const interpolatedBrake = interpolateRoute(brakeSlice, 20);
+      const brakeSlice = primaryPath.slice(
+        Math.min(driveToIndex, haltIdx),
+        haltIdx + 1
+      );
+      const interpolatedBrake = interpolateRoute(brakeSlice, 15);
       let idxB = 0;
       const ivB = window.setInterval(() => {
         if (idxB < interpolatedBrake.length) {
           primaryMarker.setLatLng(interpolatedBrake[idxB]);
-          idxB++;
+          idxB += 1;
         } else {
           primaryMarker.setLatLng(haltPosition);
           window.clearInterval(ivB);
         }
-      }, 35);
+      }, 30);
       activeIntervalsRef.current.push(ivB);
     }
 
-    primaryMarker.bindTooltip(`
+    primaryMarker.bindTooltip(
+      `
       <div style="font-family:'Outfit',sans-serif;min-width:250px">
         <div style="font-size:13px;font-weight:900;color:${pColor};text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">${map.primaryResponder.label}</div>
         <div style="font-size:14px;font-weight:600;color:${pColor}">${pStatus}</div>
       </div>
-    `, { ...tooltipOpts });
+    `,
+      { ...tooltipOpts }
+    );
 
-    // ── Backup Responder (Ambulance 2 / Helicopter / Tunnel unit) ──
-    const bBorder = state.step >= 4 ? '#10b981' : '#a8a29e';
-    const bShadow = state.step >= 4 ? 'rgba(16,185,129,0.4)' : 'rgba(0,0,0,0.1)';
+    // ── Backup Responder (Ground Unit or Aerial Helicopter) ──
+    const backupIconType = isAerialRoute
+      ? 'helicopter'
+      : map.backupResponder.iconType;
+    const bBorder =
+      state.step >= 4
+        ? isAerialRoute
+          ? '#06b6d4'
+          : '#10b981'
+        : '#a8a29e';
+    const bShadow =
+      state.step >= 4
+        ? isAerialRoute
+          ? 'rgba(6,182,212,0.45)'
+          : 'rgba(16,185,129,0.4)'
+        : 'rgba(0,0,0,0.1)';
     const isBackupActive = state.step >= 4;
 
     const bIconHtml = `
       <div style="width:44px;height:44px;border-radius:50%;background:white;border:3px solid ${bBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${bShadow};cursor:pointer;position:relative">
-        ${isBackupActive ? `<div style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#10b981;animation:ping 1s infinite"></div>` : ''}
-        ${getMarkerSvgHtml(map.backupResponder.iconType, bBorder, 22)}
+        ${isBackupActive ? `<div style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:${bBorder};animation:ping 1s infinite"></div>` : ''}
+        ${getMarkerSvgHtml(backupIconType, bBorder, 22)}
       </div>
     `;
 
-    const backupMarker = L.marker(map.depot.position, { icon: createIcon(bIconHtml, [44, 44]) }).addTo(layers);
+    const backupMarker = L.marker(map.depot.position, {
+      icon: createIcon(bIconHtml, [44, 44]),
+    }).addTo(layers);
 
-    if (state.step >= 4) {
-      // 10 points per segment = ~230 points total across the 24-point bypass route
-      // At 20ms per step = ~4.6 seconds of smooth, continuous vehicle navigation
-      const interpolatedAlt = interpolateRoute(map.alternateRoute.path, 10);
+    if (state.step >= 4 && alternatePath.length >= 2) {
+      const stepResolutionKey = `${activeScenario.id}:${liveSession.incidentId || 'offline'}`;
+      const interpolatedAlt = interpolateRoute(alternatePath, 8);
       let idx2 = 0;
       const iv2 = window.setInterval(() => {
         if (idx2 < interpolatedAlt.length) {
           backupMarker.setLatLng(interpolatedAlt[idx2]);
-          idx2++;
+          idx2 += 1;
         } else {
           window.clearInterval(iv2);
           backupMarker.setLatLng(interpolatedAlt[interpolatedAlt.length - 1]);
-          // Once vehicle has arrived at destination and completed the rescue:
-          // Wait 2.2 seconds for the user to observe arrival at Sector 4, then open report
-          const to = window.setTimeout(() => {
-            openImpactReport();
-          }, 2200);
-          activeTimeoutsRef.current.push(to);
+          if (autoOpenedIncidentRef.current !== stepResolutionKey) {
+            autoOpenedIncidentRef.current = stepResolutionKey;
+            const to = window.setTimeout(() => {
+              openImpactReport();
+            }, 1400);
+            activeTimeoutsRef.current.push(to);
+          }
         }
-      }, 20);
+      }, 18);
       activeIntervalsRef.current.push(iv2);
     }
 
-    const bStatus = state.step >= 4
-      ? `Arrived via alternate route — Rescuing personnel`
-      : `Standby at ${map.depot.label}`;
-    const bColor = state.step >= 4 ? '#047857' : '#57534e';
+    const bStatus =
+      state.step >= 4
+        ? isAerialRoute
+          ? 'Aerial hoist dispatched — Extracting personnel along air corridor'
+          : 'Arrived via alternate route — Rescuing personnel'
+        : `Standby at ${map.depot.label}`;
+    const bColor =
+      state.step >= 4
+        ? isAerialRoute
+          ? '#0e7490'
+          : '#047857'
+        : '#57534e';
 
-    backupMarker.bindTooltip(`
+    backupMarker.bindTooltip(
+      `
       <div style="font-family:'Outfit',sans-serif;min-width:240px">
-        <div style="font-size:13px;font-weight:900;color:${bColor};text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">${map.backupResponder.label}</div>
+        <div style="font-size:13px;font-weight:900;color:${bColor};text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">${isAerialRoute ? 'Aerial Extraction Unit (180 km/h)' : map.backupResponder.label}</div>
         <div style="font-size:14px;font-weight:600;color:${bColor}">${bStatus}</div>
       </div>
-    `, { ...tooltipOpts });
+    `,
+      { ...tooltipOpts }
+    );
 
     return () => {
       activeIntervalsRef.current.forEach(window.clearInterval);
@@ -621,37 +895,107 @@ export default function GISMap() {
       activeTimeoutsRef.current.forEach(window.clearTimeout);
       activeTimeoutsRef.current = [];
     };
-  }, [state.step, activeScenario.id]);
+  }, [
+    state.step,
+    activeScenario.id,
+    activeScenario.map,
+    mapReady,
+    engineMode,
+    liveSession.incidentId,
+    liveSession.livePrimaryRoute,
+    liveSession.livePrimaryRouteLabel,
+    liveSession.liveAlternateRoute,
+    liveSession.liveAlternateRouteLabel,
+    liveSession.liveRouteMode,
+    liveSession.injectedHazards,
+    openImpactReport,
+  ]);
 
   const activeGuidedTooltip = activeScenario.map.guidedTooltips[state.step];
+  const showInjectButton =
+    engineMode === 'live' && missionStarted && state.step < 4;
 
   return (
     <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-stone-900 bg-stone-200">
-      {/* Leaflet Map */}
-      <div ref={mapRef} className="absolute inset-0 w-full h-full z-0 rounded-2xl" />
+      <div
+        ref={mapRef}
+        className="absolute inset-0 w-full h-full z-0 rounded-2xl"
+      />
 
-      {/* Top Overlays */}
+      {/* Top Left Telemetry Pill */}
       <div className="absolute top-4 left-4 text-sm font-mono font-bold tracking-wider text-stone-800 bg-white/95 px-4 py-2 rounded-xl shadow-lg z-[1000] backdrop-blur-sm border border-white/60 pointer-events-none select-none">
-        SYS.COORD // {activeScenario.location.lat.toFixed(4)}°N  {activeScenario.location.lng.toFixed(4)}°E
+        SYS.COORD // {activeScenario.location.lat.toFixed(4)}°N{' '}
+        {activeScenario.location.lng.toFixed(4)}°E
       </div>
 
-      {/* ── LIVE SENSOR FEED (Appears on step >= 1 matching Screenshot 2 & PPT) ── */}
-      {state.step >= 1 && (
-        <SlopeDisplacementPanel />
+      {/* Live Map Click-to-Block Hazard Injector Control (bottom-right above zoom stack) */}
+      {showInjectButton && (
+        <div
+          className="absolute bottom-44 right-4 z-[1000] flex items-center gap-2 pointer-events-auto"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            data-testid="inject-hazard-btn"
+            disabled={state.isProcessing}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleHazardInjectMode();
+            }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
+              liveSession.isHazardInjectMode
+                ? 'bg-red-600 text-white border-red-700 ring-4 ring-red-500/30 animate-pulse'
+                : 'bg-white/95 hover:bg-red-50 text-red-700 border-red-200/90 backdrop-blur-md'
+            }`}
+            title="Click button, then click any road coordinate on the map to inject a live blockage"
+          >
+            {liveSession.isHazardInjectMode ? (
+              <>
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>CLICK MAP TO BLOCK (CANCEL)</span>
+              </>
+            ) : (
+              <>
+                <Crosshair className="w-4 h-4 shrink-0" />
+                <span>INJECT LIVE HAZARD</span>
+              </>
+            )}
+          </button>
+        </div>
       )}
+
+      {state.step >= 1 && <SlopeDisplacementPanel />}
 
       <div className="absolute top-4 right-4 text-sm font-mono font-bold tracking-wider text-stone-800 bg-white/95 px-4 py-2 rounded-xl shadow-lg z-[1000] backdrop-blur-sm border border-white/60 pointer-events-none select-none">
         {activeScenario.badge} // {activeScenario.location.district.toUpperCase()}
       </div>
 
-      {/* Tactical Incident Status Banner (Top Center - matches Screenshot 2) */}
       {activeGuidedTooltip && !state.isProcessing && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 max-w-fit bg-white/95 backdrop-blur-md px-5 py-2.5 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.14)] border border-stone-200 animate-in slide-in-from-top-3 fade-in duration-300 z-[1000] select-none flex items-center gap-3">
-          <div className={`flex items-center gap-2 uppercase tracking-wider text-xs md:text-sm font-black shrink-0 ${
-            activeGuidedTooltip.type === 'success' ? 'text-emerald-700' : 'text-red-700'
-          }`}>
-            <span className={`w-2.5 h-2.5 rounded-full ${activeGuidedTooltip.type === 'success' ? 'bg-emerald-500' : 'bg-red-500 animate-ping'}`} />
-            <div dangerouslySetInnerHTML={{ __html: getMarkerSvgHtml(activeGuidedTooltip.iconType, activeGuidedTooltip.type === 'success' ? '#059669' : '#dc2626', 18) }} />
+          <div
+            className={`flex items-center gap-2 uppercase tracking-wider text-xs md:text-sm font-black shrink-0 ${
+              activeGuidedTooltip.type === 'success'
+                ? 'text-emerald-700'
+                : 'text-red-700'
+            }`}
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${
+                activeGuidedTooltip.type === 'success'
+                  ? 'bg-emerald-500'
+                  : 'bg-red-500 animate-ping'
+              }`}
+            />
+            <div
+              dangerouslySetInnerHTML={{
+                __html: getMarkerSvgHtml(
+                  activeGuidedTooltip.iconType,
+                  activeGuidedTooltip.type === 'success' ? '#059669' : '#dc2626',
+                  18
+                ),
+              }}
+            />
             <span>{activeGuidedTooltip.title}</span>
           </div>
           <div className="h-4 w-px bg-stone-300 shrink-0" />

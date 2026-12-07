@@ -1,11 +1,77 @@
-import React, { createContext, useContext, useState, ReactNode, useRef } from 'react';
-import { ScenarioConfig, SimulationState, LogEntry, Resource } from '../scenarios/types';
-import { mineScenario, getScenarioById } from '../scenarios';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  mineScenario,
+  getScenarioById,
+} from '../scenarios';
+import type {
+  LiveHazardMarker,
+  LiveSessionState,
+  LogEntry,
+  LogLevel,
+  ScenarioConfig,
+  SimulationState,
+} from '../scenarios/types';
+import {
+  RiskEngineApiError,
+  checkHealth,
+  connectIncidentSocket,
+  createIncident,
+  fetchAuditReport,
+  fetchDemoToken,
+  injectBlockage,
+  submitHitlDecision,
+  triggerIncident,
+  type IncidentSocketHandle,
+} from '../services/riskEngineApi';
+import type {
+  AgentName,
+  AuthRole,
+  HitlDecisionType,
+  IncidentStateResponse,
+  LlmProvider,
+  RiskEngineEvent,
+} from '../types/protocol';
+import {
+  geoJsonPolylineToLeaflet,
+  leafletToGeoJson,
+  polylineMidpoint,
+} from '../utils/geo';
+
+export type EngineMode = 'live' | 'offline';
+type WorkflowPhase = 'idle' | 'triggered' | 'hazard_active' | 'resolved';
+
+const DEMO_TENANT_ID = 'tenant-riskengine-live';
 
 interface SimContextType {
   state: SimulationState;
   activeScenario: ScenarioConfig;
   missionStarted: boolean;
+  engineMode: EngineMode;
+  llmProvider: LlmProvider | null;
+  authRole: AuthRole;
+  liveSession: LiveSessionState;
+  rbacBanner: string | null;
+  clearRbacBanner: () => void;
+  switchRole: (role: AuthRole) => Promise<void>;
+  toggleHazardInjectMode: (nextValue?: boolean) => void;
+  injectLiveBlockage: (
+    lat: number,
+    lng: number,
+    radiusM?: number,
+    label?: string
+  ) => Promise<void>;
+  submitLiveHitlDecision: (
+    decision: HitlDecisionType,
+    commanderNote?: string
+  ) => Promise<void>;
   selectScenario: (scenarioOrId: ScenarioConfig | string) => void;
   startMission: () => void;
   returnToHome: () => void;
@@ -26,19 +92,113 @@ interface SimContextType {
 
 const SimContext = createContext<SimContextType | undefined>(undefined);
 
-function createInitialState(scenario: ScenarioConfig): SimulationState {
+function isForcedOfflineMode(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return new URLSearchParams(window.location.search).get('demo') === 'offline';
+}
+
+function formatClockTime(isoOrUndefined?: string): string {
+  const date = isoOrUndefined ? new Date(isoOrUndefined) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return new Date().toLocaleTimeString('en-GB', { hour12: false });
+  }
+  return date.toLocaleTimeString('en-GB', { hour12: false });
+}
+
+function mapAgentToLogLevel(agentName: AgentName): LogLevel {
+  switch (agentName) {
+    case 'Perception':
+      return 'perception';
+    case 'RiskAnalyst':
+      return 'risk';
+    case 'RouteNavigator':
+      return 'routing';
+    case 'FleetDispatcher':
+      return 'resource';
+    case 'AuditSafety':
+    default:
+      return 'command';
+  }
+}
+
+function containsPiiRedactionToken(text: string): boolean {
+  return /\[PII_[A-Z0-9_]+\]/i.test(text);
+}
+
+function isProtocolEventObject(value: unknown): value is RiskEngineEvent {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.type === 'string' &&
+    typeof obj.event_id === 'string' &&
+    typeof obj.incident_id === 'string'
+  );
+}
+
+function createInitialLiveSession(siteId: string): LiveSessionState {
+  return {
+    incidentId: null,
+    tenantId: DEMO_TENANT_ID,
+    siteId,
+    backendStatus: null,
+    livePrimaryRoute: null,
+    livePrimaryRouteLabel: null,
+    livePrimaryDistanceKm: null,
+    livePrimaryEtaSeconds: null,
+    liveAlternateRoute: null,
+    liveAlternateRouteLabel: null,
+    liveAlternateDistanceKm: null,
+    liveAlternateEtaSeconds: null,
+    liveRouteMode: null,
+    blockedEdgesCount: 0,
+    injectedHazards: [],
+    liveProposal: null,
+    liveAuditReport: null,
+    liveTelemetryReading: null,
+    toolCallsCount: 0,
+    piiRedactionsCount: 0,
+    replanCount: 0,
+    lastDecisionNote: '',
+    isReplanning: false,
+    isHazardInjectMode: false,
+    responseTimeSeconds: null,
+    replanLatencySeconds: null,
+    auditId: null,
+  };
+}
+
+function createInitialState(
+  scenario: ScenarioConfig,
+  liveBaselineMode = false
+): SimulationState {
   return {
     step: 0,
     isProcessing: false,
     processingMessage: '',
     siteStatus: scenario.steps[0].siteStatus,
     statusLabel: scenario.steps[0].statusLabel,
-    visibleLogs: scenario.logs
-      .filter(l => l.step === 0)
-      .map((l, idx) => ({
-        ...l,
-        timestamp: new Date(Date.now() + idx * 1000).toLocaleTimeString('en-GB', { hour12: false })
-      })),
+    visibleLogs: liveBaselineMode
+      ? scenario.logs
+          .filter((l) => l.step === 0)
+          .slice(0, 1)
+          .map((l) => ({
+            ...l,
+            timestamp: formatClockTime(),
+            kind: 'system',
+          }))
+      : scenario.logs
+          .filter((l) => l.step === 0)
+          .map((l, idx) => ({
+            ...l,
+            timestamp: new Date(Date.now() + idx * 1000).toLocaleTimeString(
+              'en-GB',
+              { hour12: false }
+            ),
+          })),
     resources: scenario.resources,
     showPlanPanel: false,
     showApprovalModal: false,
@@ -46,20 +206,908 @@ function createInitialState(scenario: ScenarioConfig): SimulationState {
   };
 }
 
+function extractProposalFromResponse(
+  proposalRaw: IncidentStateResponse['proposal']
+): LiveSessionState['liveProposal'] {
+  if (!proposalRaw || typeof proposalRaw !== 'object') {
+    return null;
+  }
+  const obj = proposalRaw as Record<string, unknown>;
+  if (
+    typeof obj.proposal_summary !== 'string' ||
+    !obj.primary_vs_alternate_delta ||
+    typeof obj.primary_vs_alternate_delta !== 'object'
+  ) {
+    return null;
+  }
+  return obj as unknown as NonNullable<LiveSessionState['liveProposal']>;
+}
+
 export function SimProvider({ children }: { children: ReactNode }) {
-  const [activeScenario, setActiveScenario] = useState<ScenarioConfig>(mineScenario);
+  const [activeScenario, setActiveScenario] =
+    useState<ScenarioConfig>(mineScenario);
   const activeScenarioRef = useRef<ScenarioConfig>(mineScenario);
   activeScenarioRef.current = activeScenario;
 
-  const [state, setState] = useState<SimulationState>(() => createInitialState(mineScenario));
+  const [engineMode, setEngineMode] = useState<EngineMode>(() =>
+    isForcedOfflineMode() ? 'offline' : 'offline'
+  );
+  const engineModeRef = useRef<EngineMode>(engineMode);
+  engineModeRef.current = engineMode;
+
+  const [llmProvider, setLlmProvider] = useState<LlmProvider | null>(null);
+  const [authRole, setAuthRole] = useState<AuthRole>('COMMANDER');
+  const authRoleRef = useRef<AuthRole>('COMMANDER');
+  authRoleRef.current = authRole;
+  const authTokenRef = useRef<string | null>(null);
+
+  const [state, setState] = useState<SimulationState>(() =>
+    createInitialState(mineScenario)
+  );
+  const stateRef = useRef<SimulationState>(state);
+  stateRef.current = state;
+
+  const [liveSession, setLiveSession] = useState<LiveSessionState>(() =>
+    createInitialLiveSession(mineScenario.id)
+  );
+  const liveSessionRef = useRef<LiveSessionState>(liveSession);
+  liveSessionRef.current = liveSession;
+
   const [missionStarted, setMissionStarted] = useState(false);
   const [pendingStep, setPendingStep] = useState<number | null>(null);
+  const [rbacBanner, setRbacBanner] = useState<string | null>(null);
+  const [sessionNonce, setSessionNonce] = useState(0);
+
+  const socketRef = useRef<IncidentSocketHandle | null>(null);
+  const sessionEpochRef = useRef(0);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const loggedSessionReadyRef = useRef<string | null>(null);
+  const workflowPhaseRef = useRef<WorkflowPhase>('idle');
+  const liveInitPromiseRef = useRef<Promise<void> | null>(null);
+
+  const clearRbacBanner = useCallback(() => setRbacBanner(null), []);
+
+  const appendLiveLog = useCallback((entry: LogEntry) => {
+    setState((prev) => ({
+      ...prev,
+      visibleLogs: [...prev.visibleLogs, entry],
+    }));
+  }, []);
+
+  const hydrateAuditReport = useCallback(
+    async (incidentId: string, token: string | null) => {
+      if (!token) {
+        return;
+      }
+      try {
+        const report = await fetchAuditReport(token, incidentId);
+        setLiveSession((prev) => {
+          if (prev.incidentId !== incidentId) {
+            return prev;
+          }
+          return {
+            ...prev,
+            liveAuditReport: report,
+            piiRedactionsCount: Math.max(
+              prev.piiRedactionsCount,
+              report.pii_redactions_count
+            ),
+            toolCallsCount: Math.max(
+              prev.toolCallsCount,
+              report.agent_tool_traces.length
+            ),
+            replanCount: Math.max(prev.replanCount, report.incident.replan_count),
+          };
+        });
+      } catch {
+        // Non-fatal: modal falls back to accumulated live session metrics.
+      }
+    },
+    []
+  );
+
+  const applyProtocolEvent = useCallback(
+    (event: RiskEngineEvent) => {
+      if (!event.event_id || seenEventIdsRef.current.has(event.event_id)) {
+        return;
+      }
+      seenEventIdsRef.current.add(event.event_id);
+
+      const timeStr = formatClockTime(event.timestamp);
+      const currentScenario = activeScenarioRef.current;
+
+      switch (event.type) {
+        case 'SESSION_READY': {
+          setLlmProvider(event.llm_provider);
+          if (loggedSessionReadyRef.current === event.incident_id) {
+            return;
+          }
+          loggedSessionReadyRef.current = event.incident_id;
+          appendLiveLog({
+            id: event.event_id,
+            timestamp: timeStr,
+            level: 'system',
+            source: `WS STREAM // ${event.llm_provider.toUpperCase()}`,
+            message: event.message,
+            step: stateRef.current.step,
+            kind: 'system',
+          });
+          return;
+        }
+
+        case 'TELEMETRY_BREACH': {
+          const piiFlag =
+            containsPiiRedactionToken(event.sensor_id) ||
+            containsPiiRedactionToken(event.sector_id);
+          setLiveSession((prev) => ({
+            ...prev,
+            liveTelemetryReading: {
+              sensorId: event.sensor_id,
+              metricName: event.metric_name,
+              readingValue: event.reading_value,
+              unit: event.unit,
+              thresholdValue: event.threshold_value,
+              severity: event.severity,
+              sectorId: event.sector_id,
+              exposedWorkersCount: event.exposed_workers_count,
+            },
+          }));
+          setState((prev) => ({
+            ...prev,
+            step: Math.max(prev.step, 1),
+            siteStatus: 'INCIDENT',
+            statusLabel: currentScenario.steps[1].statusLabel,
+            visibleLogs: [
+              ...prev.visibleLogs,
+              {
+                id: event.event_id,
+                timestamp: timeStr,
+                level: 'perception',
+                source: `${event.sensor_id} // ${event.severity.toUpperCase()}`,
+                message: `Threshold breached: ${event.metric_name}=${event.reading_value}${event.unit} (limit ${event.threshold_value}${event.unit}) in Sector ${event.sector_id} (${event.exposed_workers_count} crew exposed).`,
+                step: Math.max(prev.step, 1),
+                kind: 'system',
+                agentName: 'Perception',
+                piiRedacted: piiFlag,
+              },
+            ],
+          }));
+          return;
+        }
+
+        case 'AGENT_THOUGHT': {
+          const level = mapAgentToLogLevel(event.agent_name);
+          const piiFlag = containsPiiRedactionToken(event.summary);
+          setState((prev) => ({
+            ...prev,
+            processingMessage: prev.isProcessing
+              ? `${event.agent_name}: ${event.summary.slice(0, 72)}`
+              : prev.processingMessage,
+            visibleLogs: [
+              ...prev.visibleLogs,
+              {
+                id: event.event_id,
+                timestamp: timeStr,
+                level,
+                source: `${event.agent_name} // ${event.step.replace(/_/g, ' ').toUpperCase()}`,
+                message: event.summary,
+                step: prev.step,
+                kind: 'thought',
+                agentName: event.agent_name,
+                piiRedacted: piiFlag,
+              },
+            ],
+          }));
+          return;
+        }
+
+        case 'TOOL_CALL': {
+          const level = mapAgentToLogLevel(event.agent_name);
+          const piiFlag =
+            containsPiiRedactionToken(event.args_summary) ||
+            containsPiiRedactionToken(event.result_summary);
+          setLiveSession((prev) => ({
+            ...prev,
+            toolCallsCount: prev.toolCallsCount + 1,
+          }));
+          setState((prev) => ({
+            ...prev,
+            processingMessage: prev.isProcessing
+              ? `${event.agent_name} running ${event.tool_name}...`
+              : prev.processingMessage,
+            visibleLogs: [
+              ...prev.visibleLogs,
+              {
+                id: event.event_id,
+                timestamp: timeStr,
+                level,
+                source: `${event.agent_name} // TOOL_CALL`,
+                message: `${event.tool_name}: ${event.result_summary}`,
+                step: prev.step,
+                kind: 'tool_call',
+                agentName: event.agent_name,
+                toolCall: {
+                  toolName: event.tool_name,
+                  argsSummary: event.args_summary,
+                  resultSummary: event.result_summary,
+                  latencyMs: event.latency_ms,
+                },
+                piiRedacted: piiFlag,
+              },
+            ],
+          }));
+          return;
+        }
+
+        case 'ROUTE_COMPUTED': {
+          const leafletPath = geoJsonPolylineToLeaflet(event.coordinates);
+          setLiveSession((prev) => ({
+            ...prev,
+            liveAlternateRoute: leafletPath,
+            liveAlternateRouteLabel: event.route_label,
+            liveAlternateDistanceKm: event.distance_km,
+            liveAlternateEtaSeconds: event.eta_seconds,
+            liveRouteMode: event.mode,
+            blockedEdgesCount: event.blocked_edges_count,
+          }));
+          appendLiveLog({
+            id: event.event_id,
+            timestamp: timeStr,
+            level: 'routing',
+            source: `ROUTE_COMPUTED // ${event.mode.toUpperCase()}`,
+            message: `${event.route_label}: ${event.distance_km.toFixed(2)} km, ETA ${event.eta_seconds.toFixed(1)}s (${event.blocked_edges_count} blocked edge(s) avoided).`,
+            step: stateRef.current.step,
+            kind: 'system',
+            agentName: 'RouteNavigator',
+          });
+          return;
+        }
+
+        case 'HITL_REQUIRED': {
+          setLiveSession((prev) => ({
+            ...prev,
+            backendStatus: 'AWAITING_APPROVAL',
+            isReplanning: false,
+            liveProposal: {
+              protocol_code: event.protocol_code,
+              incident_id: event.incident_id,
+              site_id: prev.siteId,
+              replan_count: prev.replanCount,
+              proposal_summary: event.proposal_summary,
+              primary_vs_alternate_delta: event.primary_vs_alternate_delta,
+            },
+          }));
+
+          const isHazardActive = workflowPhaseRef.current === 'hazard_active';
+          setState((prev) => ({
+            ...prev,
+            step: isHazardActive ? 3 : Math.max(prev.step, 1),
+            isProcessing: false,
+            processingMessage: '',
+            siteStatus: isHazardActive ? 'AWAITING_APPROVAL' : 'INCIDENT',
+            statusLabel: isHazardActive
+              ? currentScenario.steps[3].statusLabel
+              : currentScenario.steps[1].statusLabel,
+            showPlanPanel: !isHazardActive ? true : prev.showPlanPanel,
+            showApprovalModal: isHazardActive ? true : prev.showApprovalModal,
+            visibleLogs: [
+              ...prev.visibleLogs,
+              {
+                id: event.event_id,
+                timestamp: timeStr,
+                level: 'command',
+                source: `PROTOCOL // ${event.protocol_code}`,
+                message: event.proposal_summary,
+                step: isHazardActive ? 3 : 1,
+                kind: 'decision',
+                agentName: 'AuditSafety',
+                piiRedacted: containsPiiRedactionToken(event.proposal_summary),
+              },
+            ],
+          }));
+          return;
+        }
+
+        case 'HITL_DECISION': {
+          const piiFlag = containsPiiRedactionToken(event.commander_note);
+          setLiveSession((prev) => ({
+            ...prev,
+            lastDecisionNote: event.commander_note,
+            isReplanning: event.decision === 'reject_replan',
+          }));
+          appendLiveLog({
+            id: event.event_id,
+            timestamp: timeStr,
+            level: 'command',
+            source: `HITL DECISION // ${event.decision.toUpperCase()}`,
+            message: event.commander_note,
+            step: stateRef.current.step,
+            kind: 'decision',
+            piiRedacted: piiFlag,
+          });
+          return;
+        }
+
+        case 'DISPATCH_CONFIRMED': {
+          appendLiveLog({
+            id: event.event_id,
+            timestamp: timeStr,
+            level: 'resource',
+            source: `DISPATCH CONFIRMED // ${event.unit_id}`,
+            message: `${event.unit_label} cleared onto route ${event.route_id} (${event.authorized_by}).`,
+            step: 4,
+            kind: 'system',
+            agentName: 'FleetDispatcher',
+          });
+          return;
+        }
+
+        case 'INCIDENT_RESOLVED': {
+          workflowPhaseRef.current = 'resolved';
+          setLiveSession((prev) => ({
+            ...prev,
+            backendStatus: 'RESOLVED',
+            isReplanning: false,
+            isHazardInjectMode: false,
+            responseTimeSeconds: event.response_time_s,
+            replanLatencySeconds: event.replan_latency_s,
+            toolCallsCount: Math.max(prev.toolCallsCount, event.tool_calls_count),
+            auditId: event.audit_id,
+          }));
+          setState((prev) => {
+            const backupId = currentScenario.resources[1]?.id;
+            const hazardSector =
+              currentScenario.map.sectors.find((s) => s.isHazardZone)?.label ||
+              'Hazard Zone';
+            return {
+              ...prev,
+              step: 4,
+              isProcessing: false,
+              processingMessage: '',
+              siteStatus: 'RESOLVED',
+              statusLabel: currentScenario.steps[4].statusLabel,
+              showApprovalModal: false,
+              resources: prev.resources.map((r) =>
+                r.id === backupId
+                  ? { ...r, status: 'deployed', location: hazardSector }
+                  : r
+              ),
+              visibleLogs: [
+                ...prev.visibleLogs,
+                {
+                  id: event.event_id,
+                  timestamp: timeStr,
+                  level: 'command',
+                  source: `RESOLVED // ${event.audit_id}`,
+                  message: `Mission closed cleanly: ${event.workers_accounted} personnel secured, ${event.casualties} casualties (${event.response_time_s.toFixed(2)}s cycle).`,
+                  step: 4,
+                  kind: 'decision',
+                  agentName: 'AuditSafety',
+                },
+              ],
+            };
+          });
+          void hydrateAuditReport(event.incident_id, authTokenRef.current);
+          return;
+        }
+
+        case 'ERROR': {
+          const isForbidden = event.code === 'FORBIDDEN_ROLE';
+          if (isForbidden) {
+            setRbacBanner(`Access Denied (${event.code}): ${event.message}`);
+          }
+          setLiveSession((prev) => ({
+            ...prev,
+            isReplanning: false,
+          }));
+          setState((prev) => ({
+            ...prev,
+            isProcessing: false,
+            processingMessage: '',
+            visibleLogs: [
+              ...prev.visibleLogs,
+              {
+                id: event.event_id,
+                timestamp: timeStr,
+                level: 'risk',
+                source: `ERROR // ${event.code}`,
+                message: event.message,
+                step: prev.step,
+                kind: 'system',
+              },
+            ],
+          }));
+        }
+      }
+    },
+    [appendLiveLog, hydrateAuditReport]
+  );
+
+  const syncFromIncidentResponse = useCallback(
+    (response: IncidentStateResponse) => {
+      for (const rawEvent of response.events) {
+        if (isProtocolEventObject(rawEvent)) {
+          applyProtocolEvent(rawEvent);
+        }
+      }
+
+      const parsedProposal = extractProposalFromResponse(response.proposal);
+      setLiveSession((prev) => ({
+        ...prev,
+        incidentId: response.incident_id,
+        tenantId: response.tenant_id,
+        siteId: response.site_id,
+        backendStatus: response.status,
+        livePrimaryRoute: response.primary_route
+          ? geoJsonPolylineToLeaflet(response.primary_route.coordinates)
+          : prev.livePrimaryRoute,
+        livePrimaryRouteLabel:
+          response.primary_route?.route_label ?? prev.livePrimaryRouteLabel,
+        livePrimaryDistanceKm:
+          response.primary_route?.distance_km ?? prev.livePrimaryDistanceKm,
+        livePrimaryEtaSeconds:
+          response.primary_route?.eta_seconds ?? prev.livePrimaryEtaSeconds,
+        liveAlternateRoute: response.alternate_route
+          ? geoJsonPolylineToLeaflet(response.alternate_route.coordinates)
+          : prev.liveAlternateRoute,
+        liveAlternateRouteLabel:
+          response.alternate_route?.route_label ?? prev.liveAlternateRouteLabel,
+        liveAlternateDistanceKm:
+          response.alternate_route?.distance_km ?? prev.liveAlternateDistanceKm,
+        liveAlternateEtaSeconds:
+          response.alternate_route?.eta_seconds ?? prev.liveAlternateEtaSeconds,
+        liveRouteMode: response.alternate_route?.mode ?? prev.liveRouteMode,
+        blockedEdgesCount:
+          response.alternate_route?.blocked_edges_count ?? prev.blockedEdgesCount,
+        liveProposal: parsedProposal ?? prev.liveProposal,
+        replanCount: response.replan_count,
+        piiRedactionsCount: Math.max(
+          prev.piiRedactionsCount,
+          response.pii_redactions_count
+        ),
+        toolCallsCount: Math.max(prev.toolCallsCount, response.tool_traces.length),
+        auditId: response.audit_id ?? prev.auditId,
+        lastDecisionNote: response.commander_note || prev.lastDecisionNote,
+      }));
+    },
+    [applyProtocolEvent]
+  );
+
+  // Detect live FastAPI backend cleanly (honors ?demo=offline andStrictMode unmount)
+  useEffect(() => {
+    if (isForcedOfflineMode()) {
+      setEngineMode('offline');
+      engineModeRef.current = 'offline';
+      setLlmProvider(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const detect = async () => {
+      try {
+        const health = await checkHealth(controller.signal);
+        if (controller.signal.aborted) {
+          return;
+        }
+        setEngineMode('live');
+        engineModeRef.current = 'live';
+        setLlmProvider(health.llm_provider);
+      } catch {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setEngineMode('offline');
+        engineModeRef.current = 'offline';
+        setLlmProvider(null);
+      }
+    };
+
+    void detect();
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  // Initialize tenant JWT, backend incident, baseline graph route & WS stream
+  useEffect(() => {
+    if (engineMode !== 'live' || !missionStarted) {
+      socketRef.current?.close();
+      socketRef.current = null;
+      return;
+    }
+
+    const controller = new AbortController();
+    const myEpoch = sessionEpochRef.current + 1;
+    sessionEpochRef.current = myEpoch;
+    socketRef.current?.close();
+    socketRef.current = null;
+    seenEventIdsRef.current.clear();
+    loggedSessionReadyRef.current = null;
+    workflowPhaseRef.current = 'idle';
+
+    const scenario = activeScenarioRef.current;
+    setState(createInitialState(scenario, true));
+    setLiveSession(createInitialLiveSession(scenario.id));
+    setRbacBanner(null);
+
+    const initLiveIncident = async () => {
+      try {
+        const cmdAuth = await fetchDemoToken(
+          'COMMANDER',
+          DEMO_TENANT_ID,
+          'commander-demo',
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted || sessionEpochRef.current !== myEpoch) {
+          return;
+        }
+
+        const created = await createIncident(cmdAuth.access_token, scenario.id, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || sessionEpochRef.current !== myEpoch) {
+          return;
+        }
+
+        let activeToken = cmdAuth.access_token;
+        if (authRoleRef.current === 'OBSERVER') {
+          const obsAuth = await fetchDemoToken(
+            'OBSERVER',
+            DEMO_TENANT_ID,
+            'observer-demo',
+            { signal: controller.signal }
+          );
+          if (controller.signal.aborted || sessionEpochRef.current !== myEpoch) {
+            return;
+          }
+          activeToken = obsAuth.access_token;
+        }
+        authTokenRef.current = activeToken;
+        syncFromIncidentResponse(created);
+
+        const socketHandle = connectIncidentSocket(
+          created.incident_id,
+          activeToken,
+          {
+            onEvent: (ev) => {
+              if (sessionEpochRef.current === myEpoch) {
+                applyProtocolEvent(ev);
+              }
+            },
+            onError: () => {
+              // Surface recoverable connection warnings only if still active
+            },
+          }
+        );
+        if (controller.signal.aborted || sessionEpochRef.current !== myEpoch) {
+          socketHandle.close();
+          return;
+        }
+        socketRef.current = socketHandle;
+      } catch (err) {
+        if (controller.signal.aborted || sessionEpochRef.current !== myEpoch) {
+          return;
+        }
+        // Automatic graceful fallback if backend disappeared between health check and launch
+        if (!(err instanceof RiskEngineApiError)) {
+          setEngineMode('offline');
+          engineModeRef.current = 'offline';
+          setLlmProvider(null);
+          setState(createInitialState(scenario, false));
+          return;
+        }
+        setRbacBanner(`Live session init failed (${err.status}): ${err.detail}`);
+      }
+    };
+
+    const initPromise = initLiveIncident();
+    liveInitPromiseRef.current = initPromise;
+
+    return () => {
+      controller.abort();
+      if (liveInitPromiseRef.current === initPromise) {
+        liveInitPromiseRef.current = null;
+      }
+      socketRef.current?.close();
+      socketRef.current = null;
+    };
+  }, [
+    engineMode,
+    missionStarted,
+    activeScenario.id,
+    sessionNonce,
+    applyProtocolEvent,
+    syncFromIncidentResponse,
+  ]);
+
+  const handleApiFailure = useCallback(
+    (err: unknown, contextLabel: string) => {
+      const timeStr = formatClockTime();
+      if (err instanceof RiskEngineApiError) {
+        if (err.status === 403 || err.status === 401) {
+          setRbacBanner(`Permission Denied (HTTP ${err.status}): ${err.detail}`);
+        } else {
+          setRbacBanner(`${contextLabel} (HTTP ${err.status}): ${err.detail}`);
+        }
+        appendLiveLog({
+          id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: timeStr,
+          level: 'risk',
+          source: `HTTP ${err.status} // RBAC_OR_POLICY`,
+          message: err.detail,
+          step: stateRef.current.step,
+          kind: 'system',
+        });
+      } else {
+        const message =
+          err instanceof Error ? err.message : 'Network connection interrupted.';
+        setRbacBanner(`${contextLabel}: ${message}`);
+        appendLiveLog({
+          id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: timeStr,
+          level: 'risk',
+          source: 'CONNECTION // FAULT',
+          message,
+          step: stateRef.current.step,
+          kind: 'system',
+        });
+      }
+      setLiveSession((prev) => ({
+        ...prev,
+        isReplanning: false,
+      }));
+      setState((prev) => ({
+        ...prev,
+        isProcessing: false,
+        processingMessage: '',
+      }));
+    },
+    [appendLiveLog]
+  );
+
+  const switchRole = useCallback(
+    async (role: AuthRole) => {
+      setAuthRole(role);
+      authRoleRef.current = role;
+      setRbacBanner(null);
+
+      if (engineModeRef.current !== 'live') {
+        return;
+      }
+      if (liveInitPromiseRef.current) {
+        await liveInitPromiseRef.current;
+      }
+
+      try {
+        const tokenResp = await fetchDemoToken(
+          role,
+          DEMO_TENANT_ID,
+          role === 'COMMANDER' ? 'commander-demo' : 'observer-demo'
+        );
+        authTokenRef.current = tokenResp.access_token;
+
+        const currentIncidentId = liveSessionRef.current.incidentId;
+        const currentEpoch = sessionEpochRef.current;
+        if (currentIncidentId) {
+          socketRef.current?.close();
+          socketRef.current = connectIncidentSocket(
+            currentIncidentId,
+            tokenResp.access_token,
+            {
+              onEvent: (ev) => {
+                if (sessionEpochRef.current === currentEpoch) {
+                  applyProtocolEvent(ev);
+                }
+              },
+            }
+          );
+        }
+
+        appendLiveLog({
+          id: `auth-${Date.now()}`,
+          timestamp: formatClockTime(),
+          level: 'system',
+          source: `AUTH // ${role}`,
+          message:
+            role === 'OBSERVER'
+              ? 'Switched to OBSERVER JWT (read-only telemetry & audits; write actions return 403).'
+              : 'Switched to COMMANDER JWT (full incident control & HITL-409 authorization).',
+          step: stateRef.current.step,
+          kind: 'system',
+        });
+      } catch (err) {
+        handleApiFailure(err, 'Role switch failed');
+      }
+    },
+    [appendLiveLog, applyProtocolEvent, handleApiFailure]
+  );
+
+  const toggleHazardInjectMode = useCallback((nextValue?: boolean) => {
+    setLiveSession((prev) => ({
+      ...prev,
+      isHazardInjectMode:
+        typeof nextValue === 'boolean' ? nextValue : !prev.isHazardInjectMode,
+    }));
+  }, []);
+
+  const injectLiveBlockage = useCallback(
+    async (lat: number, lng: number, radiusM?: number, label?: string) => {
+      if (engineModeRef.current !== 'live') {
+        return;
+      }
+      if (liveInitPromiseRef.current) {
+        await liveInitPromiseRef.current;
+      }
+
+      const incidentId = liveSessionRef.current.incidentId;
+      const token = authTokenRef.current;
+      if (!incidentId || !token) {
+        return;
+      }
+
+      const scenario = activeScenarioRef.current;
+      const effectiveRadius =
+        radiusM ?? (scenario.id === 'flood-response' ? 500 : 120);
+      const effectiveLabel = label ?? 'Live Map Click Hazard';
+      const [geoLng, geoLat] = leafletToGeoJson([lat, lng]);
+
+      const previousPhase = workflowPhaseRef.current;
+      workflowPhaseRef.current = 'hazard_active';
+      setRbacBanner(null);
+      setLiveSession((prev) => ({
+        ...prev,
+        isHazardInjectMode: false,
+      }));
+      setState((prev) => ({
+        ...prev,
+        isProcessing: true,
+        processingMessage: `Invalidating road edges within ${effectiveRadius}m & solving bypass...`,
+        showApprovalModal: false,
+      }));
+
+      try {
+        const res = await injectBlockage(token, incidentId, {
+          lng: geoLng,
+          lat: geoLat,
+          radius_m: effectiveRadius,
+          label: effectiveLabel,
+        });
+
+        const newHazard: LiveHazardMarker = {
+          id: `haz-${Date.now()}`,
+          position: [lat, lng],
+          radiusM: effectiveRadius,
+          label: effectiveLabel,
+          timestamp: formatClockTime(),
+        };
+
+        syncFromIncidentResponse(res);
+        setLiveSession((prev) => ({
+          ...prev,
+          injectedHazards: [...prev.injectedHazards, newHazard],
+        }));
+
+        const primaryId = scenario.resources[0]?.id;
+        const obstacleId = scenario.resources[3]?.id;
+        setState((prev) => ({
+          ...prev,
+          step: 3,
+          isProcessing: false,
+          processingMessage: '',
+          siteStatus: 'AWAITING_APPROVAL',
+          statusLabel: scenario.steps[3].statusLabel,
+          showApprovalModal: true,
+          resources: prev.resources.map((r) =>
+            r.id === primaryId || r.id === obstacleId
+              ? {
+                  ...r,
+                  status: 'locked',
+                  location: scenario.map.primaryRoute.label,
+                }
+              : r
+          ),
+        }));
+      } catch (err) {
+        workflowPhaseRef.current = previousPhase;
+        handleApiFailure(err, 'Hazard injection blocked');
+      }
+    },
+    [handleApiFailure, syncFromIncidentResponse]
+  );
+
+  const submitLiveHitlDecision = useCallback(
+    async (decision: HitlDecisionType, commanderNote = '') => {
+      if (engineModeRef.current !== 'live') {
+        if (decision === 'approve') {
+          void simulateProcessing(4);
+        }
+        return;
+      }
+      if (liveInitPromiseRef.current) {
+        await liveInitPromiseRef.current;
+      }
+
+      const incidentId = liveSessionRef.current.incidentId;
+      const token = authTokenRef.current;
+      if (!incidentId || !token) {
+        return;
+      }
+
+      setRbacBanner(null);
+      setLiveSession((prev) => ({
+        ...prev,
+        isReplanning: decision === 'reject_replan',
+      }));
+      setState((prev) => ({
+        ...prev,
+        isProcessing: true,
+        processingMessage:
+          decision === 'reject_replan'
+            ? 'Commander rejected route — computing alternate corridor...'
+            : 'Authorizing HITL-409 override & generating audit record...',
+      }));
+
+      try {
+        const res = await submitHitlDecision(
+          token,
+          incidentId,
+          decision,
+          commanderNote
+        );
+        syncFromIncidentResponse(res);
+
+        if (decision === 'reject_replan') {
+          setLiveSession((prev) => ({
+            ...prev,
+            isReplanning: false,
+          }));
+          setState((prev) => ({
+            ...prev,
+            isProcessing: false,
+            processingMessage: '',
+            siteStatus: res.status === 'FAILED' ? 'SECONDARY_INCIDENT' : 'AWAITING_APPROVAL',
+            showApprovalModal: true,
+          }));
+        } else {
+          workflowPhaseRef.current = 'resolved';
+          const scenario = activeScenarioRef.current;
+          const backupId = scenario.resources[1]?.id;
+          const hazardSector =
+            scenario.map.sectors.find((s) => s.isHazardZone)?.label ||
+            'Hazard Zone';
+          setState((prev) => ({
+            ...prev,
+            step: 4,
+            isProcessing: false,
+            processingMessage: '',
+            siteStatus: 'RESOLVED',
+            statusLabel: scenario.steps[4].statusLabel,
+            showApprovalModal: false,
+            resources: prev.resources.map((r) =>
+              r.id === backupId
+                ? { ...r, status: 'deployed', location: hazardSector }
+                : r
+            ),
+          }));
+          void hydrateAuditReport(incidentId, token);
+        }
+      } catch (err) {
+        handleApiFailure(err, 'HITL decision rejected');
+      }
+    },
+    [handleApiFailure, hydrateAuditReport, syncFromIncidentResponse]
+  );
 
   const selectScenario = (scenarioOrId: ScenarioConfig | string) => {
-    const nextScenario = typeof scenarioOrId === 'string' ? getScenarioById(scenarioOrId) : scenarioOrId;
+    const nextScenario =
+      typeof scenarioOrId === 'string'
+        ? getScenarioById(scenarioOrId)
+        : scenarioOrId;
     setActiveScenario(nextScenario);
     activeScenarioRef.current = nextScenario;
-    setState(createInitialState(nextScenario));
+    setState(createInitialState(nextScenario, engineModeRef.current === 'live'));
+    setLiveSession(createInitialLiveSession(nextScenario.id));
+    setRbacBanner(null);
   };
 
   const startMission = () => {
@@ -67,35 +1115,51 @@ export function SimProvider({ children }: { children: ReactNode }) {
   };
 
   const returnToHome = () => {
+    socketRef.current?.close();
+    socketRef.current = null;
     setMissionStarted(false);
-    resetSimulation();
+    setState(createInitialState(activeScenarioRef.current, engineModeRef.current === 'live'));
+    setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
+    setPendingStep(null);
+    setRbacBanner(null);
   };
 
   const resetSimulation = () => {
-    setState(createInitialState(activeScenarioRef.current));
     setPendingStep(null);
+    setRbacBanner(null);
+    setState(createInitialState(activeScenarioRef.current, engineModeRef.current === 'live'));
+    setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
+    if (engineModeRef.current === 'live') {
+      setSessionNonce((n) => n + 1);
+    }
   };
 
   const executePendingStep = async () => {
-    if (pendingStep === null) return;
+    if (pendingStep === null) {
+      return;
+    }
     const targetStep = pendingStep;
     setPendingStep(null);
-    await simulateProcessing(targetStep);
+    goToStep(targetStep);
   };
 
   const simulateProcessing = async (targetStep: number) => {
     const currentScenario = activeScenarioRef.current;
     const stepConfig = currentScenario.steps[targetStep];
-    const phases = stepConfig?.processingPhases || [{ message: 'AI Processing...', duration: 2000 }];
+    const phases = stepConfig?.processingPhases || [
+      { message: 'AI Processing...', duration: 2000 },
+    ];
 
-    // Run through each thinking phase sequentially
     for (const phase of phases) {
-      setState(prev => ({ ...prev, isProcessing: true, processingMessage: phase.message }));
-      await new Promise(resolve => setTimeout(resolve, phase.duration));
+      setState((prev) => ({
+        ...prev,
+        isProcessing: true,
+        processingMessage: phase.message,
+      }));
+      await new Promise((resolve) => setTimeout(resolve, phase.duration));
     }
 
-    // Apply the completed step state
-    setState(prev => {
+    setState((prev) => {
       const targetStepConfig = currentScenario.steps[targetStep];
       const newState: SimulationState = {
         ...prev,
@@ -106,44 +1170,53 @@ export function SimProvider({ children }: { children: ReactNode }) {
         statusLabel: targetStepConfig?.statusLabel || 'ACTIVE',
       };
 
-      // Add new logs for this step with real-time timestamps
       const stepLogs = currentScenario.logs
-        .filter(l => l.step === targetStep)
+        .filter((l) => l.step === targetStep)
         .map((l, idx) => ({
           ...l,
-          timestamp: new Date(Date.now() + idx * 1000).toLocaleTimeString('en-GB', { hour12: false })
+          timestamp: new Date(Date.now() + idx * 1000).toLocaleTimeString(
+            'en-GB',
+            { hour12: false }
+          ),
         }));
 
       newState.visibleLogs = [...prev.visibleLogs, ...stepLogs];
 
-      // Update resources dynamically based on scenario responders
       if (targetStep === 1) {
         newState.showPlanPanel = true;
       } else if (targetStep === 2) {
-        // Primary responder & rescue team deployed
         const primaryId = currentScenario.resources[0]?.id;
         const rescueId = currentScenario.resources[2]?.id;
-        newState.resources = prev.resources.map(r =>
-          (r.id === primaryId || r.id === rescueId)
-            ? { ...r, status: 'en_route', location: currentScenario.map.primaryRoute.label }
+        newState.resources = prev.resources.map((r) =>
+          r.id === primaryId || r.id === rescueId
+            ? {
+                ...r,
+                status: 'en_route',
+                location: currentScenario.map.primaryRoute.label,
+              }
             : r
         );
       } else if (targetStep === 3) {
-        // Blockage & primary responder locked
         const primaryId = currentScenario.resources[0]?.id;
         const obstacleId = currentScenario.resources[3]?.id;
-        newState.resources = prev.resources.map(r => {
-          if (r.id === obstacleId || r.id === primaryId) {
-            return { ...r, status: 'locked', location: currentScenario.map.primaryRoute.label };
-          }
-          return r;
-        });
+        newState.resources = prev.resources.map((r) =>
+          r.id === obstacleId || r.id === primaryId
+            ? {
+                ...r,
+                status: 'locked',
+                location: currentScenario.map.primaryRoute.label,
+              }
+            : r
+        );
       } else if (targetStep === 4) {
-        // Secondary responder deployed to hazard zone
         const backupId = currentScenario.resources[1]?.id;
-        const hazardSector = currentScenario.map.sectors.find(s => s.isHazardZone)?.label || 'Hazard Zone';
-        newState.resources = prev.resources.map(r =>
-          r.id === backupId ? { ...r, status: 'deployed', location: hazardSector } : r
+        const hazardSector =
+          currentScenario.map.sectors.find((s) => s.isHazardZone)?.label ||
+          'Hazard Zone';
+        newState.resources = prev.resources.map((r) =>
+          r.id === backupId
+            ? { ...r, status: 'deployed', location: hazardSector }
+            : r
         );
       }
 
@@ -151,46 +1224,177 @@ export function SimProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const goToStep = (step: number) => {
-    simulateProcessing(step);
+  const runLiveStepTransition = async (targetStep: number) => {
+    if (liveInitPromiseRef.current) {
+      await liveInitPromiseRef.current;
+    }
+    const scenario = activeScenarioRef.current;
+    const incidentId = liveSessionRef.current.incidentId;
+    const token = authTokenRef.current;
+
+    if (targetStep === 1) {
+      if (!incidentId || !token) {
+        return;
+      }
+      workflowPhaseRef.current = 'triggered';
+      setRbacBanner(null);
+      setState((prev) => ({
+        ...prev,
+        isProcessing: true,
+        processingMessage: 'Triggering 5-agent LangGraph crisis triage...',
+      }));
+      try {
+        const res = await triggerIncident(token, incidentId, {
+          blocked_points: [],
+        });
+        syncFromIncidentResponse(res);
+        setState((prev) => ({
+          ...prev,
+          step: 1,
+          isProcessing: false,
+          processingMessage: '',
+          siteStatus: 'INCIDENT',
+          statusLabel: scenario.steps[1].statusLabel,
+          showPlanPanel: true,
+        }));
+      } catch (err) {
+        workflowPhaseRef.current = 'idle';
+        handleApiFailure(err, 'Trigger blocked');
+      }
+      return;
+    }
+
+    if (targetStep === 2) {
+      const primaryId = scenario.resources[0]?.id;
+      const rescueId = scenario.resources[2]?.id;
+      const activeLabel =
+        liveSessionRef.current.livePrimaryRouteLabel ||
+        scenario.map.primaryRoute.label;
+      setState((prev) => ({
+        ...prev,
+        step: 2,
+        isProcessing: false,
+        processingMessage: '',
+        siteStatus: scenario.steps[2].siteStatus,
+        statusLabel: scenario.steps[2].statusLabel,
+        resources: prev.resources.map((r) =>
+          r.id === primaryId || r.id === rescueId
+            ? { ...r, status: 'en_route', location: activeLabel }
+            : r
+        ),
+        visibleLogs: [
+          ...prev.visibleLogs,
+          {
+            id: `deploy-primary-${Date.now()}`,
+            timestamp: formatClockTime(),
+            level: 'resource',
+            source: 'FLEET DISPATCH // PRIMARY UNIT',
+            message: `Primary responder unit deployed along ${activeLabel}. Click [INJECT LIVE HAZARD] or use CTA to simulate corridor failure.`,
+            step: 2,
+            kind: 'system',
+            agentName: 'FleetDispatcher',
+          },
+        ],
+      }));
+      return;
+    }
+
+    if (targetStep === 3) {
+      const routePath =
+        liveSessionRef.current.livePrimaryRoute || scenario.map.primaryRoute.path;
+      const targetPos =
+        polylineMidpoint(routePath) || scenario.map.blockingVehicle.crashPosition;
+      const presetRadius = scenario.id === 'flood-response' ? 500 : 120;
+      await injectLiveBlockage(
+        targetPos[0],
+        targetPos[1],
+        presetRadius,
+        scenario.map.blockingVehicle.crashTooltipTitle ||
+          'Cascading Corridor Failure'
+      );
+      return;
+    }
+
+    if (targetStep === 4) {
+      await submitLiveHitlDecision(
+        'approve',
+        liveSessionRef.current.lastDecisionNote ||
+          'Commander authorized emergency bypass override.'
+      );
+    }
+  };
+
+  const goToStep = (targetStep: number) => {
+    if (engineModeRef.current === 'live') {
+      void runLiveStepTransition(targetStep);
+      return;
+    }
+    void simulateProcessing(targetStep);
   };
 
   const nextStep = () => {
-    if (state.step < 4) goToStep(state.step + 1);
+    if (stateRef.current.step < 4) {
+      goToStep(stateRef.current.step + 1);
+    }
   };
 
   const approveAndResolve = () => {
+    if (engineModeRef.current === 'live') {
+      void submitLiveHitlDecision(
+        'approve',
+        liveSessionRef.current.lastDecisionNote ||
+          'Commander authorized dynamic alternate route override.'
+      );
+      return;
+    }
     goToStep(4);
   };
 
-  const closePlanPanel = () => setState(prev => ({ ...prev, showPlanPanel: false }));
-  const openApprovalModal = () => setState(prev => ({ ...prev, showApprovalModal: true }));
-  const closeApprovalModal = () => setState(prev => ({ ...prev, showApprovalModal: false }));
-  const openImpactReport = () => setState(prev => ({ ...prev, showImpactReport: true }));
-  const closeImpactReport = () => setState(prev => ({ ...prev, showImpactReport: false }));
+  const closePlanPanel = () =>
+    setState((prev) => ({ ...prev, showPlanPanel: false }));
+  const openApprovalModal = () =>
+    setState((prev) => ({ ...prev, showApprovalModal: true }));
+  const closeApprovalModal = () =>
+    setState((prev) => ({ ...prev, showApprovalModal: false }));
+  const openImpactReport = () =>
+    setState((prev) => ({ ...prev, showImpactReport: true }));
+  const closeImpactReport = () =>
+    setState((prev) => ({ ...prev, showImpactReport: false }));
 
   return (
-    <SimContext.Provider value={{
-      state,
-      activeScenario,
-      missionStarted,
-      selectScenario,
-      startMission,
-      returnToHome,
-      resetSimulation,
-      goToStep,
-      nextStep,
-      approveAndResolve,
-      visibleLogs: state.visibleLogs,
-      closePlanPanel,
-      openApprovalModal,
-      closeApprovalModal,
-      openImpactReport,
-      closeImpactReport,
-      pendingStep,
-      setPendingStep,
-      executePendingStep
-    }}>
+    <SimContext.Provider
+      value={{
+        state,
+        activeScenario,
+        missionStarted,
+        engineMode,
+        llmProvider,
+        authRole,
+        liveSession,
+        rbacBanner,
+        clearRbacBanner,
+        switchRole,
+        toggleHazardInjectMode,
+        injectLiveBlockage,
+        submitLiveHitlDecision,
+        selectScenario,
+        startMission,
+        returnToHome,
+        resetSimulation,
+        goToStep,
+        nextStep,
+        approveAndResolve,
+        visibleLogs: state.visibleLogs,
+        closePlanPanel,
+        openApprovalModal,
+        closeApprovalModal,
+        openImpactReport,
+        closeImpactReport,
+        pendingStep,
+        setPendingStep,
+        executePendingStep,
+      }}
+    >
       {children}
     </SimContext.Provider>
   );
@@ -198,6 +1402,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
 
 export function useSimulation() {
   const context = useContext(SimContext);
-  if (context === undefined) throw new Error('useSimulation must be used within SimProvider');
+  if (context === undefined) {
+    throw new Error('useSimulation must be used within SimProvider');
+  }
   return context;
 }
