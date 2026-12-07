@@ -9,19 +9,19 @@
 
 ## Phase 1: Fast Agent Pipeline, Natural-Language Constraints & Non-Aerial Contingency Solver (TDD)
 
-- [ ] Task: Sample real Dubai Metro Blue Line road waypoints & extend schemas (`protocol.py`, `routing.py`, `incidents.py`, `src/types/protocol.ts`)
-  - [ ] Sample road-following primary and alternate `[lng, lat]` -> `[lat, lng]` coordinates from `backend/app/routing/graphs/dubai-metro-blue.graphml` cleanly for flagship fallback
-  - [ ] Add optional `contingency_type` (`"none" | "aerial_fallback" | "staging_extraction"`) field (default `"none"`) to `ComputedRouteResult`, `RouteResponse`, `RoutePayloadResponse`, and mirrored TypeScript interfaces cleanly without breaking existing strict protocol parity tests
+- [x] Task: Sample real Dubai Metro Blue Line road waypoints & extend schemas (`protocol.py`, `routing.py`, `incidents.py`, `src/types/protocol.ts`) (`c8b754a`)
+  - [x] Sample road-following primary and alternate `[lng, lat]` -> `[lat, lng]` coordinates from `backend/app/routing/graphs/dubai-metro-blue.graphml` cleanly for flagship fallback
+  - [x] Add optional `contingency_type` (`"none" | "aerial_fallback" | "staging_extraction"`) field (default `"none"`) to `ComputedRouteResult`, `RouteResponse`, `RoutePayloadResponse`, and mirrored TypeScript interfaces cleanly without breaking existing strict protocol parity tests
 
-- [ ] Task: Implement edge keyword exclusion & non-aerial forward-staging fallback in `solver.py` + `tools.py` (`Red` -> `Green`)
-  - [ ] Write failing tests in `backend/tests/test_routing.py` proving `avoid_keywords` excludes named edges and `allow_aerial_fallback=False, allow_staging_contingency=True` on severed `flood-response` computes a real partial ground route to the nearest reachable staging node (`contingency_type="staging_extraction"`), while keeping default `allow_staging_contingency=False` raising `RouteNotFoundError` (`Red`)
-  - [ ] Implement `avoid_keywords`, `allow_staging_contingency`, `contingency_type`, and strict mode-aligned `resolve_responder_for_route(site_id, mode, contingency_type)` in `solver.py` & `tools.py` (`Green`) and confirm tests pass
+- [x] Task: Implement edge keyword exclusion & non-aerial forward-staging fallback in `solver.py` + `tools.py` (`Red` -> `Green`) (`050b61c`)
+  - [x] Write failing tests in `backend/tests/test_routing.py` proving `avoid_keywords` excludes named edges and `allow_aerial_fallback=False, allow_staging_contingency=True` on severed `flood-response` computes a real partial ground route to the nearest reachable staging node (`contingency_type="staging_extraction"`), while keeping default `allow_staging_contingency=False` raising `RouteNotFoundError` (`Red`)
+  - [x] Implement `avoid_keywords`, `allow_staging_contingency`, `contingency_type`, and strict mode-aligned `resolve_responder_for_route(site_id, mode, contingency_type)` in `solver.py` & `tools.py` (`Green`) and confirm tests pass
 
-- [ ] Task: Remove redundant LLM bottlenecks & wire dual-mode `CommanderConstraints` parsing in `llm.py` + `graph.py` (`Red` -> `Green`)
-  - [ ] Write failing tests in `backend/tests/test_agents.py` proving `"we lack air crafts or helicopters, come up with a different plan"` sets `allow_aerial=False`, blocks repeated `aerial` loops, returns `staging_extraction` with non-helicopter responder naming, and `dubai-metro-blue` emits `RTA / Dubai Civil Defence (DCD)` audit compliance cleanly (`Red`)
-  - [ ] Refactor `perception_node` and `risk_analyst_node` to deterministic <5ms evaluation (preserving zero-PII guarantees & WS event structure), implement `CommanderConstraints` structured LLM + deterministic constraint extraction in `llm.py` & `graph.py`, and run `backend\.venv\Scripts\python -m pytest -v` (`Green`)
+- [x] Task: Remove redundant LLM bottlenecks & wire dual-mode `CommanderConstraints` parsing in `llm.py` + `graph.py` (`Red` -> `Green`) (`03b01d4`)
+  - [x] Write failing tests in `backend/tests/test_agents.py` proving `"we lack air crafts or helicopters, come up with a different plan"` sets `allow_aerial=False`, blocks repeated `aerial` loops, returns `staging_extraction` with non-helicopter responder naming, and `dubai-metro-blue` emits `RTA / Dubai Civil Defence (DCD)` audit compliance cleanly (`Red`)
+  - [x] Refactor `perception_node` and `risk_analyst_node` to deterministic <5ms evaluation (preserving zero-PII guarantees & WS event structure), implement `CommanderConstraints` structured LLM + deterministic constraint extraction in `llm.py` & `graph.py`, and run `backend\.venv\Scripts\python -m pytest -v` (`Green`)
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (`checkpoint: 03b01d4` — 66/66 backend tests passing)
 
 ---
 
