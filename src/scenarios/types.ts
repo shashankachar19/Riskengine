@@ -2,8 +2,23 @@
 //  RiskEngine · Multi-Scenario Type Definitions
 // ─────────────────────────────────────────────────────────────
 import { MarkerIconType } from '../components/icons/SvgIcons';
+import type {
+  AgentName,
+  AuditReportResponse,
+  HitlProposalPayload,
+  IncidentStatus,
+  RouteMode,
+  TelemetrySeverity,
+} from '../types/protocol';
 
 export type LogLevel = 'system' | 'perception' | 'risk' | 'routing' | 'resource' | 'command';
+
+export interface ToolCallLogMetadata {
+  toolName: string;
+  argsSummary: string;
+  resultSummary: string;
+  latencyMs: number;
+}
 
 export interface LogEntry {
   id: string;
@@ -12,6 +27,10 @@ export interface LogEntry {
   source: string;
   message: string;
   step: number;
+  kind?: 'thought' | 'tool_call' | 'system' | 'decision';
+  agentName?: AgentName;
+  toolCall?: ToolCallLogMetadata;
+  piiRedacted?: boolean;
 }
 
 export interface Resource {
@@ -233,6 +252,56 @@ export interface ScenarioConfig {
 
   planPanel: PlanPanelConfig;
   impactReport: ImpactReportConfig;
+}
+
+// ── Live Session State (Modules 0-4) ──────────────────────────
+export interface LiveHazardMarker {
+  id: string;
+  position: [number, number];
+  radiusM: number;
+  label: string;
+  timestamp: string;
+}
+
+export interface LiveTelemetrySnapshot {
+  sensorId: string;
+  metricName: string;
+  readingValue: number;
+  unit: string;
+  thresholdValue: number;
+  severity: TelemetrySeverity;
+  sectorId: string;
+  exposedWorkersCount: number;
+}
+
+export interface LiveSessionState {
+  incidentId: string | null;
+  tenantId: string;
+  siteId: string;
+  backendStatus: IncidentStatus | null;
+  livePrimaryRoute: [number, number][] | null;
+  livePrimaryRouteLabel: string | null;
+  livePrimaryDistanceKm: number | null;
+  livePrimaryEtaSeconds: number | null;
+  liveAlternateRoute: [number, number][] | null;
+  liveAlternateRouteLabel: string | null;
+  liveAlternateDistanceKm: number | null;
+  liveAlternateEtaSeconds: number | null;
+  liveRouteMode: RouteMode | null;
+  blockedEdgesCount: number;
+  injectedHazards: LiveHazardMarker[];
+  liveProposal: HitlProposalPayload | null;
+  liveAuditReport: AuditReportResponse | null;
+  liveTelemetryReading: LiveTelemetrySnapshot | null;
+  toolCallsCount: number;
+  piiRedactionsCount: number;
+  replanCount: number;
+  lastDecisionNote: string;
+  isReplanning: boolean;
+  isHazardInjectMode: boolean;
+  responseTimeSeconds: number | null;
+  replanLatencySeconds: number | null;
+  auditId: string | null;
 }
 
 // ── Simulation State (generic, scenario-agnostic) ─────────────
