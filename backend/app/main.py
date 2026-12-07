@@ -8,10 +8,17 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
+from backend.app.agents.service import (
+    IncidentConflictError,
+    IncidentNotFoundError,
+    get_incident_orchestrator,
+)
 from backend.app.config import Settings, get_settings
+from backend.app.routers.incidents import router as incidents_router
 from backend.app.routers.routing import router as routing_router
 from backend.app.schemas.protocol import (
     HealthResponse,
+    HitlDecisionEvent,
     ProtocolErrorEvent,
     RISK_ENGINE_EVENT_ADAPTER,
     SessionReadyEvent,
@@ -58,14 +65,16 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     )
 
     fastapi_app.include_router(routing_router)
+    fastapi_app.include_router(incidents_router)
 
     @fastapi_app.get("/api/health", response_model=HealthResponse)
     async def get_health() -> HealthResponse:
         """Return service health, version, and active LLM provider setting."""
+        active_settings = app_settings or get_settings()
         return HealthResponse(
             status="ok",
-            version=settings.app_version,
-            llm_provider=settings.llm_provider,
+            version=active_settings.app_version,
+            llm_provider=active_settings.llm_provider,
         )
 
     @fastapi_app.websocket("/ws/incidents/{incident_id}")
@@ -73,14 +82,17 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         websocket: WebSocket,
         incident_id: str,
     ) -> None:
-        """Accept incident WebSocket session, emit SESSION_READY, and validate frames."""
-        await websocket.accept()
+        """Accept incident WebSocket session, stream live events, handle HITL frames."""
+        orchestrator = get_incident_orchestrator()
+        active_settings = app_settings or get_settings()
+        await orchestrator.ws_manager.connect(incident_id, websocket)
 
+        scenario_id = orchestrator.get_site_id(incident_id) or "default"
         ready_event = SessionReadyEvent(
             incident_id=incident_id,
-            scenario_id="default",
+            scenario_id=scenario_id,
             protocol_version="1.0.0",
-            llm_provider=settings.llm_provider,
+            llm_provider=active_settings.llm_provider,
             message=f"WebSocket session initialized for incident {incident_id}",
         )
         await websocket.send_json(ready_event.model_dump(mode="json"))
@@ -117,11 +129,33 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
                     )
                     continue
 
+                if (
+                    isinstance(validated_event, HitlDecisionEvent)
+                    and orchestrator.has_incident(incident_id)
+                ):
+                    try:
+                        await orchestrator.submit_hitl_decision(
+                            incident_id=incident_id,
+                            decision=validated_event.decision,
+                            commander_note=validated_event.commander_note,
+                        )
+                    except (IncidentConflictError, IncidentNotFoundError) as exc:
+                        await _send_ws_error(
+                            websocket=websocket,
+                            incident_id=incident_id,
+                            code="HITL_NOT_PENDING",
+                            message=str(exc),
+                            details=f"incident_id={incident_id}",
+                        )
+                    continue
+
                 await websocket.send_json(
                     validated_event.model_dump(mode="json")
                 )
         except WebSocketDisconnect:
             return
+        finally:
+            orchestrator.ws_manager.disconnect(incident_id, websocket)
 
     return fastapi_app
 

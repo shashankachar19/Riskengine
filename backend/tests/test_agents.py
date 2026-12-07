@@ -442,3 +442,209 @@ def test_langgraph_enforces_max_five_replan_cycles(
 
     asyncio.run(_run_limit())
 
+
+def _receive_until_type(websocket: object, target_type: str) -> list[dict]:
+    """Read validated protocol events from TestClient WS until target_type."""
+    collected: list[dict] = []
+    for _ in range(32):
+        raw = websocket.receive_json()  # type: ignore[attr-defined]
+        RISK_ENGINE_EVENT_ADAPTER.validate_python(raw)
+        collected.append(raw)
+        if raw["type"] == target_type:
+            return collected
+    raise AssertionError(f"Did not receive {target_type} within 32 WS frames.")
+
+
+def test_api_incidents_rest_hitl_lifecycle_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify REST /api/incidents lifecycle, HITL-409 reject/approve, and 404/409."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.main import create_app
+
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        # Unknown site -> 404
+        bad_site = client.post("/api/incidents", json={"site_id": "missing-site"})
+        assert bad_site.status_code == 404
+
+        # Initialize Dubai Metro incident
+        created = client.post(
+            "/api/incidents",
+            json={"site_id": "dubai-metro-blue", "incident_id": "inc-rest-01"},
+        )
+        assert created.status_code == 201
+        created_data = created.json()
+        assert created_data["incident_id"] == "inc-rest-01"
+        assert created_data["status"] == "OPERATIONAL"
+        assert created_data["primary_route"]["mode"] == "ground"
+
+        # HITL before trigger -> 409 Conflict
+        premature_hitl = client.post(
+            "/api/incidents/inc-rest-01/hitl",
+            json={"decision": "approve", "commander_note": "Too early"},
+        )
+        assert premature_hitl.status_code == 409
+
+        # Trigger workflow with primary midpoint blockage -> pauses at HITL-409
+        mid_coords = created_data["primary_route"]["coordinates"]
+        mid_lng, mid_lat = mid_coords[len(mid_coords) // 2]
+        triggered = client.post(
+            "/api/incidents/inc-rest-01/trigger",
+            json={
+                "blocked_points": [
+                    {"lng": mid_lng, "lat": mid_lat, "radius_m": 120.0}
+                ]
+            },
+        )
+        assert triggered.status_code == 200
+        trig_data = triggered.json()
+        assert trig_data["status"] == "AWAITING_APPROVAL"
+        assert trig_data["proposal"]["protocol_code"] == "HITL-409"
+        trig_types = [ev["type"] for ev in trig_data["events"]]
+        assert trig_types.count("HITL_REQUIRED") == 1
+        assert "DISPATCH_CONFIRMED" not in trig_types
+
+        # GET /api/incidents/{id} reflects paused state
+        fetched = client.get("/api/incidents/inc-rest-01")
+        assert fetched.status_code == 200
+        assert fetched.json()["status"] == "AWAITING_APPROVAL"
+
+        # Reject & replan -> returns AWAITING_APPROVAL cleanly without duplicate HITL bugs
+        rejected = client.post(
+            "/api/incidents/inc-rest-01/hitl",
+            json={
+                "decision": "reject_replan",
+                "commander_note": "Avoid alternate midpoint; widen perimeter.",
+            },
+        )
+        assert rejected.status_code == 200
+        rej_data = rejected.json()
+        assert rej_data["status"] == "AWAITING_APPROVAL"
+        assert rej_data["replan_count"] == 1
+        assert [ev["type"] for ev in rej_data["events"]].count("HITL_REQUIRED") == 2
+
+        # Approve -> resolves with measured non-zero latencies and single dispatch
+        approved = client.post(
+            "/api/incidents/inc-rest-01/hitl",
+            json={"decision": "approve", "commander_note": "Clear for dispatch."},
+        )
+        assert approved.status_code == 200
+        app_data = approved.json()
+        assert app_data["status"] == "RESOLVED"
+        app_types = [ev["type"] for ev in app_data["events"]]
+        assert app_types.count("DISPATCH_CONFIRMED") == 1
+        assert app_types.count("INCIDENT_RESOLVED") == 1
+        assert app_data["resolution"]["response_time_s"] > 0.0
+        assert app_data["resolution"]["replan_latency_s"] > 0.0
+
+
+def test_websocket_live_streaming_and_hitl_decision_over_socket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify live WS streaming of agent events and WS HITL_DECISION resume."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.main import create_app
+
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/incidents",
+            json={"site_id": "flood-response", "incident_id": "inc-ws-flood-01"},
+        )
+        assert created.status_code == 201
+        primary_coords = created.json()["primary_route"]["coordinates"]
+        mid_lng, mid_lat = primary_coords[len(primary_coords) // 2]
+
+        with client.websocket_connect("/ws/incidents/inc-ws-flood-01") as ws:
+            handshake = ws.receive_json()
+            RISK_ENGINE_EVENT_ADAPTER.validate_python(handshake)
+            assert handshake["type"] == "SESSION_READY"
+            assert handshake["scenario_id"] == "flood-response"
+
+            # Trigger via REST while WS client listens
+            trigger_resp = client.post(
+                "/api/incidents/inc-ws-flood-01/trigger",
+                json={
+                    "blocked_points": [
+                        {"lng": mid_lng, "lat": mid_lat, "radius_m": 500.0}
+                    ]
+                },
+            )
+            assert trigger_resp.status_code == 200
+
+            stream_1 = _receive_until_type(ws, "HITL_REQUIRED")
+            types_1 = [ev["type"] for ev in stream_1]
+            assert "TELEMETRY_BREACH" in types_1
+            assert "ROUTE_COMPUTED" in types_1
+            assert "HITL_REQUIRED" in types_1
+            assert "DISPATCH_CONFIRMED" not in types_1
+            aerial_route_ev = next(
+                ev for ev in stream_1 if ev["type"] == "ROUTE_COMPUTED"
+            )
+            assert aerial_route_ev["mode"] == "aerial"
+
+            # Submit HITL_DECISION directly over WebSocket -> reject_replan then approve
+            ws.send_json(
+                {
+                    "type": "HITL_DECISION",
+                    "event_id": "evt-ws-hitl-reject",
+                    "incident_id": "inc-ws-flood-01",
+                    "timestamp": "2026-12-07T17:09:30Z",
+                    "decision": "reject_replan",
+                    "commander_note": "Verify high-ground aerial corridor clearance.",
+                }
+            )
+            stream_rej = _receive_until_type(ws, "HITL_REQUIRED")
+            rej_types = [ev["type"] for ev in stream_rej]
+            assert "HITL_DECISION" in rej_types
+            assert "ROUTE_COMPUTED" in rej_types
+            assert rej_types.count("HITL_REQUIRED") == 1
+            assert "DISPATCH_CONFIRMED" not in rej_types
+
+            ws.send_json(
+                {
+                    "type": "HITL_DECISION",
+                    "event_id": "evt-ws-hitl-approve",
+                    "incident_id": "inc-ws-flood-01",
+                    "timestamp": "2026-12-07T17:10:00Z",
+                    "decision": "approve",
+                    "commander_note": "Deploy Rescue Helicopter Air-1 via Sky-3.",
+                }
+            )
+            stream_2 = _receive_until_type(ws, "INCIDENT_RESOLVED")
+            types_2 = [ev["type"] for ev in stream_2]
+            assert "HITL_DECISION" in types_2
+            assert types_2.count("DISPATCH_CONFIRMED") == 1
+            assert types_2.count("INCIDENT_RESOLVED") == 1
+            assert "HITL_REQUIRED" not in types_2
+
+            # Duplicate HITL decision after resolution returns recoverable ERROR
+            ws.send_json(
+                {
+                    "type": "HITL_DECISION",
+                    "event_id": "evt-ws-hitl-late",
+                    "incident_id": "inc-ws-flood-01",
+                    "timestamp": "2026-12-07T17:10:05Z",
+                    "decision": "approve",
+                    "commander_note": "Duplicate decision",
+                }
+            )
+            late_err = ws.receive_json()
+            RISK_ENGINE_EVENT_ADAPTER.validate_python(late_err)
+            assert late_err["type"] == "ERROR"
+            assert late_err["code"] == "HITL_NOT_PENDING"
+
+
