@@ -14,5 +14,5 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 ---
 
-- [ ] **Track: Module 2: Multi-Agent LangGraph 1.x Engine, True HITL-409 Checkpointing & Live WebSocket Streaming**
+- [~] **Track: Module 2: Multi-Agent LangGraph 1.x Engine, True HITL-409 Checkpointing & Live WebSocket Streaming**
   *Link: [./tracks/module_2_langgraph_hitl_20261207/index.md](./tracks/module_2_langgraph_hitl_20261207/index.md)*
