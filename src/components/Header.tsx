@@ -79,20 +79,20 @@ export default function Header() {
   }
 
   return (
-    <header className="h-16 flex items-center justify-between px-4 lg:px-6 z-40 relative bg-transparent font-sans border-none select-none gap-2">
+    <header className="h-16 flex items-center justify-between px-3 lg:px-5 z-40 relative bg-transparent font-sans border-none select-none gap-2 min-w-0">
       {/* Left: Logo & Scenario Switcher */}
-      <div className="flex items-center gap-3 shrink-0">
-        <div className="p-2 bg-stone-900 rounded-2xl shadow-[0_4px_16px_rgba(0,0,0,0.18)] border border-stone-800 flex items-center justify-center">
-          <RiskEngineLogo size={28} />
+      <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+        <div className="p-1.5 bg-stone-900 rounded-xl shadow-[0_4px_16px_rgba(0,0,0,0.18)] border border-stone-800 flex items-center justify-center shrink-0">
+          <RiskEngineLogo size={26} />
         </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-black tracking-tight leading-none uppercase text-stone-900">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-base lg:text-lg font-black tracking-tight leading-none uppercase text-stone-900">
               RISK<span className="text-emerald-700">ENGINE.</span>
             </h1>
             <span
               data-testid="engine-mode-pill"
-              className={`text-[10px] font-mono font-black tracking-widest uppercase px-2 py-0.5 rounded-md border flex items-center gap-1.5 ${
+              className={`text-[10px] font-mono font-black tracking-wider uppercase px-2 py-0.5 rounded-md border flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 engineMode === 'live'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : 'bg-stone-100 text-stone-600 border-stone-200'
@@ -111,15 +111,15 @@ export default function Header() {
             </span>
           </div>
 
-          <div className="relative mt-1" ref={dropdownRef}>
+          <div className="relative mt-0.5" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              className="flex items-center gap-1.5 text-xs font-mono font-bold text-stone-600 hover:text-stone-900 tracking-wider uppercase transition-colors cursor-pointer"
+              className="flex items-center gap-1 text-[11px] font-mono font-bold text-stone-600 hover:text-stone-900 tracking-wider uppercase transition-colors cursor-pointer max-w-[210px] xl:max-w-[260px]"
             >
-              <span>{activeScenario.name}</span>
+              <span className="truncate">{activeScenario.name}</span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-stone-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}
+                className={`w-3.5 h-3.5 text-stone-400 transition-transform shrink-0 ${isDropdownOpen ? 'rotate-180' : ''}`}
               />
             </button>
 
@@ -161,7 +161,7 @@ export default function Header() {
 
       {/* Center: Agent Execution Status / System Status */}
       <div
-        className={`flex items-center gap-2.5 px-4 py-2 rounded-2xl font-mono tracking-wider transition-all duration-500 max-w-md min-w-0 ${statusClass}`}
+        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-mono tracking-wider transition-all duration-500 max-w-[240px] lg:max-w-[320px] xl:max-w-md min-w-0 shrink ${statusClass}`}
       >
         {state.isProcessing ? (
           <>
@@ -200,18 +200,18 @@ export default function Header() {
       </div>
 
       {/* Right: RBAC Role Switcher + Coords + Clock + Actions */}
-      <div className="flex items-center gap-2.5 text-stone-600 shrink-0">
+      <div className="flex items-center gap-2 text-stone-600 shrink-0">
         {engineMode === 'live' && (
           <div
-            className="flex items-center bg-[#F4F1EA] p-1 rounded-xl border border-stone-200/90 shadow-inner"
+            className="flex items-center bg-[#F4F1EA] p-0.5 rounded-xl border border-stone-200/90 shadow-inner"
             title="Switch active JWT authorization role"
           >
-            <Shield className="w-3.5 h-3.5 text-stone-500 ml-1.5 mr-1 shrink-0" />
+            <Shield className="w-3.5 h-3.5 text-stone-500 ml-1.5 mr-1 shrink-0 hidden xl:block" />
             <button
               type="button"
               data-testid="role-toggle-commander"
               onClick={() => void switchRole('COMMANDER')}
-              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 authRole === 'COMMANDER'
                   ? 'bg-stone-900 text-emerald-400 shadow-xs'
                   : 'text-stone-500 hover:text-stone-800'
@@ -223,7 +223,7 @@ export default function Header() {
               type="button"
               data-testid="role-toggle-observer"
               onClick={() => void switchRole('OBSERVER')}
-              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
                 authRole === 'OBSERVER'
                   ? 'bg-amber-500 text-white shadow-xs'
                   : 'text-stone-500 hover:text-stone-800'
@@ -234,16 +234,16 @@ export default function Header() {
           </div>
         )}
 
-        <div className="hidden xl:flex items-center gap-2">
+        <div className="hidden 2xl:flex items-center gap-1.5">
           <MapPin className="w-4 h-4 text-stone-400" />
-          <span className="text-sm font-mono font-bold tracking-wider">
+          <span className="text-xs font-mono font-bold tracking-wider whitespace-nowrap">
             {activeScenario.location.lat.toFixed(2)}°N{' '}
             {activeScenario.location.lng.toFixed(2)}°E
           </span>
         </div>
 
-        <div className="hidden lg:flex items-center gap-2 border-l border-stone-200 pl-3">
-          <Clock className="w-4 h-4 text-stone-400" />
+        <div className="hidden lg:flex items-center gap-1.5 border-l border-stone-200 pl-2.5">
+          <Clock className="w-3.5 h-3.5 text-stone-400" />
           <LiveClock />
         </div>
 
@@ -251,7 +251,7 @@ export default function Header() {
           type="button"
           onClick={resetSimulation}
           title="Restart Current Scenario"
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-mono font-black tracking-wider transition-all border border-stone-200/80 active:scale-95 cursor-pointer"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-mono font-black tracking-wider transition-all border border-stone-200/80 active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="w-3.5 h-3.5 text-stone-500" />
           <span>RESET</span>
@@ -261,7 +261,7 @@ export default function Header() {
           type="button"
           onClick={returnToHome}
           title="Return to Scenario Picker"
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-mono font-black tracking-wider transition-all border border-emerald-200 active:scale-95 cursor-pointer"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-mono font-black tracking-wider transition-all border border-emerald-200 active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <Home className="w-3.5 h-3.5 text-emerald-600" />
           <span>HOME</span>

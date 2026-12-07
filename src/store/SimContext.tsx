@@ -8,7 +8,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import {
-  mineScenario,
+  dubaiScenario,
   getScenarioById,
 } from '../scenarios';
 import type {
@@ -227,8 +227,8 @@ function extractProposalFromResponse(
 
 export function SimProvider({ children }: { children: ReactNode }) {
   const [activeScenario, setActiveScenario] =
-    useState<ScenarioConfig>(mineScenario);
-  const activeScenarioRef = useRef<ScenarioConfig>(mineScenario);
+    useState<ScenarioConfig>(dubaiScenario);
+  const activeScenarioRef = useRef<ScenarioConfig>(dubaiScenario);
   activeScenarioRef.current = activeScenario;
 
   const [engineMode, setEngineMode] = useState<EngineMode>(() =>
@@ -244,13 +244,13 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const authTokenRef = useRef<string | null>(null);
 
   const [state, setState] = useState<SimulationState>(() =>
-    createInitialState(mineScenario)
+    createInitialState(dubaiScenario)
   );
   const stateRef = useRef<SimulationState>(state);
   stateRef.current = state;
 
   const [liveSession, setLiveSession] = useState<LiveSessionState>(() =>
-    createInitialLiveSession(mineScenario.id)
+    createInitialLiveSession(dubaiScenario.id)
   );
   const liveSessionRef = useRef<LiveSessionState>(liveSession);
   liveSessionRef.current = liveSession;

@@ -155,7 +155,7 @@ export default function WelcomeModal() {
         initial={{ opacity: 0, scale: 0.96, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full max-w-5xl bg-white/95 backdrop-blur-2xl rounded-[2.5rem] shadow-[0_30px_90px_rgba(50,40,30,0.12)] border border-stone-200/90 p-8 md:p-12 overflow-hidden flex flex-col"
+        className="relative z-10 w-full max-w-5xl bg-white/95 backdrop-blur-2xl rounded-[2rem] shadow-[0_30px_90px_rgba(50,40,30,0.12)] border border-stone-200/90 p-6 md:p-8 overflow-hidden flex flex-col"
       >
         {isBooting ? (
           <motion.div
@@ -207,39 +207,44 @@ export default function WelcomeModal() {
         ) : (
           <>
             {/* Top Bar / Header */}
-            <div className="flex flex-col items-center text-center mb-8">
-              <div className="flex items-center gap-3.5 mb-2.5">
-                <div className="p-2.5 bg-stone-900 rounded-2xl border border-stone-800 shadow-md flex items-center justify-center">
-                  <RiskEngineLogo size={34} />
+            <div className="flex flex-col items-center text-center mb-5">
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-2">
+                <div className="p-2 bg-stone-900 rounded-2xl border border-stone-800 shadow-md flex items-center justify-center">
+                  <RiskEngineLogo size={30} />
                 </div>
-                <h1 className="text-3xl md:text-4xl font-black tracking-tight text-stone-900 uppercase">
+                <h1 className="text-2xl md:text-3xl font-black tracking-tight text-stone-900 uppercase">
                   RISK<span className="text-emerald-600">ENGINE.</span>
                 </h1>
-                <span className="text-[10px] font-mono font-black tracking-widest uppercase bg-stone-100 text-stone-700 px-3 py-1.5 rounded-xl border border-stone-200 shadow-xs">
+                <span className="text-[10px] font-mono font-black tracking-widest uppercase bg-stone-100 text-stone-700 px-3 py-1 rounded-xl border border-stone-200 shadow-xs">
                   CRISIS COMMAND PLATFORM
                 </span>
               </div>
-              <p className="text-sm font-medium text-stone-600 max-w-xl leading-relaxed">
+              <p className="text-xs sm:text-sm font-medium text-stone-600 max-w-2xl leading-relaxed">
                 Autonomous multi-agent crisis orchestration for safety-critical operations. Select an operational scenario below to explore real-time reasoning and dynamic replanning.
               </p>
             </div>
 
-            {/* Scenario Selection Grid (3 Cards) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+            {/* Scenario Selection Grid (2x2 Bento Cards) */}
+            <div
+              data-testid="welcome-scenario-grid"
+              className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"
+            >
               {ALL_SCENARIOS.map((scenario) => {
                 const isSelected = selectedScenario.id === scenario.id;
+                const isFlagship = scenario.id === 'dubai-metro-blue';
 
                 return (
                   <motion.div
                     key={scenario.id}
+                    data-testid={`scenario-card-${scenario.id}`}
                     onClick={() => setSelectedScenario(scenario)}
-                    whileHover={{ y: -6, scale: 1.015 }}
+                    whileHover={{ y: -4, scale: 1.01 }}
                     whileTap={{ scale: 0.99 }}
                     transition={{ type: 'spring', stiffness: 350, damping: 22 }}
-                    className={`relative rounded-3xl p-5 cursor-pointer transition-all duration-300 border flex flex-col justify-between select-none ${
+                    className={`relative rounded-2xl p-4 cursor-pointer transition-all duration-300 border flex flex-col justify-between select-none ${
                       isSelected
-                        ? 'bg-gradient-to-b from-emerald-50/60 via-white to-white border-emerald-500 shadow-[0_20px_40px_rgba(16,185,129,0.18)] ring-2 ring-emerald-500/40 -translate-y-1'
-                        : 'bg-white border-stone-200/90 hover:border-stone-300 hover:shadow-[0_15px_30px_rgba(0,0,0,0.06)]'
+                        ? 'bg-gradient-to-b from-emerald-50/60 via-white to-white border-emerald-500 shadow-[0_16px_36px_rgba(16,185,129,0.16)] ring-2 ring-emerald-500/40'
+                        : 'bg-white border-stone-200/90 hover:border-stone-300 hover:shadow-[0_12px_28px_rgba(0,0,0,0.06)]'
                     }`}
                   >
                     {/* Selected Badge with Spring Entry */}
@@ -258,12 +263,17 @@ export default function WelcomeModal() {
                     </AnimatePresence>
 
                     <div>
-                      {/* Risk Level Badge */}
-                      <div className="flex items-center gap-2 mb-3">
+                      {/* Risk Level Badge & UAE Flagship Pill */}
+                      <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
                         <span className={`text-[10px] font-mono font-black px-2.5 py-0.5 rounded-full uppercase border flex items-center gap-1.5 ${getRiskBadgeColor(scenario.riskLevel)}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${scenario.riskLevel === 'CRITICAL' ? 'bg-red-500 animate-pulse' : scenario.riskLevel === 'EXTREME' ? 'bg-purple-600 animate-pulse' : 'bg-amber-500'}`} />
                           {scenario.riskLevel} RISK
                         </span>
+                        {isFlagship && (
+                          <span className="text-[10px] font-mono font-black px-2.5 py-0.5 rounded-full uppercase bg-stone-900 text-emerald-400 border border-stone-800 tracking-wider">
+                            UAE FLAGSHIP
+                          </span>
+                        )}
                         <span className="text-[10px] font-mono text-stone-400 font-bold uppercase">
                           {scenario.location.type.split(' ')[0]}
                         </span>
@@ -273,14 +283,14 @@ export default function WelcomeModal() {
                       <h3 className="text-base font-black text-stone-900 tracking-tight leading-snug mb-1">
                         {scenario.name}
                       </h3>
-                      <div className="flex items-center gap-1.5 text-xs text-stone-500 font-medium mb-3">
+                      <div className="flex items-center gap-1.5 text-xs text-stone-500 font-medium mb-2.5">
                         <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
                         <span className="truncate">{scenario.location.district}</span>
                       </div>
 
                       {/* Hazard Type Box */}
-                      <div className="bg-stone-50/90 p-3.5 rounded-2xl border border-stone-200/70 mb-3 group-hover:bg-stone-100/70 transition-colors">
-                        <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-red-600 uppercase mb-1">
+                      <div className="bg-stone-50/90 p-2.5 rounded-xl border border-stone-200/70 mb-2.5 group-hover:bg-stone-100/70 transition-colors">
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-red-600 uppercase mb-0.5">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           <span>Primary Hazard</span>
                         </div>
@@ -296,7 +306,7 @@ export default function WelcomeModal() {
                     </div>
 
                     {/* Card Footer: Telemetry & Coordinates */}
-                    <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-[11px] font-mono font-bold text-stone-500">
+                    <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-[11px] font-mono font-bold text-stone-500">
                       <span>{scenario.location.lat.toFixed(2)}°N {scenario.location.lng.toFixed(2)}°E</span>
                       <span className="flex items-center gap-1 text-stone-700">
                         <Users className="w-3.5 h-3.5 text-stone-400" />
