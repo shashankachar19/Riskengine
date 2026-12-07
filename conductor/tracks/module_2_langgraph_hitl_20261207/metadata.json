@@ -1,0 +1,8 @@
+{
+  "track_id": "module_2_langgraph_hitl_20261207",
+  "type": "feature",
+  "status": "new",
+  "created_at": "2026-12-07T16:50:00Z",
+  "updated_at": "2026-12-07T16:50:00Z",
+  "description": "Module 2: Multi-Agent LangGraph 1.x Engine, True HITL-409 Checkpointing & Live WebSocket Streaming"
+}
