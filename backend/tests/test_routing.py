@@ -328,3 +328,111 @@ def test_api_routing_aerial_fallback_409_and_404_errors() -> None:
     )
     assert missing_site_resp.status_code == 404
 
+
+def test_non_aerial_staging_contingency_computes_nearest_reachable_ground_staging() -> None:
+    """When aerial is disabled on a severed corridor, compute nearest ground staging path."""
+    site = SITE_CONFIGS["flood-response"]
+    baseline = compute_route(
+        site_id="flood-response",
+        origin_lnglat=site.default_origin,
+        dest_lnglat=site.default_destination,
+        blocked_points=[],
+        allow_aerial_fallback=False,
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+    severe_blockage = [BlockedPoint(lng=mid_lng, lat=mid_lat, radius_m=500.0)]
+
+    staging = compute_route(
+        site_id="flood-response",
+        origin_lnglat=site.default_origin,
+        dest_lnglat=site.default_destination,
+        blocked_points=severe_blockage,
+        allow_aerial_fallback=False,
+        allow_staging_contingency=True,
+    )
+
+    assert staging.mode == "ground"
+    assert staging.contingency_type == "staging_extraction"
+    assert staging.ground_reachable is False
+    assert staging.blocked_edges_count >= 1
+    assert len(staging.coordinates) >= 2
+    assert "STAGING" in staging.route_label.upper()
+
+    origin_to_dest = _haversine_m(
+        site.default_origin[0],
+        site.default_origin[1],
+        site.default_destination[0],
+        site.default_destination[1],
+    )
+    staging_end = staging.coordinates[-1]
+    staging_to_dest = _haversine_m(
+        staging_end[0],
+        staging_end[1],
+        site.default_destination[0],
+        site.default_destination[1],
+    )
+    assert staging_to_dest < origin_to_dest
+
+
+def test_avoid_keywords_excludes_matching_named_edges() -> None:
+    """Named road exclusions steer solver onto alternate ground corridors."""
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    graph = load_site_graph("dubai-metro-blue")
+    baseline = compute_route(
+        site_id="dubai-metro-blue",
+        origin_lnglat=dubai.default_origin,
+        dest_lnglat=dubai.default_destination,
+        blocked_points=[],
+    )
+
+    sample_keyword = None
+    for idx in range(len(baseline.coordinates) - 1):
+        p = baseline.coordinates[idx]
+        inv = invalidate_edges_near("dubai-metro-blue", p[0], p[1], radius_m=25.0)
+        for edge in inv.invalidated_edges:
+            edge_data = graph[edge.u][edge.v][edge.key]
+            name = edge_data.get("name")
+            if isinstance(name, str) and len(name.strip()) >= 5:
+                sample_keyword = name.strip()
+                break
+        if sample_keyword:
+            break
+
+    assert sample_keyword is not None
+    rerouted = compute_route(
+        site_id="dubai-metro-blue",
+        origin_lnglat=dubai.default_origin,
+        dest_lnglat=dubai.default_destination,
+        blocked_points=[],
+        allow_aerial_fallback=True,
+        avoid_keywords=[sample_keyword],
+    )
+    assert rerouted.mode == "ground"
+    assert rerouted.blocked_edges_count >= 1
+    assert rerouted.coordinates != baseline.coordinates
+
+
+def test_resolve_responder_for_route_never_mislabels_ground_as_helicopter() -> None:
+    """Verify responder unit selection matches route mode and contingency type."""
+    from backend.app.agents.tools import resolve_responder_for_route
+
+    unit_ground, label_ground = resolve_responder_for_route(
+        "flood-response", "ground", "none"
+    )
+    assert "helicopter" not in label_ground.lower()
+    assert "air-1" not in unit_ground.lower()
+
+    unit_stg, label_stg = resolve_responder_for_route(
+        "flood-response", "ground", "staging_extraction"
+    )
+    assert "helicopter" not in label_stg.lower()
+    assert "staging" in label_stg.lower() or "swift-water" in label_stg.lower()
+    assert unit_stg
+
+    unit_air, label_air = resolve_responder_for_route(
+        "flood-response", "aerial", "aerial_fallback"
+    )
+    assert "helicopter" in label_air.lower()
+    assert unit_air == "AIR-1"
+
+

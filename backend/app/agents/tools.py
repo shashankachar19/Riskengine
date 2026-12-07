@@ -17,7 +17,7 @@ from backend.app.routing.solver import (
     compute_route,
     invalidate_edges_near,
 )
-from backend.app.schemas.protocol import GeoJsonLngLat
+from backend.app.schemas.protocol import ContingencyType, GeoJsonLngLat, RouteMode
 from backend.app.security.sanitizer import sanitize_text
 
 
@@ -223,33 +223,88 @@ def run_invalidate_edges_near(
     return result, trace
 
 
+def resolve_responder_for_route(
+    site_id: str,
+    mode: RouteMode,
+    contingency_type: ContingencyType = "none",
+) -> tuple[str, str]:
+    """Return `(unit_id, unit_label)` strictly aligned to computed route mode."""
+    if mode == "aerial":
+        aerial_units = {
+            "flood-response": ("AIR-1", "Rescue Helicopter Air-1"),
+            "dubai-metro-blue": ("DCD-AIR-1", "Dubai Police Air Wing AW139"),
+            "mine-crisis": ("AIR-EXTRACT-1", "Emergency Medevac Helicopter"),
+            "metro-collapse": ("AIR-EXTRACT-1", "Emergency Medevac Helicopter"),
+        }
+        return aerial_units.get(site_id, ("AIR-EXTRACT-1", "Aerial Rescue Helicopter"))
+
+    if contingency_type == "staging_extraction":
+        staging_units = {
+            "flood-response": (
+                "SDRF-STG-1",
+                "SDRF Swift-Water & Rope-Bridge Squad",
+            ),
+            "dubai-metro-blue": (
+                "DCD-STG-1",
+                "DCD Forward Staging & Dewatering Squad",
+            ),
+            "mine-crisis": ("STG-RES-1", "Forward Slope Staging & Rope Squad"),
+            "metro-collapse": (
+                "STG-RES-1",
+                "Forward Shaft Staging & Confined-Space Squad",
+            ),
+        }
+        return staging_units.get(
+            site_id, ("STG-RES-1", "Forward Staging & Extraction Squad")
+        )
+
+    ground_units = {
+        "flood-response": ("FLOOD-RES-2", "SDRF All-Terrain Rescue Unit 2"),
+        "mine-crisis": ("AMB-2", "Ambulance 2"),
+        "metro-collapse": ("TRU-2", "Tunnel Rescue Unit 2"),
+        "dubai-metro-blue": ("DCD-TRU-2", "DCD Tunnel Rescue Unit 2"),
+    }
+    if site_id in ground_units:
+        return ground_units[site_id]
+    profile = get_site_telemetry_profile(site_id)
+    return profile.backup_unit_id, profile.backup_unit_label
+
+
 def run_compute_route(
     site_id: str,
     origin: GeoJsonLngLat,
     destination: GeoJsonLngLat,
     blocked_points: list[BlockedPoint] | None = None,
     allow_aerial_fallback: bool = True,
+    avoid_keywords: list[str] | None = None,
+    allow_staging_contingency: bool = False,
 ) -> tuple[ComputedRouteResult, ToolTraceRecord]:
     """Run Module 1 weighted A* solver cleanly with measured latency trace."""
     t0 = time.perf_counter()
     points = blocked_points or []
+    keywords = [kw.strip() for kw in (avoid_keywords or []) if kw and kw.strip()]
     result = compute_route(
         site_id=site_id,
         origin_lnglat=origin,
         dest_lnglat=destination,
         blocked_points=points,
         allow_aerial_fallback=allow_aerial_fallback,
+        avoid_keywords=keywords,
+        allow_staging_contingency=allow_staging_contingency,
     )
     latency_ms = _measured_latency_ms(t0)
-    trace = ToolTraceRecord(
+    trace = _sanitized_trace(
         tool_name="compute_route",
         args_summary=(
             f"site_id={site_id}, blocked_points={len(points)}, "
-            f"aerial_fallback={allow_aerial_fallback}"
+            f"aerial_fallback={allow_aerial_fallback}, "
+            f"staging_contingency={allow_staging_contingency}, "
+            f"avoid_keywords={len(keywords)}"
         ),
         result_summary=(
-            f"mode={result.mode}, distance_km={result.distance_km}, "
-            f"eta_s={result.eta_seconds}, blocked_edges={result.blocked_edges_count}"
+            f"mode={result.mode}, contingency={result.contingency_type}, "
+            f"distance_km={result.distance_km}, eta_s={result.eta_seconds}, "
+            f"blocked_edges={result.blocked_edges_count}"
         ),
         latency_ms=latency_ms,
     )

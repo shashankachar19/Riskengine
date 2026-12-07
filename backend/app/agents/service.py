@@ -318,6 +318,7 @@ class IncidentOrchestrator:
             "mode": primary_res.mode,
             "blocked_edges_count": primary_res.blocked_edges_count,
             "ground_reachable": primary_res.ground_reachable,
+            "contingency_type": primary_res.contingency_type,
         }
         exposed_count = profile.sector_crew[profile.default_sector]
 

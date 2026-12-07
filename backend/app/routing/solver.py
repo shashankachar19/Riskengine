@@ -9,7 +9,7 @@ import threading
 import networkx as nx
 
 from backend.app.routing.sites import SITE_CONFIGS
-from backend.app.schemas.protocol import GeoJsonLngLat, RouteMode
+from backend.app.schemas.protocol import ContingencyType, GeoJsonLngLat, RouteMode
 
 EARTH_RADIUS_M: float = 6_371_000.0
 MIN_HEURISTIC_UPPER_SPEED_KPH: float = 120.0
@@ -74,6 +74,7 @@ class ComputedRouteResult:
     mode: RouteMode
     blocked_edges_count: int
     ground_reachable: bool
+    contingency_type: ContingencyType = "none"
 
 
 @dataclass(frozen=True, slots=True)
@@ -425,6 +426,262 @@ def _build_aerial_corridor(
         mode="aerial",
         blocked_edges_count=blocked_edges_count,
         ground_reachable=False,
+        contingency_type="aerial_fallback",
+    )
+
+
+def _match_edge_avoid_keywords(
+    edge_data: dict[str, object],
+    keywords: tuple[str, ...],
+) -> bool:
+    """Return True when an edge name matches any lowercased avoidance keyword."""
+    if not keywords:
+        return False
+    raw_name = edge_data.get("name")
+    if isinstance(raw_name, (list, tuple)):
+        normalized = " ".join(str(item) for item in raw_name).lower()
+    elif isinstance(raw_name, str):
+        normalized = raw_name.lower()
+    else:
+        return False
+    return any(kw in normalized for kw in keywords)
+
+
+def _reconstruct_route_from_nodes(
+    index: _SiteGraphIndex,
+    node_path: list[int],
+    blocked_keys: set[tuple[int, int, int]],
+    *,
+    site_id: str,
+    route_id: str,
+    route_label: str,
+    ground_reachable: bool,
+    contingency_type: ContingencyType,
+) -> ComputedRouteResult:
+    """Build road polyline geometries, length, and ETA from ordered graph nodes."""
+    base_graph = index.graph
+    if not node_path:
+        raise RouteNotFoundError(f"Empty path computed for '{site_id}'.")
+
+    total_length_m = 0.0
+    total_eta_s = 0.0
+    first_node = base_graph.nodes[node_path[0]]
+    coords: list[GeoJsonLngLat] = [(first_node["x"], first_node["y"])]
+
+    for idx in range(len(node_path) - 1):
+        u = node_path[idx]
+        v = node_path[idx + 1]
+        active_edges = [
+            (k, d)
+            for k, d in base_graph[u][v].items()
+            if (u, v, k) not in blocked_keys
+        ]
+        best_key, best_data = min(
+            active_edges,
+            key=lambda item: float(item[1]["travel_time"]),
+        )
+        total_length_m += float(best_data["length"])
+        total_eta_s += float(best_data["travel_time"])
+
+        for pt in index.edge_geometries[(u, v, best_key)][1:]:
+            if pt != coords[-1]:
+                coords.append(pt)
+
+    return ComputedRouteResult(
+        site_id=site_id,
+        route_id=route_id,
+        route_label=route_label,
+        coordinates=coords,
+        distance_km=round(total_length_m / 1000.0, 3),
+        eta_seconds=round(total_eta_s, 2),
+        mode="ground",
+        blocked_edges_count=len(blocked_keys),
+        ground_reachable=ground_reachable,
+        contingency_type=contingency_type,
+    )
+
+
+def _build_safe_approach_prefix_route(
+    index: _SiteGraphIndex,
+    base_graph: nx.MultiDiGraph,
+    orig_node: int,
+    dest_node: int,
+    blocked_points: list[BlockedPoint],
+    avoid_keywords: tuple[str, ...],
+    blocked_keys: set[tuple[int, int, int]],
+    site_id: str,
+) -> ComputedRouteResult | None:
+    """Walk the safest pre-hazard road approach stopping outside all blockages."""
+    if avoid_keywords:
+        def _allow_kw(u: int, v: int, k: int) -> bool:
+            return not _match_edge_avoid_keywords(
+                base_graph[u][v][k], avoid_keywords
+            )
+
+        approach_view = nx.subgraph_view(base_graph, filter_edge=_allow_kw)
+    else:
+        approach_view = base_graph
+
+    upper_speed_mps = index.max_speed_kph / 3.6
+    try:
+        full_nodes = list(
+            nx.astar_path(
+                approach_view,
+                orig_node,
+                dest_node,
+                heuristic=lambda a, b: haversine_m(
+                    base_graph.nodes[a]["x"],
+                    base_graph.nodes[a]["y"],
+                    base_graph.nodes[b]["x"],
+                    base_graph.nodes[b]["y"],
+                )
+                / upper_speed_mps,
+                weight="travel_time",
+            )
+        )
+    except nx.NetworkXNoPath:
+        return None
+
+    full_result = _reconstruct_route_from_nodes(
+        index,
+        full_nodes,
+        set(),
+        site_id=site_id,
+        route_id=f"ground-staging-{site_id}",
+        route_label="",
+        ground_reachable=False,
+        contingency_type="staging_extraction",
+    )
+
+    safe_coords: list[GeoJsonLngLat] = []
+    for pt in full_result.coordinates:
+        in_hazard = any(
+            haversine_m(pt[0], pt[1], blk.lng, blk.lat) <= blk.radius_m
+            for blk in blocked_points
+        )
+        if in_hazard and safe_coords:
+            break
+        if not in_hazard:
+            safe_coords.append(pt)
+
+    if len(safe_coords) < 2:
+        return None
+
+    prefix_m = sum(
+        haversine_m(
+            safe_coords[i][0],
+            safe_coords[i][1],
+            safe_coords[i + 1][0],
+            safe_coords[i + 1][1],
+        )
+        for i in range(len(safe_coords) - 1)
+    )
+    prefix_eta = round(prefix_m / (DEFAULT_EDGE_SPEED_KPH / 3.6), 2)
+    return ComputedRouteResult(
+        site_id=site_id,
+        route_id=f"ground-staging-{site_id}",
+        route_label=(
+            f"{site_id.upper()} FORWARD STAGING CORRIDOR "
+            "(NON-AERIAL EXTRACTION)"
+        ),
+        coordinates=safe_coords,
+        distance_km=round(prefix_m / 1000.0, 3),
+        eta_seconds=prefix_eta,
+        mode="ground",
+        blocked_edges_count=len(blocked_keys),
+        ground_reachable=False,
+        contingency_type="staging_extraction",
+    )
+
+
+def _build_staging_contingency_route(
+    index: _SiteGraphIndex,
+    routable_view: nx.MultiDiGraph,
+    orig_node: int,
+    dest_node: int,
+    blocked_points: list[BlockedPoint],
+    avoid_keywords: tuple[str, ...],
+    blocked_keys: set[tuple[int, int, int]],
+    site_id: str,
+) -> ComputedRouteResult:
+    """Compute a partial ground route to the nearest reachable staging node."""
+    base_graph = index.graph
+    _, paths = nx.single_source_dijkstra(
+        routable_view, orig_node, weight="travel_time"
+    )
+    candidates = [node_id for node_id in paths if node_id != orig_node]
+    dest_x = base_graph.nodes[dest_node]["x"]
+    dest_y = base_graph.nodes[dest_node]["y"]
+
+    candidate_routes: list[ComputedRouteResult] = []
+    if candidates:
+        staging_node = min(
+            candidates,
+            key=lambda node_id: haversine_m(
+                base_graph.nodes[node_id]["x"],
+                base_graph.nodes[node_id]["y"],
+                dest_x,
+                dest_y,
+            ),
+        )
+        candidate_routes.append(
+            _reconstruct_route_from_nodes(
+                index,
+                list(paths[staging_node]),
+                blocked_keys,
+                site_id=site_id,
+                route_id=f"ground-staging-{site_id}",
+                route_label=(
+                    f"{site_id.upper()} FORWARD STAGING CORRIDOR "
+                    "(NON-AERIAL EXTRACTION)"
+                ),
+                ground_reachable=False,
+                contingency_type="staging_extraction",
+            )
+        )
+
+    prefix_route = _build_safe_approach_prefix_route(
+        index,
+        base_graph,
+        orig_node,
+        dest_node,
+        blocked_points,
+        avoid_keywords,
+        blocked_keys,
+        site_id,
+    )
+    if prefix_route is not None:
+        candidate_routes.append(prefix_route)
+
+    if candidate_routes:
+        return min(
+            candidate_routes,
+            key=lambda route: haversine_m(
+                route.coordinates[-1][0],
+                route.coordinates[-1][1],
+                dest_x,
+                dest_y,
+            ),
+        )
+
+    origin_pt: GeoJsonLngLat = (
+        base_graph.nodes[orig_node]["x"],
+        base_graph.nodes[orig_node]["y"],
+    )
+    return ComputedRouteResult(
+        site_id=site_id,
+        route_id=f"ground-staging-{site_id}",
+        route_label=(
+            f"{site_id.upper()} DEPOT STAGING PERIMETER "
+            "(NON-AERIAL EXTRACTION)"
+        ),
+        coordinates=[origin_pt, origin_pt],
+        distance_km=0.0,
+        eta_seconds=0.0,
+        mode="ground",
+        blocked_edges_count=len(blocked_keys),
+        ground_reachable=False,
+        contingency_type="staging_extraction",
     )
 
 
@@ -434,6 +691,8 @@ def compute_route(
     dest_lnglat: GeoJsonLngLat,
     blocked_points: list[BlockedPoint] | None = None,
     allow_aerial_fallback: bool = True,
+    avoid_keywords: list[str] | None = None,
+    allow_staging_contingency: bool = False,
 ) -> ComputedRouteResult:
     """Solve stateless weighted A* path from origin to destination [lng, lat].
 
@@ -452,6 +711,16 @@ def compute_route(
         )
         for edge in matched:
             blocked_keys.add((edge.u, edge.v, edge.key))
+
+    normalized_keywords = tuple(
+        kw.strip().lower()
+        for kw in (avoid_keywords or [])
+        if isinstance(kw, str) and len(kw.strip()) >= 2
+    )
+    if normalized_keywords:
+        for u, v, key, data in base_graph.edges(keys=True, data=True):
+            if _match_edge_avoid_keywords(data, normalized_keywords):
+                blocked_keys.add((u, v, key))
 
     orig_node = _snap_to_main_component(
         index, origin_lnglat[0], origin_lnglat[1]
@@ -494,39 +763,21 @@ def compute_route(
                 dest_lnglat=dest_lnglat,
                 blocked_edges_count=len(blocked_keys),
             )
+        if allow_staging_contingency:
+            return _build_staging_contingency_route(
+                index,
+                routable_view,
+                orig_node,
+                dest_node,
+                blocked_points or [],
+                normalized_keywords,
+                blocked_keys,
+                site_id,
+            )
         raise RouteNotFoundError(
             f"No passable ground route on '{site_id}' after excluding "
             f"{len(blocked_keys)} blocked edges."
         ) from exc
-
-    total_length_m = 0.0
-    total_eta_s = 0.0
-    coords: list[GeoJsonLngLat] = []
-
-    if not node_path:
-        raise RouteNotFoundError(f"Empty path computed for '{site_id}'.")
-
-    first_node = base_graph.nodes[node_path[0]]
-    coords.append((first_node["x"], first_node["y"]))
-
-    for idx in range(len(node_path) - 1):
-        u = node_path[idx]
-        v = node_path[idx + 1]
-        active_edges = [
-            (k, d)
-            for k, d in base_graph[u][v].items()
-            if (u, v, k) not in blocked_keys
-        ]
-        best_key, best_data = min(
-            active_edges,
-            key=lambda item: float(item[1]["travel_time"]),
-        )
-        total_length_m += float(best_data["length"])
-        total_eta_s += float(best_data["travel_time"])
-
-        for pt in index.edge_geometries[(u, v, best_key)][1:]:
-            if pt != coords[-1]:
-                coords.append(pt)
 
     mode_tag = "ground-bypass" if blocked_keys else "ground-primary"
     label = (
@@ -534,15 +785,13 @@ def compute_route(
         if blocked_keys
         else f"{site_id.upper()} PRIMARY VECTOR"
     )
-
-    return ComputedRouteResult(
+    return _reconstruct_route_from_nodes(
+        index,
+        list(node_path),
+        blocked_keys,
         site_id=site_id,
         route_id=f"{mode_tag}-{site_id}",
         route_label=label,
-        coordinates=coords,
-        distance_km=round(total_length_m / 1000.0, 3),
-        eta_seconds=round(total_eta_s, 2),
-        mode="ground",
-        blocked_edges_count=len(blocked_keys),
         ground_reachable=True,
+        contingency_type="none",
     )

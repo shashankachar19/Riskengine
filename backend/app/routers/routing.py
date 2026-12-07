@@ -90,6 +90,8 @@ async def compute_site_route(payload: RouteRequest) -> RouteResponse:
             dest_lnglat=payload.destination,
             blocked_points=blocked,
             allow_aerial_fallback=payload.allow_aerial_fallback,
+            avoid_keywords=payload.avoid_keywords,
+            allow_staging_contingency=payload.allow_staging_contingency,
         )
     except UnknownSiteError as exc:
         raise HTTPException(
@@ -112,4 +114,5 @@ async def compute_site_route(payload: RouteRequest) -> RouteResponse:
         mode=result.mode,
         blocked_edges_count=result.blocked_edges_count,
         ground_reachable=result.ground_reachable,
+        contingency_type=result.contingency_type,
     )
