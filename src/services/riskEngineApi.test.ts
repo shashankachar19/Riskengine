@@ -364,4 +364,86 @@ describe('riskEngineApi WebSocket adapter', () => {
     expect(sock.onerror).toBeNull();
     expect(sock.onclose).toBeNull();
   });
+
+  it('submits reject_replan decision verbatim and preserves staging_extraction contingency metadata', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      createJsonResponse({
+        incident_id: 'inc-teesta-replan',
+        tenant_id: 'tenant-riskengine-live',
+        site_id: 'flood-response',
+        status: 'AWAITING_APPROVAL',
+        origin: [88.497, 27.068],
+        destination: [88.468, 27.095],
+        primary_route: null,
+        alternate_route: {
+          site_id: 'flood-response',
+          route_id: 'route-staging-1',
+          route_label: 'flood-response forward staging corridor (non-aerial extraction)',
+          coordinates: [
+            [88.497, 27.068],
+            [88.491, 27.072],
+          ],
+          distance_km: 0.99,
+          eta_seconds: 119.2,
+          mode: 'ground',
+          blocked_edges_count: 14,
+          ground_reachable: true,
+          contingency_type: 'staging_extraction',
+        },
+        proposal: {
+          protocol_code: 'HITL-409',
+          contingency_type: 'staging_extraction',
+          responder_unit_id: 'TEAM-2',
+          responder_unit_label: 'SDRF Swift-Water & Rope-Bridge Squad',
+          applied_constraints: {
+            allow_aerial: false,
+            force_aerial: false,
+            avoid_keywords: [],
+            contingency_preference: 'staging',
+            widen_perimeter: false,
+          },
+          proposal_summary:
+            'Protocol HITL-409: Dispatch SDRF Swift-Water & Rope-Bridge Squad via flood-response forward staging corridor.',
+          primary_vs_alternate_delta: {
+            primary_status: 'SEVERED',
+            alternate_route_label:
+              'flood-response forward staging corridor (non-aerial extraction)',
+            distance_delta_km: -2.1,
+            eta_delta_seconds: -60.0,
+            safety_notes: 'Non-aerial staging active.',
+            contingency_type: 'staging_extraction',
+            responder_unit_label: 'SDRF Swift-Water & Rope-Bridge Squad',
+          },
+        },
+        commander_note: 'we lack helicopters, use ground bypass',
+        replan_count: 1,
+        exposed_crew_count: 42,
+        pii_redactions_count: 0,
+        tool_traces: [],
+        events: [],
+        audit_id: null,
+        resolution: null,
+      })
+    );
+
+    const updated = await submitHitlDecision(
+      'jwt-cmd-123',
+      'inc-teesta-replan',
+      'reject_replan',
+      'we lack helicopters, use ground bypass',
+      {
+        apiBaseUrl: 'http://localhost:8000',
+        fetchFn: fetchMock,
+      }
+    );
+
+    const reqInit = fetchMock.mock.calls[0]?.[1];
+    expect(reqInit?.method).toBe('POST');
+    expect(JSON.parse(String(reqInit?.body))).toEqual({
+      decision: 'reject_replan',
+      commander_note: 'we lack helicopters, use ground bypass',
+    });
+    expect(updated.alternate_route?.contingency_type).toBe('staging_extraction');
+    expect(updated.alternate_route?.mode).toBe('ground');
+  });
 });

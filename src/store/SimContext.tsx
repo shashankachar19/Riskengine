@@ -154,6 +154,8 @@ function createInitialLiveSession(siteId: string): LiveSessionState {
     liveAlternateDistanceKm: null,
     liveAlternateEtaSeconds: null,
     liveRouteMode: null,
+    liveContingencyType: null,
+    liveResponderUnitLabel: null,
     blockedEdgesCount: 0,
     injectedHazards: [],
     liveProposal: null,
@@ -448,6 +450,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
             liveAlternateDistanceKm: event.distance_km,
             liveAlternateEtaSeconds: event.eta_seconds,
             liveRouteMode: event.mode,
+            liveContingencyType: event.contingency_type ?? 'none',
             blockedEdgesCount: event.blocked_edges_count,
           }));
           appendLiveLog({
@@ -468,11 +471,25 @@ export function SimProvider({ children }: { children: ReactNode }) {
             ...prev,
             backendStatus: 'AWAITING_APPROVAL',
             isReplanning: false,
+            liveContingencyType:
+              event.primary_vs_alternate_delta.contingency_type ??
+              prev.liveContingencyType,
+            liveResponderUnitLabel:
+              event.primary_vs_alternate_delta.responder_unit_label ??
+              prev.liveResponderUnitLabel,
             liveProposal: {
               protocol_code: event.protocol_code,
               incident_id: event.incident_id,
               site_id: prev.siteId,
               replan_count: prev.replanCount,
+              contingency_type:
+                event.primary_vs_alternate_delta.contingency_type ??
+                prev.liveContingencyType ??
+                'none',
+              responder_unit_label:
+                event.primary_vs_alternate_delta.responder_unit_label ??
+                prev.liveResponderUnitLabel ??
+                undefined,
               proposal_summary: event.proposal_summary,
               primary_vs_alternate_delta: event.primary_vs_alternate_delta,
             },
@@ -657,6 +674,14 @@ export function SimProvider({ children }: { children: ReactNode }) {
         liveAlternateEtaSeconds:
           response.alternate_route?.eta_seconds ?? prev.liveAlternateEtaSeconds,
         liveRouteMode: response.alternate_route?.mode ?? prev.liveRouteMode,
+        liveContingencyType:
+          response.alternate_route?.contingency_type ??
+          parsedProposal?.contingency_type ??
+          prev.liveContingencyType,
+        liveResponderUnitLabel:
+          parsedProposal?.responder_unit_label ??
+          parsedProposal?.primary_vs_alternate_delta?.responder_unit_label ??
+          prev.liveResponderUnitLabel,
         blockedEdgesCount:
           response.alternate_route?.blocked_edges_count ?? prev.blockedEdgesCount,
         liveProposal: parsedProposal ?? prev.liveProposal,

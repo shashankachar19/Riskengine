@@ -288,6 +288,8 @@ export interface LiveSessionState {
   liveAlternateDistanceKm: number | null;
   liveAlternateEtaSeconds: number | null;
   liveRouteMode: RouteMode | null;
+  liveContingencyType: import('../types/protocol').ContingencyType | null;
+  liveResponderUnitLabel: string | null;
   blockedEdgesCount: number;
   injectedHazards: LiveHazardMarker[];
   liveProposal: HitlProposalPayload | null;

@@ -174,7 +174,11 @@ export default function ImpactReportModal() {
           .manual { color: #78716c; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
           .ai { color: #047857; font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
           .footer { border-top: 2px solid #e7e5e4; padding-top: 18px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', monospace; }
-          @media print { body { padding: 24px; } }
+          @media print {
+            @page { size: A4; margin: 14mm; }
+            body { padding: 0; }
+            .header, .banner, .stats, tr, .footer { break-inside: avoid; page-break-inside: avoid; }
+          }
         </style>
       </head>
       <body>
@@ -212,6 +216,9 @@ export default function ImpactReportModal() {
         ${toolTracesHtml}
         ${hitlDecisionsHtml}
 
+        ${
+          !isLive
+            ? `
         <div class="sec-title">Operational Telemetry &amp; Simulation Parameters</div>
         <table>
           <thead>
@@ -235,10 +242,41 @@ export default function ImpactReportModal() {
               .join('')}
           </tbody>
         </table>
+        `
+            : `
+        <div class="sec-title">Verified Dispatch &amp; Route Summary</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Telemetry Dimension</th>
+              <th>Verified Live Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="font-weight:700">Assigned Emergency Responder</td>
+              <td class="ai">${escapeHtml(liveSession.liveResponderUnitLabel || activeScenario.map.backupResponder.label)}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:700">Active Bypass Route</td>
+              <td class="manual">${escapeHtml(liveSession.liveAlternateRouteLabel || activeScenario.map.alternateRoute.label)}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:700">Route Distance / ETA / Edges Avoided</td>
+              <td class="ai">${liveSession.liveAlternateDistanceKm !== null ? `${liveSession.liveAlternateDistanceKm.toFixed(2)} km` : 'Verified'} · ${liveSession.liveAlternateEtaSeconds !== null ? `${liveSession.liveAlternateEtaSeconds.toFixed(1)}s` : 'Active'} · ${liveSession.blockedEdgesCount} edge(s) avoided</td>
+            </tr>
+            <tr>
+              <td style="font-weight:700">Compliance Governance Authority</td>
+              <td class="manual">${escapeHtml(authority)}</td>
+            </tr>
+          </tbody>
+        </table>
+        `
+        }
 
         <div class="footer">
-          <div>RiskEngine Mission Execution Platform — Multi-Agent Autonomous Command Layer</div>
-          <div>${escapeHtml(authority)} / ISO 22320 Compliant · Tools: ${toolCallsCount}</div>
+          <div>RiskEngine Autonomous Command Platform — Verified Incident Audit Record</div>
+          <div>${escapeHtml(authority)} Compliant · Tool Invocations: ${toolCallsCount}</div>
         </div>
       </body>
       </html>
@@ -435,37 +473,83 @@ export default function ImpactReportModal() {
             </div>
           )}
 
-          {/* Detailed Parameter Table */}
-          <div className="border border-stone-200 rounded-2xl overflow-hidden">
-            <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
-              <span>Metric Analysis</span>
-              <span>Observed Result</span>
-            </div>
-            <div className="divide-y divide-stone-100">
-              {metrics.map((m, idx) => (
-                <div
-                  key={idx}
-                  className="px-5 py-2.5 flex items-center justify-between hover:bg-stone-50/60 transition-colors"
-                >
-                  <div>
-                    <div className="text-sm font-bold text-stone-900">
-                      {m.label}
-                    </div>
-                    <div className="text-xs text-stone-400 font-mono mt-0.5">
-                      {m.simType}
-                    </div>
-                  </div>
-                  <div className={`text-sm font-mono font-black ${m.resultColor}`}>
-                    {m.result}
-                  </div>
+          {isLive && (
+            <div className="border border-stone-200 rounded-2xl overflow-hidden">
+              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
+                <span>Verified Live Dispatch &amp; Route Telemetry</span>
+                <span>{authority}</span>
+              </div>
+              <div className="divide-y divide-stone-100 text-xs font-mono">
+                <div className="px-5 py-2.5 flex items-center justify-between gap-4">
+                  <span className="font-bold text-stone-600">Assigned Responder</span>
+                  <span className="font-black text-stone-900">
+                    {liveSession.liveResponderUnitLabel ||
+                      activeScenario.map.backupResponder.label}
+                  </span>
                 </div>
-              ))}
+                <div className="px-5 py-2.5 flex items-center justify-between gap-4">
+                  <span className="font-bold text-stone-600">Dispatched Corridor</span>
+                  <span className="font-black text-emerald-700">
+                    {liveSession.liveAlternateRouteLabel ||
+                      activeScenario.map.alternateRoute.label}
+                    {liveSession.liveContingencyType === 'staging_extraction'
+                      ? ' (NON-AERIAL STAGING)'
+                      : liveSession.liveRouteMode === 'aerial'
+                        ? ' (AERIAL HOIST)'
+                        : ''}
+                  </span>
+                </div>
+                <div className="px-5 py-2.5 flex items-center justify-between gap-4">
+                  <span className="font-bold text-stone-600">
+                    Route Delta / Edges Avoided
+                  </span>
+                  <span className="font-black text-blue-700">
+                    {liveSession.liveAlternateDistanceKm !== null
+                      ? `${liveSession.liveAlternateDistanceKm.toFixed(2)} km`
+                      : 'Verified'}{' '}
+                    ·{' '}
+                    {liveSession.liveAlternateEtaSeconds !== null
+                      ? `${liveSession.liveAlternateEtaSeconds.toFixed(1)}s ETA`
+                      : 'Active'}{' '}
+                    · {liveSession.blockedEdgesCount} edge(s) avoided
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Static Offline Simulation Parameter Table (strictly excluded in Live Mode) */}
+          {!isLive && (
+            <div className="border border-stone-200 rounded-2xl overflow-hidden">
+              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
+                <span>Metric Analysis</span>
+                <span>Observed Result</span>
+              </div>
+              <div className="divide-y divide-stone-100">
+                {metrics.map((m, idx) => (
+                  <div
+                    key={idx}
+                    className="px-5 py-2.5 flex items-center justify-between hover:bg-stone-50/60 transition-colors"
+                  >
+                    <div>
+                      <div className="text-sm font-bold text-stone-900">
+                        {m.label}
+                      </div>
+                      <div className="text-xs text-stone-400 font-mono mt-0.5">
+                        {m.simType}
+                      </div>
+                    </div>
+                    <div className={`text-sm font-mono font-black ${m.resultColor}`}>
+                      {m.result}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="text-[11px] text-stone-500 text-center font-mono py-1 border-t border-stone-100">
-            RiskEngine Autonomous Command Platform — Dynamic Incident
-            Orchestration for High-Risk Operations
+            RiskEngine Autonomous Command Platform — {authority} Compliant Audit
           </div>
         </div>
 
