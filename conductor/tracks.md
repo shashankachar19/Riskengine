@@ -16,3 +16,8 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 - [x] **Track: Module 2: Multi-Agent LangGraph 1.x Engine, True HITL-409 Checkpointing & Live WebSocket Streaming**
   *Link: [./tracks/module_2_langgraph_hitl_20261207/index.md](./tracks/module_2_langgraph_hitl_20261207/index.md)*
+
+---
+
+- [ ] **Track: Module 3: PostgreSQL Persistence, LangGraph Checkpointing, JWT RBAC, PII Firewall & Live Fault Injection APIs**
+  *Link: [./tracks/module_3_persistence_security_20261207/index.md](./tracks/module_3_persistence_security_20261207/index.md)*
