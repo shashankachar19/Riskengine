@@ -43,14 +43,14 @@
 
 ## Phase 3: Flagship Dubai Metro Blue Line Scenario, 2x2 Welcome Grid, Header Polish & Full E2E
 
-- [ ] Task: Author `dubaiScenario.ts` & promote first across `src/scenarios/index.ts`, `SimContext.tsx`, `WelcomeModal.tsx`, and `Header.tsx`
-  - [ ] Create `src/scenarios/dubaiScenario.ts` (`id: "dubai-metro-blue"`, Creek / Festival City / Intl City 1, `52` crew, `PIEZO-DUBAI-07`, `DCD Tunnel Rescue Unit 2`, authentic GraphML waypoints, clean domain copy without emojis)
-  - [ ] Register `dubaiScenario` first in `ALL_SCENARIOS` (`src/scenarios/index.ts`) and set it as default initial scenario in `SimContext.tsx`
-  - [ ] Upgrade `WelcomeModal.tsx` to a balanced 2x2 Bento layout with subtle `UAE FLAGSHIP` pill and polish `Header.tsx` padding/truncation for clean single-row fit at `1280px–1440px`
+- [x] Task: Author `dubaiScenario.ts` & promote first across `src/scenarios/index.ts`, `SimContext.tsx`, `WelcomeModal.tsx`, and `Header.tsx` (`96c09e6`)
+  - [x] Create `src/scenarios/dubaiScenario.ts` (`id: "dubai-metro-blue"`, Creek / Festival City / Intl City 1, `52` crew, `PIEZO-DUBAI-07`, `DCD Tunnel Rescue Unit 2`, authentic GraphML waypoints, clean domain copy without emojis)
+  - [x] Register `dubaiScenario` first in `ALL_SCENARIOS` (`src/scenarios/index.ts`) and set it as default initial scenario in `SimContext.tsx`
+  - [x] Upgrade `WelcomeModal.tsx` to a balanced 2x2 Bento layout with subtle `UAE FLAGSHIP` pill and polish `Header.tsx` padding/truncation for clean single-row fit at `1280px–1440px`
 
-- [ ] Task: Execute cross-stack verification suite and Playwright MCP live E2E check
-  - [ ] Start temporary FastAPI (`LLM_PROVIDER=mock`) + Vite servers cleanly and verify via Playwright MCP: 4-card Welcome UI (`Dubai Metro Blue Line` default), Satellite/Dark basemap switch, bounded dark tooltips with zero overlap, live `dubai-metro-blue` click-to-block + `reject_replan` (`"we lack helicopters, use ground bypass"`) + `approve` -> clean RTA/DCD Audit modal & PDF with zero fake rows, plus non-aerial staging fallback and `?demo=offline` sanity
-  - [ ] Shut down both temporary background servers cleanly and verify zero dangling ports (`8000` / `5173`)
-  - [ ] Run `backend\.venv\Scripts\python -m pytest -v`, `npm test`, `npx --no-install tsc --noEmit`, and `npm run build` cleanly with zero errors
+- [x] Task: Execute cross-stack verification suite and Playwright MCP live E2E check
+  - [x] Start temporary FastAPI (`LLM_PROVIDER=mock`) + Vite servers cleanly and verify via Playwright MCP: 4-card Welcome UI (`Dubai Metro Blue Line` default), Satellite/Dark basemap switch, bounded dark tooltips with zero overlap, live `dubai-metro-blue` click-to-block + `reject_replan` (`"we lack helicopters, use ground bypass"`) + `approve` -> clean RTA/DCD Audit modal & PDF with zero fake rows, plus non-aerial staging fallback and `?demo=offline` sanity
+  - [x] Shut down both temporary background servers cleanly and verify zero dangling ports (`8000` / `5173`)
+  - [x] Run `backend\.venv\Scripts\python -m pytest -v`, `npm test`, `npx --no-install tsc --noEmit`, and `npm run build` cleanly with zero errors
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (`checkpoint: 96c09e6` — 66/66 pytest, 11/11 vitest, tsc & vite build, Playwright E2E verified)
