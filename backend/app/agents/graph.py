@@ -46,6 +46,11 @@ from backend.app.schemas.protocol import (
     TelemetrySeverity,
     ToolCallEvent,
 )
+from backend.app.security.sanitizer import (
+    sanitize_commander_note,
+    sanitize_payload,
+    sanitize_text,
+)
 
 MAX_REPLAN_CYCLES: int = 5
 
@@ -65,6 +70,7 @@ class HitlResumePayload(BaseModel):
 
     decision: HitlDecisionType
     commander_note: str = Field(default="")
+    extra_blocked_points: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class IncidentState(TypedDict):
@@ -87,6 +93,7 @@ class IncidentState(TypedDict):
     started_at: float
     replan_started_at: float
     replan_latency_s: float
+    pii_redactions_count: Annotated[int, operator.add]
     tool_traces: Annotated[list[dict[str, Any]], operator.add]
     audit_id: str | None
     resolution: dict[str, Any] | None
@@ -326,6 +333,7 @@ def build_initial_incident_state(
         "started_at": now,
         "replan_started_at": now,
         "replan_latency_s": 0.0001,
+        "pii_redactions_count": 0,
         "tool_traces": [],
         "audit_id": None,
         "resolution": None,
@@ -339,7 +347,10 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
     profile = get_site_telemetry_profile(site_id)
     started_at = state.get("started_at") or time.perf_counter()
 
-    sensor = state["sensor_reading"]
+    sanitized_sensor = sanitize_payload(state["sensor_reading"])
+    sensor = sanitized_sensor.data
+    redactions = sanitized_sensor.redactions_count
+
     sensor_id = str(sensor.get("sensor_id", profile.sensor_id))
     metric_name = str(sensor.get("metric_name", profile.metric_name))
     reading_value = float(sensor.get("reading_value", profile.default_reading))
@@ -354,17 +365,20 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
         sector_id, profile.sector_crew[profile.default_sector]
     )
 
+    clean_prompt = sanitize_text(
+        f"site={site_id} sensor={sensor_id} metric={metric_name} "
+        f"reading={reading_value} threshold={profile.threshold_value} "
+        f"severity={severity} sector={sector_id}"
+    )
+    redactions += clean_prompt.redactions_count
+
     assessment = await invoke_structured_assessment(
         schema=PerceptionAssessment,
         system_prompt=(
             "You are Perception, a telemetry triage agent. Assess anonymized "
             "sensor breaches against threshold bounds concisely."
         ),
-        user_prompt=(
-            f"site={site_id} sensor={sensor_id} metric={metric_name} "
-            f"reading={reading_value} threshold={profile.threshold_value} "
-            f"severity={severity} sector={sector_id}"
-        ),
+        user_prompt=clean_prompt.text,
     )
 
     breach_event = TelemetryBreachEvent(
@@ -385,13 +399,15 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
             incident_id=incident_id,
             agent_name="Perception",
             step="telemetry_validation",
-            summary=assessment.summary,
+            summary=sanitize_text(assessment.summary).text,
         )
     )
 
     return {
         "started_at": started_at,
+        "sensor_reading": sensor,
         "exposed_crew_count": exposed_count,
+        "pii_redactions_count": redactions,
     }
 
 
@@ -400,7 +416,10 @@ async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
     site_id = state["site_id"]
     incident_id = state["incident_id"]
     profile = get_site_telemetry_profile(site_id)
-    sector_id = str(state["sensor_reading"].get("sector_id", profile.default_sector))
+    sector_clean = sanitize_text(
+        str(state["sensor_reading"].get("sector_id", profile.default_sector))
+    )
+    sector_id = sector_clean.text
 
     report, trace = run_query_exposed_personnel(
         site_id=site_id,
@@ -427,16 +446,17 @@ async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
         profile.threshold_value,
         profile.extreme_threshold,
     )
+    risk_prompt = sanitize_text(
+        f"site={site_id} severity={severity} exposed_crew={exposed_crew} "
+        f"authority={profile.authority} sector={sector_id}"
+    )
     assessment = await invoke_structured_assessment(
         schema=RiskAssessment,
         system_prompt=(
             "You are RiskAnalyst. Quantify hazard perimeter exposure using "
             "anonymized personnel counts without mentioning PII."
         ),
-        user_prompt=(
-            f"site={site_id} severity={severity} exposed_crew={exposed_crew} "
-            f"authority={profile.authority} sector={sector_id}"
-        ),
+        user_prompt=risk_prompt.text,
     )
 
     _emit_stream_event(
@@ -444,12 +464,14 @@ async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
             incident_id=incident_id,
             agent_name="RiskAnalyst",
             step="exposure_assessment",
-            summary=assessment.summary,
+            summary=sanitize_text(assessment.summary).text,
         )
     )
 
     return {
         "exposed_crew_count": exposed_crew,
+        "pii_redactions_count": sector_clean.redactions_count
+        + risk_prompt.redactions_count,
         "tool_traces": [trace.to_dict()],
     }
 
@@ -487,10 +509,12 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         primary_dict = _route_result_to_dict(primary_res)
 
     effective_blocks = _normalize_blocked_points(state.get("blocked_points", []))
+    safe_commander_note = sanitize_commander_note(state.get("commander_note", ""))
+    clean_note = safe_commander_note.text
     force_aerial = False
-    if state.get("status") == "REPLANNING" and state.get("commander_note"):
+    if state.get("status") == "REPLANNING" and clean_note:
         effective_blocks, force_aerial = _extract_commander_constraints(
-            commander_note=state["commander_note"],
+            commander_note=clean_note,
             prior_blocks=effective_blocks,
             prior_alternate=state.get("alternate_route"),
             replan_count=state.get("replan_count", 0),
@@ -615,10 +639,10 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         f"{alt_res.route_label} ({alt_res.mode}, {alt_res.distance_km:.2f} km, "
         f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided)."
     )
-    if state.get("commander_note"):
+    if clean_note:
         proposal_summary = (
             f"{proposal_summary} Commander note applied: "
-            f"{state['commander_note'][:120]}."
+            f"{clean_note[:120]}."
         )
 
     proposal_payload = {
@@ -643,8 +667,10 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "primary_route": primary_dict,
         "alternate_route": _route_result_to_dict(alt_res),
         "proposal": proposal_payload,
+        "commander_note": clean_note,
         "status": "AWAITING_APPROVAL",
         "replan_latency_s": replan_latency_s,
+        "pii_redactions_count": 0,
         "tool_traces": new_traces,
     }
 
@@ -677,10 +703,17 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
             "status": "FAILED",
         }
 
-    note = parsed.commander_note.strip() or (
+    raw_note = parsed.commander_note.strip() or (
         "Commander authorized emergency override."
         if parsed.decision == "approve"
         else "Commander requested alternate corridor replanning."
+    )
+    sanitized_note = sanitize_commander_note(raw_note)
+    note = sanitized_note.text or "Commander directive logged."
+    note_redactions = sanitized_note.redactions_count
+
+    merged_blocks = _normalize_blocked_points(
+        [*state.get("blocked_points", []), *parsed.extra_blocked_points]
     )
 
     _emit_stream_event(
@@ -703,6 +736,7 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
         return {
             "hitl_decision": "approve",
             "commander_note": note,
+            "pii_redactions_count": note_redactions,
         }
 
     prior_replans = state.get("replan_count", 0)
@@ -724,6 +758,7 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
             "hitl_decision": "reject_replan",
             "commander_note": note,
             "replan_count": next_replans,
+            "pii_redactions_count": note_redactions,
             "status": "FAILED",
         }
 
@@ -741,8 +776,10 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
     return {
         "hitl_decision": "reject_replan",
         "commander_note": note,
+        "blocked_points": merged_blocks,
         "replan_count": next_replans,
         "replan_started_at": time.perf_counter(),
+        "pii_redactions_count": note_redactions,
         "status": "REPLANNING",
     }
 

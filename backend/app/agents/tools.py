@@ -18,6 +18,7 @@ from backend.app.routing.solver import (
     invalidate_edges_near,
 )
 from backend.app.schemas.protocol import GeoJsonLngLat
+from backend.app.security.sanitizer import sanitize_text
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +145,23 @@ def _measured_latency_ms(started_counter: float) -> float:
     return max(round(elapsed_ms, 4), 0.0001)
 
 
+def _sanitized_trace(
+    tool_name: str,
+    args_summary: str,
+    result_summary: str,
+    latency_ms: float,
+) -> ToolTraceRecord:
+    """Construct a ToolTraceRecord guaranteed free of raw PII."""
+    clean_args = sanitize_text(args_summary).text
+    clean_result = sanitize_text(result_summary).text
+    return ToolTraceRecord(
+        tool_name=tool_name,
+        args_summary=clean_args,
+        result_summary=clean_result,
+        latency_ms=latency_ms,
+    )
+
+
 def run_query_exposed_personnel(
     site_id: str,
     hazard_zone: str = "S4",
@@ -151,7 +169,7 @@ def run_query_exposed_personnel(
     """Return anonymized personnel exposure counts (zero PII) with timing."""
     t0 = time.perf_counter()
     profile = get_site_telemetry_profile(site_id)
-    zone_key = hazard_zone.strip() or profile.default_sector
+    zone_key = sanitize_text(hazard_zone.strip() or profile.default_sector).text
     exposed_count = profile.sector_crew.get(
         zone_key, profile.sector_crew[profile.default_sector]
     )
@@ -163,7 +181,7 @@ def run_query_exposed_personnel(
         "compliance_authority": profile.authority,
     }
     latency_ms = _measured_latency_ms(t0)
-    trace = ToolTraceRecord(
+    trace = _sanitized_trace(
         tool_name="query_exposed_personnel",
         args_summary=f"site_id={site_id}, hazard_zone={zone_key}",
         result_summary=(

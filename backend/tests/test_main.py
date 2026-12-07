@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.schemas.protocol import RISK_ENGINE_EVENT_ADAPTER
+from backend.app.security.auth import create_access_token
 
 
 def test_health_endpoint_returns_status_version_and_llm_provider() -> None:
@@ -39,8 +40,15 @@ def test_cors_blocks_unlisted_origin() -> None:
 
 def test_websocket_emits_session_ready_and_echoes_validated_events() -> None:
     """Verify WS /ws/incidents/{incident_id} handshake and schema validation."""
+    token = create_access_token(
+        sub="cmd-main-ws",
+        tenant_id="tenant-main",
+        role="COMMANDER",
+    )
     client = TestClient(app)
-    with client.websocket_connect("/ws/incidents/inc-dubai-blue-01") as websocket:
+    with client.websocket_connect(
+        f"/ws/incidents/inc-dubai-blue-01?token={token}"
+    ) as websocket:
         handshake_raw = websocket.receive_json()
         handshake = RISK_ENGINE_EVENT_ADAPTER.validate_python(handshake_raw)
         assert handshake.type == "SESSION_READY"
@@ -72,8 +80,15 @@ def test_websocket_emits_session_ready_and_echoes_validated_events() -> None:
 
 def test_websocket_returns_structured_error_on_malformed_json_and_bad_schema() -> None:
     """Ensure malformed JSON and schema errors return ERROR frames cleanly."""
+    token = create_access_token(
+        sub="cmd-main-err",
+        tenant_id="tenant-main",
+        role="COMMANDER",
+    )
     client = TestClient(app)
-    with client.websocket_connect("/ws/incidents/inc-err-01") as websocket:
+    with client.websocket_connect(
+        f"/ws/incidents/inc-err-01?token={token}"
+    ) as websocket:
         _handshake = websocket.receive_json()
 
         # 1. Malformed JSON text -> INVALID_JSON ERROR frame
