@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
 from backend.app.config import Settings, get_settings
+from backend.app.routers.routing import router as routing_router
 from backend.app.schemas.protocol import (
     HealthResponse,
     ProtocolErrorEvent,
@@ -55,6 +56,8 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    fastapi_app.include_router(routing_router)
 
     @fastapi_app.get("/api/health", response_model=HealthResponse)
     async def get_health() -> HealthResponse:

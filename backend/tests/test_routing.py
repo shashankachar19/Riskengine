@@ -6,6 +6,9 @@ import math
 
 import pytest
 
+from fastapi.testclient import TestClient
+
+from backend.app.main import app
 from backend.app.routing.sites import SITE_CONFIGS
 from backend.app.routing.solver import (
     BlockedPoint,
@@ -188,3 +191,140 @@ def test_severed_bottleneck_triggers_aerial_fallback_and_raises_when_disabled() 
             blocked_points=severe_blockage,
             allow_aerial_fallback=False,
         )
+
+
+def test_api_routing_sites_lists_all_four_offline_graphs() -> None:
+    """Verify GET /api/routing/sites returns all 4 sites with node/edge metrics."""
+    client = TestClient(app)
+    response = client.get("/api/routing/sites")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 4
+    by_id = {item["site_id"]: item for item in data}
+    assert set(by_id.keys()) == {
+        "mine-crisis",
+        "flood-response",
+        "metro-collapse",
+        "dubai-metro-blue",
+    }
+    for item in data:
+        assert item["node_count"] > 0
+        assert item["edge_count"] > 0
+        assert len(item["bbox"]) == 4
+
+
+def test_api_routing_invalidate_and_route_bypass_end_to_end() -> None:
+    """Verify POST /api/routing/invalidate and POST /api/routing/route offline."""
+    client = TestClient(app)
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+
+    baseline_resp = client.post(
+        "/api/routing/route",
+        json={
+            "site_id": "dubai-metro-blue",
+            "origin": list(dubai.default_origin),
+            "destination": list(dubai.default_destination),
+            "blocked_points": [],
+            "allow_aerial_fallback": False,
+        },
+    )
+    assert baseline_resp.status_code == 200
+    baseline_data = baseline_resp.json()
+    assert baseline_data["mode"] == "ground"
+    assert baseline_data["ground_reachable"] is True
+    assert len(baseline_data["coordinates"]) >= 5
+
+    mid_coord = baseline_data["coordinates"][len(baseline_data["coordinates"]) // 2]
+    inv_resp = client.post(
+        "/api/routing/invalidate",
+        json={
+            "site_id": "dubai-metro-blue",
+            "lng": mid_coord[0],
+            "lat": mid_coord[1],
+            "radius_m": 60.0,
+        },
+    )
+    assert inv_resp.status_code == 200
+    inv_data = inv_resp.json()
+    assert inv_data["invalidated_edges_count"] >= 1
+    assert len(inv_data["blocked_edge_ids"]) == inv_data["invalidated_edges_count"]
+
+    bypass_resp = client.post(
+        "/api/routing/route",
+        json={
+            "site_id": "dubai-metro-blue",
+            "origin": list(dubai.default_origin),
+            "destination": list(dubai.default_destination),
+            "blocked_points": [
+                {"lng": mid_coord[0], "lat": mid_coord[1], "radius_m": 60.0}
+            ],
+            "allow_aerial_fallback": True,
+        },
+    )
+    assert bypass_resp.status_code == 200
+    bypass_data = bypass_resp.json()
+    assert bypass_data["mode"] == "ground"
+    assert bypass_data["ground_reachable"] is True
+    assert bypass_data["blocked_edges_count"] >= 1
+    assert bypass_data["coordinates"] != baseline_data["coordinates"]
+
+
+def test_api_routing_aerial_fallback_409_and_404_errors() -> None:
+    """Verify multimodal aerial fallback and 404/409 error responses via TestClient."""
+    client = TestClient(app)
+    flood = SITE_CONFIGS["flood-response"]
+
+    baseline_resp = client.post(
+        "/api/routing/route",
+        json={
+            "site_id": "flood-response",
+            "origin": list(flood.default_origin),
+            "destination": list(flood.default_destination),
+        },
+    )
+    mid = baseline_resp.json()["coordinates"][
+        len(baseline_resp.json()["coordinates"]) // 2
+    ]
+
+    aerial_resp = client.post(
+        "/api/routing/route",
+        json={
+            "site_id": "flood-response",
+            "origin": list(flood.default_origin),
+            "destination": list(flood.default_destination),
+            "blocked_points": [
+                {"lng": mid[0], "lat": mid[1], "radius_m": 500.0}
+            ],
+            "allow_aerial_fallback": True,
+        },
+    )
+    assert aerial_resp.status_code == 200
+    aerial_data = aerial_resp.json()
+    assert aerial_data["mode"] == "aerial"
+    assert aerial_data["ground_reachable"] is False
+
+    conflict_resp = client.post(
+        "/api/routing/route",
+        json={
+            "site_id": "flood-response",
+            "origin": list(flood.default_origin),
+            "destination": list(flood.default_destination),
+            "blocked_points": [
+                {"lng": mid[0], "lat": mid[1], "radius_m": 500.0}
+            ],
+            "allow_aerial_fallback": False,
+        },
+    )
+    assert conflict_resp.status_code == 409
+
+    missing_site_resp = client.post(
+        "/api/routing/invalidate",
+        json={
+            "site_id": "unknown-site",
+            "lng": 55.35,
+            "lat": 25.22,
+            "radius_m": 50.0,
+        },
+    )
+    assert missing_site_resp.status_code == 404
+
