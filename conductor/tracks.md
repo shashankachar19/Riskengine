@@ -26,3 +26,8 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 - [x] **Track: Module 4: Live Frontend-Backend WebSocket Bridge, Click-to-Block GIS Rerouting, Tool-Call Logs & Real HITL/Audit UI**
   *Link: [./tracks/module_4_frontend_live_wiring_20261207/index.md](./tracks/module_4_frontend_live_wiring_20261207/index.md)*
+
+---
+
+- [ ] **Track: Module 5: Satellite/Tactical Map Overhaul, Fast Constraint-Aware Replanning, UI Bugfixes & Flagship Dubai Metro Blue Line Scenario**
+  *Link: [./tracks/module_5_dubai_map_replan_polish_20261208/index.md](./tracks/module_5_dubai_map_replan_polish_20261208/index.md)*
