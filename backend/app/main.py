@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import json
+from typing import AsyncIterator
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
+from backend.app.agents.graph import close_checkpointer, open_checkpointer
 from backend.app.agents.service import (
     IncidentConflictError,
     IncidentNotFoundError,
     get_incident_orchestrator,
 )
 from backend.app.config import Settings, get_settings
+from backend.app.db.session import get_session_factory, reset_db_engine
 from backend.app.routers.incidents import router as incidents_router
 from backend.app.routers.routing import router as routing_router
 from backend.app.schemas.protocol import (
@@ -47,6 +51,19 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     """Create and configure the RiskEngine FastAPI application instance."""
     settings = app_settings or get_settings()
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        active = app_settings or get_settings()
+        if not active.is_postgres:
+            get_session_factory(active)
+        await open_checkpointer(active)
+        try:
+            yield
+        finally:
+            await close_checkpointer()
+            if not active.is_postgres:
+                reset_db_engine()
+
     fastapi_app = FastAPI(
         title="RiskEngine Crisis Command API",
         version=settings.app_version,
@@ -54,6 +71,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
             "Autonomous Multi-Agent Crisis Command Backend for "
             "Dubai AI Agents Championship."
         ),
+        lifespan=lifespan,
     )
 
     fastapi_app.add_middleware(

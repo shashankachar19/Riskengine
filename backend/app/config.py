@@ -55,7 +55,38 @@ class Settings(BaseSettings):
             "CLOUD_LLM_MODEL",
         ),
     )
+    database_url: str = "sqlite:///./backend/riskengine_dev.db"
+    jwt_secret_key: str = "riskengine-dev-only-secret-change-me-32chars"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 120
+    enable_demo_auth: bool = True
     cors_origins: CommaSeparatedOrigins = ["http://localhost:5173"]
+
+    @property
+    def is_postgres(self) -> bool:
+        """Return True when DATABASE_URL targets a PostgreSQL server."""
+        lowered = self.database_url.strip().lower()
+        return lowered.startswith(("postgresql://", "postgresql+", "postgres://"))
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """Return SQLAlchemy-compatible DB URL using psycopg3 driver for Postgres."""
+        raw = self.database_url.strip()
+        if raw.startswith("postgres://"):
+            return "postgresql+psycopg://" + raw[len("postgres://") :]
+        if raw.startswith("postgresql://"):
+            return "postgresql+psycopg://" + raw[len("postgresql://") :]
+        return raw
+
+    @property
+    def postgres_conninfo(self) -> str:
+        """Return libpq/psycopg connection URI without SQLAlchemy dialect suffix."""
+        raw = self.database_url.strip()
+        if raw.startswith("postgres://"):
+            return "postgresql://" + raw[len("postgres://") :]
+        if raw.startswith("postgresql+psycopg://"):
+            return "postgresql://" + raw[len("postgresql+psycopg://") :]
+        return raw
 
 
 def get_settings() -> Settings:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import AsyncExitStack
 import operator
 import re
 import time
@@ -9,6 +10,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
@@ -21,6 +23,7 @@ from backend.app.agents.llm import (
     RoutePlanRationale,
     invoke_structured_assessment,
 )
+from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
     SITE_TELEMETRY_PROFILES,
     get_site_telemetry_profile,
@@ -89,20 +92,70 @@ class IncidentState(TypedDict):
     resolution: dict[str, Any] | None
 
 
-_CHECKPOINTER: InMemorySaver | None = None
+_CHECKPOINTER: BaseCheckpointSaver[Any] | None = None
+_CHECKPOINTER_STACK: AsyncExitStack | None = None
 
 
-def get_checkpointer() -> BaseCheckpointSaver[Any]:
-    """Return process checkpointer singleton (InMemorySaver in Module 2)."""
+def configure_checkpointer_for_settings(
+    app_settings: Settings | None = None,
+) -> BaseCheckpointSaver[Any]:
+    """Select InMemorySaver for offline SQLite or ensure active checkpointer."""
     global _CHECKPOINTER
+    cfg = app_settings or get_settings()
+    if not cfg.is_postgres:
+        _CHECKPOINTER = InMemorySaver()
+        return _CHECKPOINTER
     if _CHECKPOINTER is None:
         _CHECKPOINTER = InMemorySaver()
     return _CHECKPOINTER
 
 
-def reset_checkpointer() -> None:
-    """Reset the in-memory checkpointer singleton between isolated test runs."""
+async def open_checkpointer(
+    app_settings: Settings | None = None,
+) -> BaseCheckpointSaver[Any]:
+    """Initialize AsyncPostgresSaver during FastAPI lifespan for Postgres URLs."""
+    global _CHECKPOINTER, _CHECKPOINTER_STACK
+    cfg = app_settings or get_settings()
+    if not cfg.is_postgres:
+        _CHECKPOINTER = InMemorySaver()
+        return _CHECKPOINTER
+
+    await close_checkpointer()
+    stack = AsyncExitStack()
+    try:
+        pg_saver = await stack.enter_async_context(
+            AsyncPostgresSaver.from_conn_string(cfg.postgres_conninfo)
+        )
+        await pg_saver.setup()
+    except Exception:
+        await stack.aclose()
+        raise
+
+    _CHECKPOINTER_STACK = stack
+    _CHECKPOINTER = pg_saver
+    return pg_saver
+
+
+async def close_checkpointer() -> None:
+    """Close any open AsyncPostgresSaver connection pool cleanly on shutdown."""
+    global _CHECKPOINTER_STACK
+    if _CHECKPOINTER_STACK is not None:
+        await _CHECKPOINTER_STACK.aclose()
+        _CHECKPOINTER_STACK = None
+
+
+def get_checkpointer() -> BaseCheckpointSaver[Any]:
+    """Return active checkpointer (AsyncPostgresSaver in Postgres, InMemorySaver offline)."""
     global _CHECKPOINTER
+    if _CHECKPOINTER is None:
+        return configure_checkpointer_for_settings()
+    return _CHECKPOINTER
+
+
+def reset_checkpointer() -> None:
+    """Reset the active in-memory checkpointer between isolated test runs."""
+    global _CHECKPOINTER, _CHECKPOINTER_STACK
+    _CHECKPOINTER_STACK = None
     _CHECKPOINTER = InMemorySaver()
 
 
@@ -811,9 +864,12 @@ __all__ = [
     "MAX_REPLAN_CYCLES",
     "build_incident_graph",
     "build_initial_incident_state",
+    "close_checkpointer",
+    "configure_checkpointer_for_settings",
     "dispatcher_and_audit_node",
     "get_checkpointer",
     "hitl_gate_node",
+    "open_checkpointer",
     "perception_node",
     "reset_checkpointer",
     "risk_analyst_node",
