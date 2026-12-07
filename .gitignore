@@ -31,3 +31,11 @@ liquid-glass-button.tsx
 liquid-glass-card.tsx
 RiskEngine_1.pptx
 resume_summary.md
+
+# Python backend virtual environment, caches, and secrets
+backend/.venv/
+backend/__pycache__/
+**/__pycache__/
+*.pyc
+.env
+backend/.env

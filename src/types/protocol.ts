@@ -1,0 +1,158 @@
+/**
+ * Canonical REST and WebSocket protocol schemas for RiskEngine.
+ * Mirrors `backend/app/schemas/protocol.py` and `shared/protocol.md`.
+ */
+
+export type LlmProvider = 'ollama' | 'cloud';
+
+export type AgentName =
+  | 'Perception'
+  | 'RiskAnalyst'
+  | 'RouteNavigator'
+  | 'FleetDispatcher'
+  | 'AuditSafety';
+
+export type TelemetrySeverity = 'elevated' | 'critical' | 'extreme';
+
+export type RouteMode = 'ground' | 'aerial';
+
+export type HitlDecisionType = 'approve' | 'reject_replan';
+
+/**
+ * GeoJSON coordinate tuple ordered as `[lng, lat]` per RFC 7946.
+ * Note: Module 4 Leaflet adapters (`L.polyline`, `L.marker`) MUST swap
+ * each tuple to `[lat, lng]` before rendering on the map.
+ */
+export type GeoJsonLngLat = [lng: number, lat: number];
+
+export type RiskEngineEventType =
+  | 'SESSION_READY'
+  | 'TELEMETRY_BREACH'
+  | 'AGENT_THOUGHT'
+  | 'TOOL_CALL'
+  | 'ROUTE_COMPUTED'
+  | 'HITL_REQUIRED'
+  | 'HITL_DECISION'
+  | 'DISPATCH_CONFIRMED'
+  | 'INCIDENT_RESOLVED'
+  | 'ERROR';
+
+export interface BaseProtocolEvent {
+  type: RiskEngineEventType;
+  event_id: string;
+  incident_id: string;
+  timestamp: string;
+}
+
+export interface SessionReadyEvent extends BaseProtocolEvent {
+  type: 'SESSION_READY';
+  scenario_id: string;
+  protocol_version: string;
+  llm_provider: LlmProvider;
+  message: string;
+}
+
+export interface TelemetryBreachEvent extends BaseProtocolEvent {
+  type: 'TELEMETRY_BREACH';
+  sensor_id: string;
+  metric_name: string;
+  reading_value: number;
+  unit: string;
+  threshold_value: number;
+  severity: TelemetrySeverity;
+  sector_id: string;
+  exposed_workers_count: number;
+}
+
+export interface AgentThoughtEvent extends BaseProtocolEvent {
+  type: 'AGENT_THOUGHT';
+  agent_name: AgentName;
+  step: string;
+  summary: string;
+}
+
+export interface ToolCallEvent extends BaseProtocolEvent {
+  type: 'TOOL_CALL';
+  agent_name: AgentName;
+  tool_name: string;
+  args_summary: string;
+  result_summary: string;
+  latency_ms: number;
+}
+
+export interface RouteComputedEvent extends BaseProtocolEvent {
+  type: 'ROUTE_COMPUTED';
+  route_id: string;
+  route_label: string;
+  /** GeoJSON coordinate pairs strictly ordered as `[lng, lat]`. */
+  coordinates: GeoJsonLngLat[];
+  distance_km: number;
+  eta_seconds: number;
+  mode: RouteMode;
+  blocked_edges_count: number;
+}
+
+export interface PrimaryVsAlternateDelta {
+  primary_status: string;
+  alternate_route_label: string;
+  distance_delta_km: number;
+  eta_delta_seconds: number;
+  safety_notes: string;
+}
+
+export interface HitlRequiredEvent extends BaseProtocolEvent {
+  type: 'HITL_REQUIRED';
+  protocol_code: 'HITL-409';
+  proposal_summary: string;
+  primary_vs_alternate_delta: PrimaryVsAlternateDelta;
+}
+
+export interface HitlDecisionEvent extends BaseProtocolEvent {
+  type: 'HITL_DECISION';
+  decision: HitlDecisionType;
+  commander_note: string;
+}
+
+export interface DispatchConfirmedEvent extends BaseProtocolEvent {
+  type: 'DISPATCH_CONFIRMED';
+  unit_id: string;
+  unit_label: string;
+  route_id: string;
+  authorized_by: string;
+}
+
+export interface IncidentResolvedEvent extends BaseProtocolEvent {
+  type: 'INCIDENT_RESOLVED';
+  response_time_s: number;
+  replan_latency_s: number;
+  tool_calls_count: number;
+  audit_id: string;
+  workers_accounted: number;
+  casualties: number;
+}
+
+export interface ProtocolErrorEvent extends BaseProtocolEvent {
+  type: 'ERROR';
+  code: string;
+  message: string;
+  recoverable: boolean;
+  details?: string | null;
+}
+
+export type RiskEngineEvent =
+  | SessionReadyEvent
+  | TelemetryBreachEvent
+  | AgentThoughtEvent
+  | ToolCallEvent
+  | RouteComputedEvent
+  | HitlRequiredEvent
+  | HitlDecisionEvent
+  | DispatchConfirmedEvent
+  | IncidentResolvedEvent
+  | ProtocolErrorEvent;
+
+export interface HealthResponse {
+  status: 'ok' | 'degraded';
+  version: string;
+  llm_provider: LlmProvider;
+}

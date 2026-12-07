@@ -1,0 +1,7 @@
+# RiskEngine Backend Dependencies (Verified on Python 3.14.7 / Windows amd64)
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+pytest==9.2.0
+httpx==0.29.0
