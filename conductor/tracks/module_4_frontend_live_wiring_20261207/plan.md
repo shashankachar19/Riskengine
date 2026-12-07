@@ -27,27 +27,27 @@
 
 ## Phase 2: Dual-Mode `SimContext` Refactor & Live Interactive `GISMap`
 
-- [~] Task: Extend scenario & log types (`src/scenarios/types.ts`) safely preserving offline scenarios
-  - [ ] Add optional live metadata fields (`toolCall`, `agentName`, `latencyMs`, `piiRedacted`) to `LogEntry` and live session fields without altering any `src/scenarios/*Scenario.ts` files or adding `dubai-metro-blue` to `ALL_SCENARIOS`
+- [x] Task: Extend scenario & log types (`src/scenarios/types.ts`) safely preserving offline scenarios (`e015992`)
+  - [x] Add optional live metadata fields (`toolCall`, `agentName`, `latencyMs`, `piiRedacted`) to `LogEntry` and live session fields without altering any `src/scenarios/*Scenario.ts` files or adding `dubai-metro-blue` to `ALL_SCENARIOS`
 
-- [ ] Task: Refactor `src/store/SimContext.tsx` into a dual-mode Live Agent + Offline Fallback bridge
-  - [ ] Implement `?demo=offline` + `/api/health` auto-fallback detection with abort/epoch guards safe under React 19 `StrictMode`
-  - [ ] Wire JWT `fetchDemoToken` (`COMMANDER` default + `switchRole('COMMANDER' | 'OBSERVER')`), `createIncident`, `triggerIncident`, `injectLiveBlockage`, `submitLiveHitlDecision`, live WS frame dispatch reducer, and `fetchAuditReport` on `INCIDENT_RESOLVED`
-  - [ ] Surface `403` / `FORBIDDEN_ROLE` errors as clear RBAC toast/banner state without locking UI controls
+- [x] Task: Refactor `src/store/SimContext.tsx` into a dual-mode Live Agent + Offline Fallback bridge (`d5655e6`)
+  - [x] Implement `?demo=offline` + `/api/health` auto-fallback detection with abort/epoch guards safe under React 19 `StrictMode`
+  - [x] Wire JWT `fetchDemoToken` (`COMMANDER` default + `switchRole('COMMANDER' | 'OBSERVER')`), `createIncident`, `triggerIncident`, `injectLiveBlockage`, `submitLiveHitlDecision`, live WS frame dispatch reducer, and `fetchAuditReport` on `INCIDENT_RESOLVED`
+  - [x] Surface `403` / `FORBIDDEN_ROLE` errors as clear RBAC toast/banner state without locking UI controls
 
-- [ ] Task: Upgrade `src/components/GISMap.tsx` for live solver polylines, aerial mode, and click-to-block hazards
-  - [ ] Preserve collapsed/expanded `SlopeDisplacementPanel` (`SHRINK`/`EXPAND`), dark OSM filter styling, and SVG beacons
-  - [ ] Render backend `livePrimaryRoute` and `liveAlternateRoute` (switching cleanly between `ground` emerald bypass and `aerial` sky corridor + helicopter vector)
-  - [ ] Add floating `INJECT LIVE HAZARD` crosshair mode toggle registering imperative `L.map.on('click', ...)` with exact `map.off('click', ...)` cleanup and shockwave pin rendering
-  - [ ] Ensure `HoverBottomNav.tsx` Step 3 preset cascading failure CTA works seamlessly in Live Mode via `injectLiveBlockage` on `polylineMidpoint(livePrimaryRoute)` (and passes `500m` radius on `flood-response` to trigger real aerial pivot)
+- [x] Task: Upgrade `src/components/GISMap.tsx` for live solver polylines, aerial mode, and click-to-block hazards (`d5655e6`)
+  - [x] Preserve collapsed/expanded `SlopeDisplacementPanel` (`SHRINK`/`EXPAND`), dark OSM filter styling, and SVG beacons
+  - [x] Render backend `livePrimaryRoute` and `liveAlternateRoute` (switching cleanly between `ground` emerald bypass and `aerial` sky corridor + helicopter vector)
+  - [x] Add floating `INJECT LIVE HAZARD` crosshair mode toggle registering imperative `L.map.on('click', ...)` with exact `map.off('click', ...)` cleanup and shockwave pin rendering
+  - [x] Ensure `HoverBottomNav.tsx` Step 3 preset cascading failure CTA works seamlessly in Live Mode via `injectLiveBlockage` on `polylineMidpoint(livePrimaryRoute)` (and passes `500m` radius on `flood-response` to trigger real aerial pivot)
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [checkpoint: `d5655e6`]
 
 ---
 
 ## Phase 3: Tool-Call Logs, HITL-409 Modal, Header Role Pills, Live Audit PDF & E2E Verification
 
-- [ ] Task: Upgrade `CommandLog.tsx`, `ApprovalModal.tsx`, `Header.tsx`, and `ImpactReportModal.tsx`
+- [~] Task: Upgrade `CommandLog.tsx`, `ApprovalModal.tsx`, `Header.tsx`, and `ImpactReportModal.tsx`
   - [ ] Update `src/components/CommandLog.tsx` to render structured `TOOL_CALL` cards (`tool_name`, `latency_ms`, `args_summary`, `result_summary`) and PII firewall redaction badges alongside streamed `AGENT_THOUGHT` rows
   - [ ] Update `src/components/ApprovalModal.tsx` to render live `HITL-409` distance/ETA deltas, `replan_count`, tactical directive textarea (`commanderNote`), `[ REJECT & REPLAN ]` button, `[ AUTHORIZE DYNAMIC REPLAN ]` button, and `OBSERVER` RBAC notice
   - [ ] Update `src/components/Header.tsx` with `LIVE AGENT` / `OFFLINE SIM` pill, `COMMANDER` / `OBSERVER` switcher, and RBAC toast banner in `CommandCenter.tsx`
