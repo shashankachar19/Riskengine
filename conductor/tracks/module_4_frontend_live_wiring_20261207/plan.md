@@ -9,25 +9,25 @@
 
 ## Phase 1: Geo Utilities, Typed Backend API/WS Client & Unit Tests (TDD)
 
-- [ ] Task: Configure Vitest (`vitest` devDependency + `npm test` script) and update shared TypeScript protocol contracts
-  - [ ] Install `vitest` in `package.json` (`devDependencies`) and add `"test": "vitest run"` script cleanly
-  - [ ] Add `RoutePayloadResponse` and `IncidentStateResponse` interfaces to `src/types/protocol.ts` matching `backend/app/schemas/incidents.py` strictly
+- [x] Task: Configure Vitest (`vitest` devDependency + `npm test` script) and update shared TypeScript protocol contracts (`f113213`)
+  - [x] Install `vitest` in `package.json` (`devDependencies`) and add `"test": "vitest run"` script cleanly
+  - [x] Add `RoutePayloadResponse` and `IncidentStateResponse` interfaces to `src/types/protocol.ts` matching `backend/app/schemas/incidents.py` strictly
 
-- [ ] Task: Build and test GeoJSON <-> Leaflet coordinate converters (`Red` -> `Green`)
-  - [ ] Write failing tests in `src/utils/geo.test.ts` proving `[lng, lat] -> [lat, lng]`, `[lat, lng] -> [lng, lat]`, polyline conversion, finite bounds checking, and interior midpoint computation (`Red`)
-  - [ ] Implement pure converters in `src/utils/geo.ts` (`Green`) and confirm `npm test` passes
+- [x] Task: Build and test GeoJSON <-> Leaflet coordinate converters (`Red` -> `Green`) (`3489f13`)
+  - [x] Write failing tests in `src/utils/geo.test.ts` proving `[lng, lat] -> [lat, lng]`, `[lat, lng] -> [lng, lat]`, polyline conversion, finite bounds checking, and interior midpoint computation (`Red`)
+  - [x] Implement pure converters in `src/utils/geo.ts` (`Green`) and confirm `npm test` passes
 
-- [ ] Task: Build and test typed REST + WebSocket backend adapter (`Red` -> `Green`)
-  - [ ] Write failing unit tests in `src/services/riskEngineApi.test.ts` mocking `fetch` and `WebSocket` cleanly to verify all REST calls, JWT `Authorization: Bearer` headers, `RiskEngineApiError` `401/403/409` parsing, and `?token=<jwt>` WebSocket lifecycle cleanup (`Red`)
-  - [ ] Implement `src/services/riskEngineApi.ts` (`checkHealth`, `fetchDemoToken`, `createIncident`, `triggerIncident`, `injectBlockage`, `submitHitlDecision`, `fetchAuditReport`, `connectIncidentSocket`) (`Green`) and confirm `npm test` & `npx --no-install tsc --noEmit` pass
+- [x] Task: Build and test typed REST + WebSocket backend adapter (`Red` -> `Green`) (`2c8321e`)
+  - [x] Write failing unit tests in `src/services/riskEngineApi.test.ts` mocking `fetch` and `WebSocket` cleanly to verify all REST calls, JWT `Authorization: Bearer` headers, `RiskEngineApiError` `401/403/409` parsing, and `?token=<jwt>` WebSocket lifecycle cleanup (`Red`)
+  - [x] Implement `src/services/riskEngineApi.ts` (`checkHealth`, `fetchDemoToken`, `createIncident`, `triggerIncident`, `injectBlockage`, `submitHitlDecision`, `fetchAuditReport`, `connectIncidentSocket`) (`Green`) and confirm `npm test` & `npx --no-install tsc --noEmit` pass
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) [checkpoint: `2c8321e`]
 
 ---
 
 ## Phase 2: Dual-Mode `SimContext` Refactor & Live Interactive `GISMap`
 
-- [ ] Task: Extend scenario & log types (`src/scenarios/types.ts`) safely preserving offline scenarios
+- [~] Task: Extend scenario & log types (`src/scenarios/types.ts`) safely preserving offline scenarios
   - [ ] Add optional live metadata fields (`toolCall`, `agentName`, `latencyMs`, `piiRedacted`) to `LogEntry` and live session fields without altering any `src/scenarios/*Scenario.ts` files or adding `dubai-metro-blue` to `ALL_SCENARIOS`
 
 - [ ] Task: Refactor `src/store/SimContext.tsx` into a dual-mode Live Agent + Offline Fallback bridge
