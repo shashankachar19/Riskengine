@@ -1,0 +1,367 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  RiskEngineApiError,
+  checkHealth,
+  connectIncidentSocket,
+  createIncident,
+  fetchAuditReport,
+  fetchDemoToken,
+  injectBlockage,
+  submitHitlDecision,
+  triggerIncident,
+} from './riskEngineApi';
+import type { RiskEngineEvent } from '../types/protocol';
+
+function createJsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('riskEngineApi REST adapter', () => {
+  it('calls GET /api/health and returns backend provider metadata', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      createJsonResponse({
+        status: 'ok',
+        version: '0.1.0',
+        llm_provider: 'mock',
+      })
+    );
+
+    const health = await checkHealth(undefined, {
+      apiBaseUrl: 'http://localhost:8000/',
+      fetchFn: fetchMock,
+    });
+
+    expect(health).toEqual({
+      status: 'ok',
+      version: '0.1.0',
+      llm_provider: 'mock',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:8000/api/health');
+  });
+
+  it('fetches demo JWT token and forwards Bearer auth header across incident REST endpoints', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          access_token: 'jwt-cmd-123',
+          token_type: 'bearer',
+          role: 'COMMANDER',
+          tenant_id: 'tenant-riskengine-live',
+          sub: 'commander-demo',
+          expires_in_seconds: 7200,
+        })
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse(
+          {
+            incident_id: 'inc-mine-01',
+            tenant_id: 'tenant-riskengine-live',
+            site_id: 'mine-crisis',
+            status: 'OPERATIONAL',
+            origin: [76.55904, 15.09923],
+            destination: [76.54372, 15.0817],
+            primary_route: null,
+            alternate_route: null,
+            proposal: null,
+            commander_note: '',
+            replan_count: 0,
+            exposed_crew_count: 17,
+            pii_redactions_count: 0,
+            tool_traces: [],
+            events: [],
+            audit_id: null,
+            resolution: null,
+          },
+          201
+        )
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          incident_id: 'inc-mine-01',
+          tenant_id: 'tenant-riskengine-live',
+          site_id: 'mine-crisis',
+          status: 'AWAITING_APPROVAL',
+          origin: [76.55904, 15.09923],
+          destination: [76.54372, 15.0817],
+          primary_route: null,
+          alternate_route: null,
+          proposal: null,
+          commander_note: '',
+          replan_count: 0,
+          exposed_crew_count: 17,
+          pii_redactions_count: 0,
+          tool_traces: [],
+          events: [],
+          audit_id: null,
+          resolution: null,
+        })
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          incident_id: 'inc-mine-01',
+          tenant_id: 'tenant-riskengine-live',
+          site_id: 'mine-crisis',
+          status: 'AWAITING_APPROVAL',
+          origin: [76.55904, 15.09923],
+          destination: [76.54372, 15.0817],
+          primary_route: null,
+          alternate_route: null,
+          proposal: null,
+          commander_note: '',
+          replan_count: 1,
+          exposed_crew_count: 17,
+          pii_redactions_count: 0,
+          tool_traces: [],
+          events: [],
+          audit_id: null,
+          resolution: null,
+        })
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          incident_id: 'inc-mine-01',
+          tenant_id: 'tenant-riskengine-live',
+          site_id: 'mine-crisis',
+          status: 'RESOLVED',
+          origin: [76.55904, 15.09923],
+          destination: [76.54372, 15.0817],
+          primary_route: null,
+          alternate_route: null,
+          proposal: null,
+          commander_note: 'Deploy north bypass',
+          replan_count: 1,
+          exposed_crew_count: 17,
+          pii_redactions_count: 0,
+          tool_traces: [],
+          events: [],
+          audit_id: 'AUDIT-001',
+          resolution: {},
+        })
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          incident: {
+            id: 'inc-mine-01',
+            tenant_id: 'tenant-riskengine-live',
+            site_id: 'mine-crisis',
+            status: 'RESOLVED',
+            origin: [76.55904, 15.09923],
+            destination: [76.54372, 15.0817],
+            primary_route: null,
+            alternate_route: null,
+            proposal: null,
+            commander_note: 'Deploy north bypass',
+            replan_count: 1,
+            exposed_crew_count: 17,
+            response_time_s: 0.42,
+            replan_latency_s: 0.11,
+            pii_redactions_count: 0,
+            audit_id: 'AUDIT-001',
+            created_at: null,
+            resolved_at: null,
+          },
+          telemetry_events: [],
+          agent_tool_traces: [],
+          hitl_decisions: [],
+          pii_redactions_count: 0,
+          compliance_authority: 'DGMS',
+        })
+      );
+
+    const opts = { apiBaseUrl: 'http://127.0.0.1:8000', fetchFn: fetchMock };
+    const auth = await fetchDemoToken(
+      'COMMANDER',
+      'tenant-riskengine-live',
+      'commander-demo',
+      opts
+    );
+    expect(auth.access_token).toBe('jwt-cmd-123');
+
+    const created = await createIncident(auth.access_token, 'mine-crisis', opts);
+    expect(created.incident_id).toBe('inc-mine-01');
+
+    const triggered = await triggerIncident(
+      auth.access_token,
+      'inc-mine-01',
+      { blocked_points: [] },
+      opts
+    );
+    expect(triggered.status).toBe('AWAITING_APPROVAL');
+
+    const injected = await injectBlockage(
+      auth.access_token,
+      'inc-mine-01',
+      { lng: 76.5497, lat: 15.08999, radius_m: 120, label: 'Clicked blockage' },
+      opts
+    );
+    expect(injected.replan_count).toBe(1);
+
+    const hitl = await submitHitlDecision(
+      auth.access_token,
+      'inc-mine-01',
+      'approve',
+      'Deploy north bypass',
+      opts
+    );
+    expect(hitl.audit_id).toBe('AUDIT-001');
+
+    const audit = await fetchAuditReport(auth.access_token, 'inc-mine-01', opts);
+    expect(audit.compliance_authority).toBe('DGMS');
+
+    const authHeader = (callIdx: number) =>
+      new Headers(fetchMock.mock.calls[callIdx]?.[1]?.headers).get('Authorization');
+
+    expect(authHeader(1)).toBe('Bearer jwt-cmd-123');
+    expect(authHeader(2)).toBe('Bearer jwt-cmd-123');
+    expect(authHeader(3)).toBe('Bearer jwt-cmd-123');
+    expect(authHeader(4)).toBe('Bearer jwt-cmd-123');
+    expect(authHeader(5)).toBe('Bearer jwt-cmd-123');
+  });
+
+  it('normalizes 401, 403, and 409 HTTP error payloads into RiskEngineApiError', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createJsonResponse({ detail: 'Invalid JWT signature.' }, 401)
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse(
+          { detail: 'COMMANDER role required for this action.' },
+          403
+        )
+      )
+      .mockResolvedValueOnce(
+        createJsonResponse(
+          { detail: 'Incident is not in AWAITING_APPROVAL state.' },
+          409
+        )
+      );
+
+    const opts = { apiBaseUrl: 'http://localhost:8000', fetchFn: fetchMock };
+
+    await expect(
+      createIncident('bad-token', 'mine-crisis', opts)
+    ).rejects.toMatchObject({
+      name: 'RiskEngineApiError',
+      status: 401,
+      detail: 'Invalid JWT signature.',
+    });
+
+    try {
+      await submitHitlDecision('obs-token', 'inc-1', 'approve', '', opts);
+      expect.unreachable('Expected 403 error');
+    } catch (err) {
+      expect(err).toBeInstanceOf(RiskEngineApiError);
+      const apiErr = err as RiskEngineApiError;
+      expect(apiErr.status).toBe(403);
+      expect(apiErr.detail).toContain('COMMANDER role required');
+    }
+
+    await expect(
+      triggerIncident('cmd-token', 'inc-1', {}, opts)
+    ).rejects.toMatchObject({
+      status: 409,
+      detail: 'Incident is not in AWAITING_APPROVAL state.',
+    });
+  });
+});
+
+describe('riskEngineApi WebSocket adapter', () => {
+  it('connects with ?token=<jwt>, parses incoming frames, sends events, and cleans up handlers on close', () => {
+    const instances: FakeSocket[] = [];
+
+    class FakeSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSING = 2;
+      static readonly CLOSED = 3;
+
+      readonly url: string;
+      readyState = FakeSocket.OPEN;
+      onopen: ((ev: Event) => void) | null = null;
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onclose: ((ev: CloseEvent) => void) | null = null;
+      sent: string[] = [];
+      closeCalledWith: Array<[number | undefined, string | undefined]> = [];
+
+      constructor(url: string) {
+        this.url = url;
+        instances.push(this);
+      }
+
+      send(data: string): void {
+        this.sent.push(data);
+      }
+
+      close(code?: number, reason?: string): void {
+        this.closeCalledWith.push([code, reason]);
+        this.readyState = FakeSocket.CLOSED;
+      }
+    }
+
+    const received: RiskEngineEvent[] = [];
+    const errors: unknown[] = [];
+    const handle = connectIncidentSocket(
+      'inc-dubai-1',
+      'token with/special',
+      {
+        onEvent: (ev) => received.push(ev),
+        onError: (err) => errors.push(err),
+      },
+      {
+        wsBaseUrl: 'ws://localhost:8000/',
+        WebSocketCtor: FakeSocket as unknown as typeof WebSocket,
+      }
+    );
+
+    expect(instances).toHaveLength(1);
+    const sock = instances[0];
+    expect(sock.url).toBe(
+      'ws://localhost:8000/ws/incidents/inc-dubai-1?token=token%20with%2Fspecial'
+    );
+
+    const frame: RiskEngineEvent = {
+      type: 'TOOL_CALL',
+      event_id: 'evt-1',
+      incident_id: 'inc-dubai-1',
+      timestamp: '2026-12-07T18:00:00Z',
+      agent_name: 'RouteNavigator',
+      tool_name: 'compute_route',
+      args_summary: 'site=mine-crisis',
+      result_summary: 'ground 1.9 km',
+      latency_ms: 4.2,
+    };
+    sock.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
+    expect(received).toHaveLength(1);
+    expect(received[0].type).toBe('TOOL_CALL');
+
+    sock.onmessage?.({ data: 'not-valid-json' } as MessageEvent);
+    expect(errors).toHaveLength(1);
+
+    handle.sendEvent({
+      type: 'HITL_DECISION',
+      event_id: 'evt-2',
+      incident_id: 'inc-dubai-1',
+      timestamp: '2026-12-07T18:00:05Z',
+      decision: 'approve',
+      commander_note: 'Clear for dispatch',
+    });
+    expect(sock.sent).toHaveLength(1);
+    expect(JSON.parse(sock.sent[0])).toMatchObject({
+      type: 'HITL_DECISION',
+      decision: 'approve',
+    });
+
+    handle.close();
+    expect(sock.closeCalledWith).toEqual([[1000, 'Client disconnect']]);
+    expect(sock.onmessage).toBeNull();
+    expect(sock.onerror).toBeNull();
+    expect(sock.onclose).toBeNull();
+  });
+});
