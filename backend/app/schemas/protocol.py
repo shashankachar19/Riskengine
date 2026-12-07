@@ -25,6 +25,7 @@ AgentName = Literal[
 ]
 TelemetrySeverity = Literal["elevated", "critical", "extreme"]
 RouteMode = Literal["ground", "aerial"]
+ContingencyType = Literal["none", "aerial_fallback", "staging_extraction"]
 HitlDecisionType = Literal["approve", "reject_replan"]
 HealthStatus = Literal["ok", "degraded"]
 RiskEngineEventType = Literal[
@@ -144,6 +145,7 @@ class RouteComputedEvent(BaseProtocolEvent):
     eta_seconds: float = Field(..., ge=0.0)
     mode: RouteMode
     blocked_edges_count: int = Field(..., ge=0)
+    contingency_type: ContingencyType = "none"
 
 
 class PrimaryVsAlternateDelta(BaseModel):
@@ -156,6 +158,8 @@ class PrimaryVsAlternateDelta(BaseModel):
     distance_delta_km: float
     eta_delta_seconds: float
     safety_notes: str = Field(..., min_length=1)
+    contingency_type: ContingencyType = "none"
+    responder_unit_label: str | None = None
 
 
 class HitlRequiredEvent(BaseProtocolEvent):

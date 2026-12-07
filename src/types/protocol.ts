@@ -16,6 +16,16 @@ export type TelemetrySeverity = 'elevated' | 'critical' | 'extreme';
 
 export type RouteMode = 'ground' | 'aerial';
 
+export type ContingencyType = 'none' | 'aerial_fallback' | 'staging_extraction';
+
+export interface CommanderConstraintsSummary {
+  allow_aerial: boolean;
+  force_aerial: boolean;
+  avoid_keywords: string[];
+  contingency_preference: string;
+  widen_perimeter: boolean;
+}
+
 export type HitlDecisionType = 'approve' | 'reject_replan';
 
 export type IncidentStatus =
@@ -97,6 +107,7 @@ export interface RouteComputedEvent extends BaseProtocolEvent {
   eta_seconds: number;
   mode: RouteMode;
   blocked_edges_count: number;
+  contingency_type?: ContingencyType;
 }
 
 export interface PrimaryVsAlternateDelta {
@@ -105,6 +116,8 @@ export interface PrimaryVsAlternateDelta {
   distance_delta_km: number;
   eta_delta_seconds: number;
   safety_notes: string;
+  contingency_type?: ContingencyType;
+  responder_unit_label?: string | null;
 }
 
 export interface HitlRequiredEvent extends BaseProtocolEvent {
@@ -296,6 +309,7 @@ export interface RoutePayloadResponse {
   mode: RouteMode;
   blocked_edges_count: number;
   ground_reachable: boolean;
+  contingency_type?: ContingencyType;
 }
 
 export interface HitlProposalPayload {
@@ -303,6 +317,10 @@ export interface HitlProposalPayload {
   incident_id?: string;
   site_id?: string;
   replan_count?: number;
+  contingency_type?: ContingencyType;
+  responder_unit_id?: string;
+  responder_unit_label?: string;
+  applied_constraints?: CommanderConstraintsSummary;
   proposal_summary: string;
   primary_vs_alternate_delta: PrimaryVsAlternateDelta;
   invalidated_edges_checked?: number;

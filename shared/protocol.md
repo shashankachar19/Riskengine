@@ -152,10 +152,12 @@ Delivers computed extraction path coordinates in GeoJSON `[lng, lat]` order.
   "distance_km": 4.2,
   "eta_seconds": 210.0,
   "mode": "ground",
-  "blocked_edges_count": 3
+  "blocked_edges_count": 3,
+  "contingency_type": "none"
 }
 ```
 - `mode`: `"ground" | "aerial"`
+- `contingency_type`: `"none" | "aerial_fallback" | "staging_extraction"` (defaults to `"none"`; optional on clients for backward compatibility)
 
 ### 5.6 `HITL_REQUIRED` *(Server → Client)*
 Pauses graph execution at the `hitl_gate` node and presents the primary-vs-alternate delta to a human `COMMANDER`.
@@ -172,7 +174,9 @@ Pauses graph execution at the `hitl_gate` node and presents the primary-vs-alter
     "alternate_route_label": "BRAVO-2 (SANDUR BYPASS SH40)",
     "distance_delta_km": 1.8,
     "eta_delta_seconds": 85.0,
-    "safety_notes": "Avoids 35m collision zone on Alpha-4 with verified road slope < 8%."
+    "safety_notes": "Avoids 35m collision zone on Alpha-4 with verified road slope < 8%.",
+    "contingency_type": "none",
+    "responder_unit_label": "Ambulance 2"
   }
 }
 ```

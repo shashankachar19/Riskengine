@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.agents.graph import IncidentStatus
 from backend.app.schemas.protocol import (
+    ContingencyType,
     GeoJsonLngLat,
     HitlDecisionType,
     RouteMode,
@@ -105,6 +106,7 @@ class RoutePayloadResponse(BaseModel):
     mode: RouteMode
     blocked_edges_count: int = Field(..., ge=0)
     ground_reachable: bool
+    contingency_type: ContingencyType = "none"
 
 
 class IncidentStateResponse(BaseModel):

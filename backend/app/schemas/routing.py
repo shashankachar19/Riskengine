@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app.schemas.protocol import GeoJsonLngLat, RouteMode
+from backend.app.schemas.protocol import ContingencyType, GeoJsonLngLat, RouteMode
 
 
 class SiteSummaryResponse(BaseModel):
@@ -66,6 +66,8 @@ class RouteRequest(BaseModel):
     destination: GeoJsonLngLat
     blocked_points: list[BlockedPointRequest] = Field(default_factory=list)
     allow_aerial_fallback: bool = True
+    avoid_keywords: list[str] = Field(default_factory=list)
+    allow_staging_contingency: bool = False
 
 
 class RouteResponse(BaseModel):
@@ -82,3 +84,4 @@ class RouteResponse(BaseModel):
     mode: RouteMode
     blocked_edges_count: int = Field(..., ge=0)
     ground_reachable: bool
+    contingency_type: ContingencyType = "none"
