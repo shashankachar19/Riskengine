@@ -26,6 +26,7 @@ from backend.app.agents.tools import (
 from backend.app.config import Settings
 from backend.app.routing.sites import SITE_CONFIGS
 from backend.app.routing.solver import BlockedPoint, UnknownSiteError
+from backend.app.schemas.protocol import RISK_ENGINE_EVENT_ADAPTER
 
 
 def test_llm_adapter_supports_ollama_cloud_and_mock() -> None:
@@ -146,3 +147,298 @@ def test_tools_invalidate_and_compute_route_execute_offline_on_real_graphs() -> 
     assert route.eta_seconds > 0.0
     assert route_trace.tool_name == "compute_route"
     assert route_trace.latency_ms >= 0.0001
+
+
+async def _drive_graph_stream(
+    graph: object,
+    graph_input: object,
+    thread_id: str,
+) -> tuple[list[dict], list[object]]:
+    """Collect custom streamed protocol events and LangGraph interrupts."""
+    config = {"configurable": {"thread_id": thread_id}}
+    custom_events: list[dict] = []
+    stream_interrupts: list[object] = []
+
+    async for mode, chunk in graph.astream(  # type: ignore[attr-defined]
+        graph_input,
+        config=config,
+        stream_mode=["updates", "custom"],
+    ):
+        if mode == "custom" and isinstance(chunk, dict):
+            RISK_ENGINE_EVENT_ADAPTER.validate_python(chunk)
+            custom_events.append(chunk)
+        elif mode == "updates" and isinstance(chunk, dict) and "__interrupt__" in chunk:
+            stream_interrupts.extend(chunk["__interrupt__"])
+
+    return custom_events, stream_interrupts
+
+
+def test_langgraph_halts_at_hitl_replan_loop_and_approves_downstream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prove 5-node workflow pauses at HITL-409, replans on reject, and resolves on approve."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from langgraph.types import Command
+
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        get_checkpointer,
+        reset_checkpointer,
+    )
+
+    reset_checkpointer()
+    checkpointer = get_checkpointer()
+    graph = build_incident_graph(checkpointer=checkpointer)
+
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    baseline, _ = run_compute_route(
+        site_id="dubai-metro-blue",
+        origin=dubai.default_origin,
+        destination=dubai.default_destination,
+        blocked_points=[],
+        allow_aerial_fallback=True,
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+
+    async def _run_scenario() -> None:
+        thread_id = "inc-langgraph-dubai-01"
+        initial_state = build_initial_incident_state(
+            incident_id=thread_id,
+            site_id="dubai-metro-blue",
+            origin=dubai.default_origin,
+            destination=dubai.default_destination,
+            sensor_reading={
+                "sensor_id": "PIEZO-DUBAI-07",
+                "metric_name": "hydrostatic_pressure",
+                "reading_value": 16.8,
+                "unit": "bar",
+                "sector_id": "S4",
+            },
+            blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 120.0}],
+            primary_route=baseline,
+        )
+
+        # 1. Trigger workflow -> strictly halts at HITL-409 with zero dispatches.
+        events_1, interrupts_1 = await _drive_graph_stream(
+            graph, initial_state, thread_id
+        )
+        assert len(interrupts_1) == 1
+        event_types_1 = [ev["type"] for ev in events_1]
+        assert "TELEMETRY_BREACH" in event_types_1
+        assert "AGENT_THOUGHT" in event_types_1
+        assert "TOOL_CALL" in event_types_1
+        assert "ROUTE_COMPUTED" in event_types_1
+        assert "DISPATCH_CONFIRMED" not in event_types_1
+        assert "INCIDENT_RESOLVED" not in event_types_1
+
+        paused_snapshot = await graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        assert paused_snapshot.interrupts
+        assert paused_snapshot.values["status"] == "AWAITING_APPROVAL"
+        assert paused_snapshot.values["replan_count"] == 0
+        initial_alt_coords = list(paused_snapshot.values["alternate_route"]["coordinates"])
+        initial_trace_count = len(paused_snapshot.values["tool_traces"])
+        assert initial_trace_count >= 3
+
+        # 2. Commander rejects -> loops back to route_navigator and pauses at HITL-409 again.
+        events_2, interrupts_2 = await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "reject_replan",
+                    "commander_note": (
+                        "Avoid alternate midpoint overpass and widen blockage exclusion."
+                    ),
+                }
+            ),
+            thread_id,
+        )
+        assert len(interrupts_2) == 1
+        event_types_2 = [ev["type"] for ev in events_2]
+        assert "HITL_DECISION" in event_types_2
+        assert "ROUTE_COMPUTED" in event_types_2
+        assert "DISPATCH_CONFIRMED" not in event_types_2
+        assert "INCIDENT_RESOLVED" not in event_types_2
+
+        replanned_snapshot = await graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        assert replanned_snapshot.interrupts
+        assert replanned_snapshot.values["replan_count"] == 1
+        assert replanned_snapshot.values["status"] == "AWAITING_APPROVAL"
+        assert len(replanned_snapshot.values["tool_traces"]) > initial_trace_count
+        revised_alt_coords = list(
+            replanned_snapshot.values["alternate_route"]["coordinates"]
+        )
+        assert revised_alt_coords != initial_alt_coords
+
+        # 3. Commander approves -> advances to dispatcher_and_audit once.
+        events_3, interrupts_3 = await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "approve",
+                    "commander_note": "Bypass verified clear; authorize DCD unit.",
+                }
+            ),
+            thread_id,
+        )
+        assert interrupts_3 == []
+        event_types_3 = [ev["type"] for ev in events_3]
+        assert "HITL_DECISION" in event_types_3
+        assert event_types_3.count("DISPATCH_CONFIRMED") == 1
+        assert event_types_3.count("INCIDENT_RESOLVED") == 1
+
+        resolved_event = next(
+            ev for ev in events_3 if ev["type"] == "INCIDENT_RESOLVED"
+        )
+        assert resolved_event["response_time_s"] > 0.0
+        assert resolved_event["replan_latency_s"] > 0.0
+
+        final_snapshot = await graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        assert not final_snapshot.interrupts
+        assert final_snapshot.values["status"] == "RESOLVED"
+        assert (
+            resolved_event["tool_calls_count"]
+            == len(final_snapshot.values["tool_traces"])
+        )
+
+    asyncio.run(_run_scenario())
+
+
+def test_langgraph_teesta_corridor_blockage_triggers_real_aerial_proposal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prove blocking flood-response bridge corridor triggers aerial HITL-409 plan."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+
+    reset_checkpointer()
+    graph = build_incident_graph()
+
+    flood = SITE_CONFIGS["flood-response"]
+    baseline, _ = run_compute_route(
+        site_id="flood-response",
+        origin=flood.default_origin,
+        destination=flood.default_destination,
+        blocked_points=[],
+        allow_aerial_fallback=True,
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+
+    async def _run_aerial() -> None:
+        thread_id = "inc-langgraph-flood-01"
+        state = build_initial_incident_state(
+            incident_id=thread_id,
+            site_id="flood-response",
+            origin=flood.default_origin,
+            destination=flood.default_destination,
+            sensor_reading={
+                "sensor_id": "RADAR-GAUGE-09",
+                "metric_name": "river_discharge",
+                "reading_value": 4820.0,
+                "unit": "m3/s",
+                "sector_id": "S4",
+            },
+            blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 500.0}],
+            primary_route=baseline,
+        )
+
+        events, interrupts = await _drive_graph_stream(graph, state, thread_id)
+        assert len(interrupts) == 1
+        route_events = [ev for ev in events if ev["type"] == "ROUTE_COMPUTED"]
+        assert len(route_events) == 1
+        assert route_events[0]["mode"] == "aerial"
+        assert route_events[0]["blocked_edges_count"] >= 1
+
+        snapshot = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+        assert snapshot.values["alternate_route"]["mode"] == "aerial"
+        assert snapshot.values["alternate_route"]["ground_reachable"] is False
+
+    asyncio.run(_run_aerial())
+
+
+def test_langgraph_enforces_max_five_replan_cycles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prove repeated reject_replan loops stop cleanly after replan_count limit."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from langgraph.types import Command
+
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+
+    reset_checkpointer()
+    graph = build_incident_graph()
+    mine = SITE_CONFIGS["mine-crisis"]
+    baseline, _ = run_compute_route(
+        site_id="mine-crisis",
+        origin=mine.default_origin,
+        destination=mine.default_destination,
+        blocked_points=[],
+    )
+
+    async def _run_limit() -> None:
+        thread_id = "inc-langgraph-limit-01"
+        state = build_initial_incident_state(
+            incident_id=thread_id,
+            site_id="mine-crisis",
+            origin=mine.default_origin,
+            destination=mine.default_destination,
+            sensor_reading=None,
+            blocked_points=[
+                {
+                    "lng": mine.default_hazard_point[0],
+                    "lat": mine.default_hazard_point[1],
+                    "radius_m": 75.0,
+                }
+            ],
+            primary_route=baseline,
+        )
+        await _drive_graph_stream(graph, state, thread_id)
+
+        for cycle in range(5):
+            _events, interrupts = await _drive_graph_stream(
+                graph,
+                Command(
+                    resume={
+                        "decision": "reject_replan",
+                        "commander_note": f"Replan cycle {cycle + 1}",
+                    }
+                ),
+                thread_id,
+            )
+            assert len(interrupts) == 1
+
+        final_events, final_interrupts = await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "reject_replan",
+                    "commander_note": "Sixth rejection exceeds cap",
+                }
+            ),
+            thread_id,
+        )
+        assert final_interrupts == []
+        error_events = [ev for ev in final_events if ev["type"] == "ERROR"]
+        assert len(error_events) == 1
+        assert error_events[0]["code"] == "MAX_REPLAN_LIMIT"
+        assert all(ev["type"] != "DISPATCH_CONFIRMED" for ev in final_events)
+
+    asyncio.run(_run_limit())
+

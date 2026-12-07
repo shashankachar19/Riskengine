@@ -1,0 +1,821 @@
+"""5-node LangGraph 1.x StateGraph engine with native HITL-409 checkpointing."""
+
+from __future__ import annotations
+
+import operator
+import re
+import time
+from typing import Annotated, Any, Literal, TypedDict
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.config import get_stream_writer
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from backend.app.agents.llm import (
+    AuditSummary,
+    PerceptionAssessment,
+    RiskAssessment,
+    RoutePlanRationale,
+    invoke_structured_assessment,
+)
+from backend.app.agents.tools import (
+    SITE_TELEMETRY_PROFILES,
+    get_site_telemetry_profile,
+    run_compute_route,
+    run_invalidate_edges_near,
+    run_query_exposed_personnel,
+)
+from backend.app.routing.solver import BlockedPoint, ComputedRouteResult
+from backend.app.schemas.protocol import (
+    AgentThoughtEvent,
+    DispatchConfirmedEvent,
+    GeoJsonLngLat,
+    HitlDecisionEvent,
+    HitlDecisionType,
+    IncidentResolvedEvent,
+    PrimaryVsAlternateDelta,
+    ProtocolErrorEvent,
+    RouteComputedEvent,
+    TelemetryBreachEvent,
+    TelemetrySeverity,
+    ToolCallEvent,
+)
+
+MAX_REPLAN_CYCLES: int = 5
+
+IncidentStatus = Literal[
+    "OPERATIONAL",
+    "AWAITING_APPROVAL",
+    "REPLANNING",
+    "RESOLVED",
+    "FAILED",
+]
+
+
+class HitlResumePayload(BaseModel):
+    """Validated payload returned from LangGraph `interrupt()` upon resume."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    decision: HitlDecisionType
+    commander_note: str = Field(default="")
+
+
+class IncidentState(TypedDict):
+    """Shared typed graph state checkpointed across nodes and HITL pauses."""
+
+    incident_id: str
+    site_id: str
+    origin: GeoJsonLngLat
+    destination: GeoJsonLngLat
+    sensor_reading: dict[str, Any]
+    blocked_points: list[dict[str, Any]]
+    exposed_crew_count: int
+    primary_route: dict[str, Any] | None
+    alternate_route: dict[str, Any] | None
+    proposal: dict[str, Any] | None
+    commander_note: str
+    replan_count: int
+    hitl_decision: HitlDecisionType | None
+    status: IncidentStatus
+    started_at: float
+    replan_started_at: float
+    replan_latency_s: float
+    tool_traces: Annotated[list[dict[str, Any]], operator.add]
+    audit_id: str | None
+    resolution: dict[str, Any] | None
+
+
+_CHECKPOINTER: InMemorySaver | None = None
+
+
+def get_checkpointer() -> BaseCheckpointSaver[Any]:
+    """Return process checkpointer singleton (InMemorySaver in Module 2)."""
+    global _CHECKPOINTER
+    if _CHECKPOINTER is None:
+        _CHECKPOINTER = InMemorySaver()
+    return _CHECKPOINTER
+
+
+def reset_checkpointer() -> None:
+    """Reset the in-memory checkpointer singleton between isolated test runs."""
+    global _CHECKPOINTER
+    _CHECKPOINTER = InMemorySaver()
+
+
+def _measured_seconds(since_counter: float) -> float:
+    """Compute elapsed wall seconds preserving sub-millisecond non-zero precision."""
+    elapsed = max(0.0, time.perf_counter() - since_counter)
+    return max(round(elapsed, 4), 0.0001)
+
+
+def _emit_stream_event(event: BaseModel) -> None:
+    """Write a serialized protocol event to LangGraph custom stream if active."""
+    try:
+        writer = get_stream_writer()
+    except RuntimeError:
+        return
+    writer(event.model_dump(mode="json"))
+
+
+def _route_result_to_dict(route: ComputedRouteResult) -> dict[str, Any]:
+    """Convert Module 1 ComputedRouteResult dataclass into JSON-safe dict."""
+    return {
+        "site_id": route.site_id,
+        "route_id": route.route_id,
+        "route_label": route.route_label,
+        "coordinates": [list(pt) for pt in route.coordinates],
+        "distance_km": route.distance_km,
+        "eta_seconds": route.eta_seconds,
+        "mode": route.mode,
+        "blocked_edges_count": route.blocked_edges_count,
+        "ground_reachable": route.ground_reachable,
+    }
+
+
+def _classify_severity(
+    reading_value: float,
+    threshold_value: float,
+    extreme_threshold: float,
+) -> TelemetrySeverity:
+    """Map numeric telemetry reading against configured severity bands."""
+    if reading_value >= extreme_threshold:
+        return "extreme"
+    if reading_value >= threshold_value:
+        return "critical"
+    return "elevated"
+
+
+def _normalize_blocked_points(
+    raw_points: list[dict[str, Any]],
+) -> list[dict[str, float]]:
+    """Coerce hazard exclusion points into bounded float dicts."""
+    normalized: list[dict[str, float]] = []
+    seen: set[tuple[float, float, float]] = set()
+    for pt in raw_points:
+        lng = round(float(pt["lng"]), 6)
+        lat = round(float(pt["lat"]), 6)
+        radius = float(pt.get("radius_m", 75.0))
+        sig = (lng, lat, round(radius, 2))
+        if sig not in seen:
+            seen.add(sig)
+            normalized.append({"lng": lng, "lat": lat, "radius_m": radius})
+    return normalized
+
+
+def _extract_commander_constraints(
+    commander_note: str,
+    prior_blocks: list[dict[str, Any]],
+    prior_alternate: dict[str, Any] | None,
+    replan_count: int,
+) -> tuple[list[dict[str, float]], bool]:
+    """Derive additional road exclusions or aerial mode from commander feedback."""
+    note_lower = commander_note.lower()
+    blocks = _normalize_blocked_points(prior_blocks)
+
+    force_aerial = any(
+        token in note_lower
+        for token in ("aerial", "helicopter", "air-rescue", "hoist", "air rescue")
+    )
+
+    # Parse any explicit [lng, lat] pairs referenced in commander_note.
+    coord_matches = re.findall(
+        r"(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,2}\.\d+)",
+        commander_note,
+    )
+    added_explicit = False
+    for lng_str, lat_str in coord_matches:
+        lng_val = float(lng_str)
+        lat_val = float(lat_str)
+        if -180.0 <= lng_val <= 180.0 and -90.0 <= lat_val <= 90.0:
+            blocks.append({"lng": lng_val, "lat": lat_val, "radius_m": 150.0})
+            added_explicit = True
+
+    if any(token in note_lower for token in ("widen", "expand", "larger")):
+        blocks = [
+            {
+                "lng": pt["lng"],
+                "lat": pt["lat"],
+                "radius_m": min(2500.0, pt["radius_m"] + 75.0),
+            }
+            for pt in blocks
+        ]
+
+    # When rejecting a prior ground alternate without supplying raw coordinates,
+    # exclude its interior midpoint so the solver picks a distinct corridor.
+    if (
+        not force_aerial
+        and not added_explicit
+        and prior_alternate is not None
+        and prior_alternate.get("mode") == "ground"
+    ):
+        coords = prior_alternate.get("coordinates") or []
+        if len(coords) >= 3:
+            sample_idx = min(
+                len(coords) - 2,
+                max(1, (len(coords) // 2) + (replan_count - 1)),
+            )
+            mid_lng, mid_lat = coords[sample_idx]
+            blocks.append(
+                {
+                    "lng": float(mid_lng),
+                    "lat": float(mid_lat),
+                    "radius_m": 110.0,
+                }
+            )
+
+    return _normalize_blocked_points(blocks), force_aerial
+
+
+def build_initial_incident_state(
+    incident_id: str,
+    site_id: str,
+    origin: GeoJsonLngLat,
+    destination: GeoJsonLngLat,
+    sensor_reading: dict[str, Any] | None = None,
+    blocked_points: list[dict[str, Any]] | None = None,
+    primary_route: ComputedRouteResult | dict[str, Any] | None = None,
+) -> IncidentState:
+    """Create initial LangGraph IncidentState seeded cleanly for a site."""
+    profile = get_site_telemetry_profile(site_id)
+    sensor_payload = dict(sensor_reading or {})
+    sensor_payload.setdefault("sensor_id", profile.sensor_id)
+    sensor_payload.setdefault("metric_name", profile.metric_name)
+    sensor_payload.setdefault("reading_value", profile.default_reading)
+    sensor_payload.setdefault("unit", profile.unit)
+    sensor_payload.setdefault("sector_id", profile.default_sector)
+
+    serialized_primary = (
+        _route_result_to_dict(primary_route)
+        if isinstance(primary_route, ComputedRouteResult)
+        else primary_route
+    )
+
+    now = time.perf_counter()
+    return {
+        "incident_id": incident_id,
+        "site_id": site_id,
+        "origin": origin,
+        "destination": destination,
+        "sensor_reading": sensor_payload,
+        "blocked_points": list(blocked_points or []),
+        "exposed_crew_count": profile.sector_crew[profile.default_sector],
+        "primary_route": serialized_primary,
+        "alternate_route": None,
+        "proposal": None,
+        "commander_note": "",
+        "replan_count": 0,
+        "hitl_decision": None,
+        "status": "OPERATIONAL",
+        "started_at": now,
+        "replan_started_at": now,
+        "replan_latency_s": 0.0001,
+        "tool_traces": [],
+        "audit_id": None,
+        "resolution": None,
+    }
+
+
+async def perception_node(state: IncidentState) -> dict[str, Any]:
+    """Validate sensor telemetry breach against site thresholds."""
+    site_id = state["site_id"]
+    incident_id = state["incident_id"]
+    profile = get_site_telemetry_profile(site_id)
+    started_at = state.get("started_at") or time.perf_counter()
+
+    sensor = state["sensor_reading"]
+    sensor_id = str(sensor.get("sensor_id", profile.sensor_id))
+    metric_name = str(sensor.get("metric_name", profile.metric_name))
+    reading_value = float(sensor.get("reading_value", profile.default_reading))
+    unit = str(sensor.get("unit", profile.unit))
+    sector_id = str(sensor.get("sector_id", profile.default_sector))
+    severity = _classify_severity(
+        reading_value,
+        profile.threshold_value,
+        profile.extreme_threshold,
+    )
+    exposed_count = profile.sector_crew.get(
+        sector_id, profile.sector_crew[profile.default_sector]
+    )
+
+    assessment = await invoke_structured_assessment(
+        schema=PerceptionAssessment,
+        system_prompt=(
+            "You are Perception, a telemetry triage agent. Assess anonymized "
+            "sensor breaches against threshold bounds concisely."
+        ),
+        user_prompt=(
+            f"site={site_id} sensor={sensor_id} metric={metric_name} "
+            f"reading={reading_value} threshold={profile.threshold_value} "
+            f"severity={severity} sector={sector_id}"
+        ),
+    )
+
+    breach_event = TelemetryBreachEvent(
+        incident_id=incident_id,
+        sensor_id=sensor_id,
+        metric_name=metric_name,
+        reading_value=reading_value,
+        unit=unit,
+        threshold_value=profile.threshold_value,
+        severity=assessment.severity,
+        sector_id=sector_id,
+        exposed_workers_count=exposed_count,
+    )
+    _emit_stream_event(breach_event)
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="Perception",
+            step="telemetry_validation",
+            summary=assessment.summary,
+        )
+    )
+
+    return {
+        "started_at": started_at,
+        "exposed_crew_count": exposed_count,
+    }
+
+
+async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
+    """Run anonymized personnel exposure lookup tool and assess risk."""
+    site_id = state["site_id"]
+    incident_id = state["incident_id"]
+    profile = get_site_telemetry_profile(site_id)
+    sector_id = str(state["sensor_reading"].get("sector_id", profile.default_sector))
+
+    report, trace = run_query_exposed_personnel(
+        site_id=site_id,
+        hazard_zone=sector_id,
+    )
+    exposed_crew = int(report["exposed_crew_count"])
+
+    _emit_stream_event(
+        ToolCallEvent(
+            incident_id=incident_id,
+            agent_name="RiskAnalyst",
+            tool_name=trace.tool_name,
+            args_summary=trace.args_summary,
+            result_summary=trace.result_summary,
+            latency_ms=trace.latency_ms,
+        )
+    )
+
+    reading_val = float(
+        state["sensor_reading"].get("reading_value", profile.default_reading)
+    )
+    severity = _classify_severity(
+        reading_val,
+        profile.threshold_value,
+        profile.extreme_threshold,
+    )
+    assessment = await invoke_structured_assessment(
+        schema=RiskAssessment,
+        system_prompt=(
+            "You are RiskAnalyst. Quantify hazard perimeter exposure using "
+            "anonymized personnel counts without mentioning PII."
+        ),
+        user_prompt=(
+            f"site={site_id} severity={severity} exposed_crew={exposed_crew} "
+            f"authority={profile.authority} sector={sector_id}"
+        ),
+    )
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="RiskAnalyst",
+            step="exposure_assessment",
+            summary=assessment.summary,
+        )
+    )
+
+    return {
+        "exposed_crew_count": exposed_crew,
+        "tool_traces": [trace.to_dict()],
+    }
+
+
+async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
+    """Invalidate compromised road edges, compute bypass route, build HITL proposal."""
+    nav_t0 = time.perf_counter()
+    site_id = state["site_id"]
+    incident_id = state["incident_id"]
+    origin = state["origin"]
+    destination = state["destination"]
+    profile = get_site_telemetry_profile(site_id)
+    new_traces: list[dict[str, Any]] = []
+
+    primary_dict = state.get("primary_route")
+    if primary_dict is None:
+        primary_res, primary_trace = run_compute_route(
+            site_id=site_id,
+            origin=origin,
+            destination=destination,
+            blocked_points=[],
+            allow_aerial_fallback=True,
+        )
+        new_traces.append(primary_trace.to_dict())
+        _emit_stream_event(
+            ToolCallEvent(
+                incident_id=incident_id,
+                agent_name="RouteNavigator",
+                tool_name=primary_trace.tool_name,
+                args_summary=primary_trace.args_summary,
+                result_summary=primary_trace.result_summary,
+                latency_ms=primary_trace.latency_ms,
+            )
+        )
+        primary_dict = _route_result_to_dict(primary_res)
+
+    effective_blocks = _normalize_blocked_points(state.get("blocked_points", []))
+    force_aerial = False
+    if state.get("status") == "REPLANNING" and state.get("commander_note"):
+        effective_blocks, force_aerial = _extract_commander_constraints(
+            commander_note=state["commander_note"],
+            prior_blocks=effective_blocks,
+            prior_alternate=state.get("alternate_route"),
+            replan_count=state.get("replan_count", 0),
+        )
+
+    blocked_objs: list[BlockedPoint] = []
+    total_invalidated = 0
+    for pt in effective_blocks:
+        inv_res, inv_trace = run_invalidate_edges_near(
+            site_id=site_id,
+            lng=pt["lng"],
+            lat=pt["lat"],
+            radius_m=pt["radius_m"],
+        )
+        total_invalidated += inv_res.invalidated_edges_count
+        blocked_objs.append(
+            BlockedPoint(
+                lng=pt["lng"],
+                lat=pt["lat"],
+                radius_m=pt["radius_m"],
+            )
+        )
+        new_traces.append(inv_trace.to_dict())
+        _emit_stream_event(
+            ToolCallEvent(
+                incident_id=incident_id,
+                agent_name="RouteNavigator",
+                tool_name=inv_trace.tool_name,
+                args_summary=inv_trace.args_summary,
+                result_summary=inv_trace.result_summary,
+                latency_ms=inv_trace.latency_ms,
+            )
+        )
+
+    if force_aerial:
+        # Disconnect corridor around both origin and destination so solver
+        # returns the canonical 180 km/h aerial extraction vector cleanly.
+        blocked_objs.extend(
+            [
+                BlockedPoint(lng=origin[0], lat=origin[1], radius_m=1500.0),
+                BlockedPoint(
+                    lng=destination[0], lat=destination[1], radius_m=1500.0
+                ),
+            ]
+        )
+
+    alt_res, alt_trace = run_compute_route(
+        site_id=site_id,
+        origin=origin,
+        destination=destination,
+        blocked_points=blocked_objs,
+        allow_aerial_fallback=True,
+    )
+    new_traces.append(alt_trace.to_dict())
+    _emit_stream_event(
+        ToolCallEvent(
+            incident_id=incident_id,
+            agent_name="RouteNavigator",
+            tool_name=alt_trace.tool_name,
+            args_summary=alt_trace.args_summary,
+            result_summary=alt_trace.result_summary,
+            latency_ms=alt_trace.latency_ms,
+        )
+    )
+
+    rationale = await invoke_structured_assessment(
+        schema=RoutePlanRationale,
+        system_prompt=(
+            "You are RouteNavigator. Explain the computed ground bypass or "
+            "aerial fallback corridor concisely."
+        ),
+        user_prompt=(
+            f"site={site_id} mode={alt_res.mode} "
+            f"blocked_edges={alt_res.blocked_edges_count} "
+            f"distance_km={alt_res.distance_km} eta_s={alt_res.eta_seconds}"
+        ),
+    )
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="RouteNavigator",
+            step=(
+                f"replan_cycle_{state.get('replan_count', 0)}"
+                if state.get("replan_count", 0) > 0
+                else "dynamic_route_solve"
+            ),
+            summary=rationale.summary,
+        )
+    )
+
+    _emit_stream_event(
+        RouteComputedEvent(
+            incident_id=incident_id,
+            route_id=alt_res.route_id,
+            route_label=alt_res.route_label,
+            coordinates=alt_res.coordinates,
+            distance_km=alt_res.distance_km,
+            eta_seconds=alt_res.eta_seconds,
+            mode=alt_res.mode,
+            blocked_edges_count=alt_res.blocked_edges_count,
+        )
+    )
+
+    primary_dist = float(primary_dict["distance_km"])
+    primary_eta = float(primary_dict["eta_seconds"])
+    primary_status = (
+        "SEVERED"
+        if (alt_res.blocked_edges_count > 0 or not alt_res.ground_reachable)
+        else "CONGESTED"
+    )
+    delta = PrimaryVsAlternateDelta(
+        primary_status=primary_status,
+        alternate_route_label=alt_res.route_label,
+        distance_delta_km=round(alt_res.distance_km - primary_dist, 3),
+        eta_delta_seconds=round(alt_res.eta_seconds - primary_eta, 2),
+        safety_notes=rationale.safety_notes,
+    )
+
+    proposal_summary = (
+        f"Protocol HITL-409: Dispatch {profile.backup_unit_label} via "
+        f"{alt_res.route_label} ({alt_res.mode}, {alt_res.distance_km:.2f} km, "
+        f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided)."
+    )
+    if state.get("commander_note"):
+        proposal_summary = (
+            f"{proposal_summary} Commander note applied: "
+            f"{state['commander_note'][:120]}."
+        )
+
+    proposal_payload = {
+        "protocol_code": "HITL-409",
+        "incident_id": incident_id,
+        "site_id": site_id,
+        "replan_count": state.get("replan_count", 0),
+        "proposal_summary": proposal_summary,
+        "primary_vs_alternate_delta": delta.model_dump(mode="json"),
+        "invalidated_edges_checked": total_invalidated,
+    }
+
+    replan_ref = (
+        state["replan_started_at"]
+        if state.get("status") == "REPLANNING" and state.get("replan_started_at", 0.0) > 0.0
+        else nav_t0
+    )
+    replan_latency_s = _measured_seconds(replan_ref)
+
+    return {
+        "blocked_points": effective_blocks,
+        "primary_route": primary_dict,
+        "alternate_route": _route_result_to_dict(alt_res),
+        "proposal": proposal_payload,
+        "status": "AWAITING_APPROVAL",
+        "replan_latency_s": replan_latency_s,
+        "tool_traces": new_traces,
+    }
+
+
+async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
+    """Suspend execution cleanly via LangGraph native interrupt(proposal).
+
+    Guardrail 1: Zero side effects run prior to `interrupt(...)` so resuming
+    from the checkpoint never triggers duplicate broadcasts.
+    """
+    proposal = state.get("proposal") or {"protocol_code": "HITL-409"}
+    resume_raw = interrupt(proposal)
+
+    incident_id = state["incident_id"]
+    try:
+        parsed = HitlResumePayload.model_validate(resume_raw)
+    except ValidationError as exc:
+        _emit_stream_event(
+            ProtocolErrorEvent(
+                incident_id=incident_id,
+                code="INVALID_HITL_DECISION",
+                message="Invalid HITL decision payload supplied on resume.",
+                recoverable=True,
+                details=str(exc),
+            )
+        )
+        return {
+            "hitl_decision": "reject_replan",
+            "commander_note": "Invalid HITL resume payload rejected.",
+            "status": "FAILED",
+        }
+
+    note = parsed.commander_note.strip() or (
+        "Commander authorized emergency override."
+        if parsed.decision == "approve"
+        else "Commander requested alternate corridor replanning."
+    )
+
+    _emit_stream_event(
+        HitlDecisionEvent(
+            incident_id=incident_id,
+            decision=parsed.decision,
+            commander_note=note,
+        )
+    )
+
+    if parsed.decision == "approve":
+        _emit_stream_event(
+            AgentThoughtEvent(
+                incident_id=incident_id,
+                agent_name="FleetDispatcher",
+                step="hitl_409_authorized",
+                summary=f"HITL-409 override approved: {note}",
+            )
+        )
+        return {
+            "hitl_decision": "approve",
+            "commander_note": note,
+        }
+
+    prior_replans = state.get("replan_count", 0)
+    next_replans = prior_replans + 1
+    if prior_replans >= MAX_REPLAN_CYCLES:
+        _emit_stream_event(
+            ProtocolErrorEvent(
+                incident_id=incident_id,
+                code="MAX_REPLAN_LIMIT",
+                message=(
+                    f"Maximum replanning limit ({MAX_REPLAN_CYCLES}) reached; "
+                    "manual intervention required."
+                ),
+                recoverable=True,
+                details=f"Commander note: {note}",
+            )
+        )
+        return {
+            "hitl_decision": "reject_replan",
+            "commander_note": note,
+            "replan_count": next_replans,
+            "status": "FAILED",
+        }
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="RouteNavigator",
+            step="replan_requested",
+            summary=(
+                f"HITL-409 rejected (cycle {next_replans}/{MAX_REPLAN_CYCLES}): "
+                f"{note}"
+            ),
+        )
+    )
+    return {
+        "hitl_decision": "reject_replan",
+        "commander_note": note,
+        "replan_count": next_replans,
+        "replan_started_at": time.perf_counter(),
+        "status": "REPLANNING",
+    }
+
+
+def _route_after_hitl(state: IncidentState) -> str:
+    """Route post-interrupt decision cleanly without duplicate dispatches."""
+    if state.get("status") == "FAILED":
+        return "max_replans_exceeded"
+    if state.get("hitl_decision") == "approve":
+        return "approve"
+    return "replan"
+
+
+async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
+    """Execute dispatch & regulatory audit strictly downstream of HITL approval."""
+    if state.get("hitl_decision") != "approve":
+        raise PermissionError(
+            "Dispatch blocked: Protocol HITL-409 approval is required."
+        )
+
+    incident_id = state["incident_id"]
+    site_id = state["site_id"]
+    profile = get_site_telemetry_profile(site_id)
+    route = state.get("alternate_route") or state.get("primary_route") or {}
+    route_id = str(route.get("route_id", f"route-{site_id}"))
+    route_label = str(route.get("route_label", "APPROVED BYPASS"))
+
+    audit_summary = await invoke_structured_assessment(
+        schema=AuditSummary,
+        system_prompt=(
+            "You are AuditSafety. Summarize HITL-409 dispatch authorization and "
+            "regulatory audit completion without any PII."
+        ),
+        user_prompt=(
+            f"site={site_id} authority={profile.authority} "
+            f"unit={profile.backup_unit_id} route={route_id}"
+        ),
+    )
+
+    _emit_stream_event(
+        DispatchConfirmedEvent(
+            incident_id=incident_id,
+            unit_id=profile.backup_unit_id,
+            unit_label=profile.backup_unit_label,
+            route_id=route_id,
+            authorized_by="COMMANDER",
+        )
+    )
+
+    response_time_s = _measured_seconds(state["started_at"])
+    replan_latency_s = max(float(state.get("replan_latency_s", 0.0001)), 0.0001)
+    tool_calls_count = len(state.get("tool_traces", []))
+    clean_suffix = re.sub(r"[^A-Za-z0-9]", "", incident_id).upper()[-6:] or "0001"
+    audit_id = f"AUD-{site_id.upper()}-{clean_suffix}"
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="AuditSafety",
+            step="compliance_audit_logged",
+            summary=(
+                f"{audit_summary.summary} Route={route_label}; "
+                f"{audit_summary.compliance_notes}"
+            ),
+        )
+    )
+
+    resolved_event = IncidentResolvedEvent(
+        incident_id=incident_id,
+        response_time_s=response_time_s,
+        replan_latency_s=replan_latency_s,
+        tool_calls_count=tool_calls_count,
+        audit_id=audit_id,
+        workers_accounted=profile.total_site_crew,
+        casualties=0,
+    )
+    _emit_stream_event(resolved_event)
+
+    return {
+        "status": "RESOLVED",
+        "audit_id": audit_id,
+        "resolution": resolved_event.model_dump(mode="json"),
+    }
+
+
+def build_incident_graph(
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+) -> Any:
+    """Compile and return the 5-node RiskEngine StateGraph with HITL checkpointing."""
+    builder = StateGraph(IncidentState)
+    builder.add_node("perception", perception_node)
+    builder.add_node("risk_analyst", risk_analyst_node)
+    builder.add_node("route_navigator", route_navigator_node)
+    builder.add_node("hitl_gate", hitl_gate_node)
+    builder.add_node("dispatcher_and_audit", dispatcher_and_audit_node)
+
+    builder.add_edge(START, "perception")
+    builder.add_edge("perception", "risk_analyst")
+    builder.add_edge("risk_analyst", "route_navigator")
+    builder.add_edge("route_navigator", "hitl_gate")
+    builder.add_conditional_edges(
+        "hitl_gate",
+        _route_after_hitl,
+        {
+            "approve": "dispatcher_and_audit",
+            "replan": "route_navigator",
+            "max_replans_exceeded": END,
+        },
+    )
+    builder.add_edge("dispatcher_and_audit", END)
+
+    active_checkpointer = checkpointer or get_checkpointer()
+    return builder.compile(checkpointer=active_checkpointer)
+
+
+__all__ = [
+    "IncidentState",
+    "IncidentStatus",
+    "MAX_REPLAN_CYCLES",
+    "build_incident_graph",
+    "build_initial_incident_state",
+    "dispatcher_and_audit_node",
+    "get_checkpointer",
+    "hitl_gate_node",
+    "perception_node",
+    "reset_checkpointer",
+    "risk_analyst_node",
+    "route_navigator_node",
+]
