@@ -29,5 +29,5 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 ---
 
-- [ ] **Track: Module 5: Satellite/Tactical Map Overhaul, Fast Constraint-Aware Replanning, UI Bugfixes & Flagship Dubai Metro Blue Line Scenario**
+- [~] **Track: Module 5: Satellite/Tactical Map Overhaul, Fast Constraint-Aware Replanning, UI Bugfixes & Flagship Dubai Metro Blue Line Scenario**
   *Link: [./tracks/module_5_dubai_map_replan_polish_20261208/index.md](./tracks/module_5_dubai_map_replan_polish_20261208/index.md)*
