@@ -64,6 +64,7 @@
 | Scope | Tooling | Gate |
 | :--- | :--- | :--- |
 | **Frontend Static & Bundle Gate** | `npx tsc --noEmit` + `npm run build` | Mandatory zero-error gate after any frontend change |
+| **Frontend Unit Tests (`Module 4+`)** | **Vitest** (`vitest` `^5.1.2`, `npm test`) | Unit tests for GeoJSON/Leaflet coordinate math, REST/WS client contracts, and RBAC/error normalization |
 | **Backend Unit & API Tests** | `pytest` (run inside `backend/.venv`) | Required zero-failure gate for routing solvers, PII redaction, RBAC, and LangGraph checkpoint resume/reject paths |
 | **Agent Eval Framework (`Module 6`)** | **`RiskBench`** (`pytest` suite) | Automated assertions covering tool-call correctness, 0% PII leakage into LLM prompts, reject-and-replan recovery, and multimodal disconnect handling |
 

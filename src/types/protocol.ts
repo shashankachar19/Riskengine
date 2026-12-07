@@ -18,6 +18,13 @@ export type RouteMode = 'ground' | 'aerial';
 
 export type HitlDecisionType = 'approve' | 'reject_replan';
 
+export type IncidentStatus =
+  | 'OPERATIONAL'
+  | 'AWAITING_APPROVAL'
+  | 'REPLANNING'
+  | 'RESOLVED'
+  | 'FAILED';
+
 /**
  * GeoJSON coordinate tuple ordered as `[lng, lat]` per RFC 7946.
  * Note: Module 4 Leaflet adapters (`L.polyline`, `L.marker`) MUST swap
@@ -243,4 +250,80 @@ export interface AuditReportResponse {
   hitl_decisions: AuditHitlDecisionEntry[];
   pii_redactions_count: number;
   compliance_authority: string;
+}
+
+export interface BlockedPointRequest {
+  /** GeoJSON longitude in [-180, 180]. */
+  lng: number;
+  /** GeoJSON latitude in [-90, 90]. */
+  lat: number;
+  radius_m?: number;
+}
+
+export interface SensorBreachInput {
+  sensor_id?: string | null;
+  metric_name?: string | null;
+  reading_value?: number | null;
+  unit?: string | null;
+  sector_id?: string | null;
+}
+
+export interface TriggerIncidentRequest {
+  sensor_reading?: SensorBreachInput | null;
+  blocked_points?: BlockedPointRequest[] | null;
+}
+
+export interface HitlDecisionRequest {
+  decision: HitlDecisionType;
+  commander_note?: string;
+}
+
+export interface ToolTraceResponse {
+  tool_name: string;
+  args_summary: string;
+  result_summary: string;
+  latency_ms: number;
+}
+
+export interface RoutePayloadResponse {
+  site_id: string;
+  route_id: string;
+  route_label: string;
+  /** GeoJSON coordinate pairs strictly ordered as `[lng, lat]`. */
+  coordinates: GeoJsonLngLat[];
+  distance_km: number;
+  eta_seconds: number;
+  mode: RouteMode;
+  blocked_edges_count: number;
+  ground_reachable: boolean;
+}
+
+export interface HitlProposalPayload {
+  protocol_code?: string;
+  incident_id?: string;
+  site_id?: string;
+  replan_count?: number;
+  proposal_summary: string;
+  primary_vs_alternate_delta: PrimaryVsAlternateDelta;
+  invalidated_edges_checked?: number;
+}
+
+export interface IncidentStateResponse {
+  incident_id: string;
+  tenant_id: string;
+  site_id: string;
+  status: IncidentStatus;
+  origin: GeoJsonLngLat;
+  destination: GeoJsonLngLat;
+  primary_route: RoutePayloadResponse | null;
+  alternate_route: RoutePayloadResponse | null;
+  proposal: HitlProposalPayload | Record<string, unknown> | null;
+  commander_note: string;
+  replan_count: number;
+  exposed_crew_count: number;
+  pii_redactions_count: number;
+  tool_traces: ToolTraceResponse[];
+  events: Array<RiskEngineEvent | Record<string, unknown>>;
+  audit_id: string | null;
+  resolution: Record<string, unknown> | null;
 }
