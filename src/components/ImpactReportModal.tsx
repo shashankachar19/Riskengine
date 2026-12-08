@@ -314,7 +314,7 @@ export default function ImpactReportModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center font-sans select-none">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-2 sm:p-3 font-sans select-none">
       <div
         className="absolute inset-0 bg-stone-900/50 backdrop-blur-sm"
         onClick={closeImpactReport}
@@ -322,42 +322,43 @@ export default function ImpactReportModal() {
 
       <div
         data-testid="impact-report-modal"
-        className="relative z-10 w-full max-w-4xl mx-4 bg-white border border-stone-200 rounded-[2.5rem] shadow-[0_40px_100px_rgba(0,0,0,0.25)] animate-in zoom-in-95 fade-in duration-300 overflow-hidden max-h-[92vh] flex flex-col"
+        className="relative z-10 w-full max-w-4xl max-h-[90vh] bg-white border border-stone-200 rounded-2xl shadow-[0_30px_80px_rgba(0,0,0,0.28)] animate-in zoom-in-95 fade-in duration-200 overflow-hidden flex flex-col"
       >
-        {/* Header */}
-        <div className="px-7 py-4 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between shrink-0 gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="p-2 bg-stone-900 rounded-2xl border border-stone-800 shadow-md flex items-center justify-center shrink-0">
-              <RiskEngineLogo size={28} />
+        {/* Compact Sticky Header */}
+        <div className="px-5 py-2.5 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between shrink-0 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-1.5 bg-stone-900 rounded-xl border border-stone-800 shadow-sm flex items-center justify-center shrink-0">
+              <RiskEngineLogo size={22} />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-xl font-black tracking-tight text-stone-900 uppercase">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black tracking-tight text-stone-900 uppercase">
                   Incident Impact Report
                 </h2>
-                <span className="text-[11px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full uppercase">
+                <span className="text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full uppercase">
                   {activeScenario.badge}
                 </span>
                 {isLive && (
                   <span
                     data-testid="live-audit-id-badge"
-                    className="text-[11px] font-mono font-black bg-stone-900 text-emerald-400 px-2.5 py-0.5 rounded-full uppercase"
+                    className="text-[10px] font-mono font-black bg-stone-900 text-emerald-400 px-2 py-0.5 rounded-full uppercase truncate max-w-[320px]"
                   >
                     {auditId} · {authority}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-stone-500 font-mono tracking-wide mt-0.5 truncate">
+              <p className="text-[11px] text-stone-500 font-mono tracking-wide truncate">
                 RiskEngine // {activeScenario.name} ({activeScenario.location.district})
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              data-testid="print-audit-pdf-btn"
               onClick={handleDownloadPDF}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-black tracking-wider uppercase rounded-xl flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-mono font-black tracking-wider uppercase whitespace-nowrap flex items-center gap-1.5 rounded-xl transition-colors shadow-sm cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Print Audit PDF</span>
@@ -366,50 +367,50 @@ export default function ImpactReportModal() {
             <button
               type="button"
               onClick={closeImpactReport}
-              className="p-1.5 text-stone-400 hover:text-stone-800 rounded-xl transition-colors ml-1 cursor-pointer"
+              className="p-1.5 text-stone-400 hover:text-stone-800 rounded-xl transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Content */}
-        <div className="px-7 py-4 overflow-y-auto custom-scrollbar space-y-4">
-          <div className="grid grid-cols-3 gap-3.5">
-            <div className="bg-emerald-50/70 border border-emerald-200 p-3.5 rounded-2xl text-center">
-              <span className="text-[11px] font-mono font-bold text-emerald-700 uppercase tracking-widest block mb-0.5">
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 px-5 py-3 overflow-y-auto custom-scrollbar space-y-3">
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="bg-emerald-50/70 border border-emerald-200 p-2.5 rounded-xl text-center">
+              <span className="text-[10px] font-mono font-bold text-emerald-700 uppercase tracking-wider block">
                 Coordination Cycle
               </span>
-              <div className="text-3xl font-mono font-black text-emerald-800">
+              <div className="text-2xl font-mono font-black text-emerald-800">
                 {displayCoordTime}
               </div>
-              <span className="text-[11px] text-emerald-700 font-bold mt-0.5 block">
+              <span className="text-[10px] text-emerald-700 font-bold block truncate">
                 {isLive ? 'Server-measured wall time' : 'Autonomous multi-agent eval'}
               </span>
             </div>
 
-            <div className="bg-blue-50/70 border border-blue-200 p-3.5 rounded-2xl text-center">
-              <span className="text-[11px] font-mono font-bold text-blue-700 uppercase tracking-widest block mb-0.5">
+            <div className="bg-blue-50/70 border border-blue-200 p-2.5 rounded-xl text-center">
+              <span className="text-[10px] font-mono font-bold text-blue-700 uppercase tracking-wider block">
                 Dynamic Replanning
               </span>
-              <div className="text-3xl font-mono font-black text-blue-800">
+              <div className="text-2xl font-mono font-black text-blue-800">
                 {displayReplanTime}
               </div>
-              <span className="text-[11px] text-blue-700 font-bold mt-0.5 block">
+              <span className="text-[10px] text-blue-700 font-bold block truncate">
                 {isLive
                   ? `${replanCount} HITL replan cycle(s)`
                   : 'Alternate route calculated'}
               </span>
             </div>
 
-            <div className="bg-stone-50 border border-stone-200 p-3.5 rounded-2xl text-center">
-              <span className="text-[11px] font-mono font-bold text-stone-600 uppercase tracking-widest block mb-0.5">
+            <div className="bg-stone-50 border border-stone-200 p-2.5 rounded-xl text-center">
+              <span className="text-[10px] font-mono font-bold text-stone-600 uppercase tracking-wider block">
                 Personnel Accountability
               </span>
-              <div className="text-3xl font-mono font-black text-stone-900">
+              <div className="text-2xl font-mono font-black text-stone-900">
                 {totalWorkers}/{totalWorkers}
               </div>
-              <span className="text-[11px] text-emerald-700 font-bold mt-0.5 block">
+              <span className="text-[10px] text-emerald-700 font-bold block">
                 100% Safe (0 Casualties)
               </span>
             </div>
@@ -579,16 +580,19 @@ export default function ImpactReportModal() {
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="px-7 py-3 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+        {/* Pinned Single-Row Footer */}
+        <div
+          data-testid="impact-report-footer"
+          className="px-5 py-2.5 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between gap-2 shrink-0"
+        >
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 closeImpactReport();
                 returnToHome();
               }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-mono font-bold tracking-wider uppercase transition-colors border border-emerald-200 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors border border-emerald-200 cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-emerald-600" />
               <span>Return to Home</span>
@@ -600,7 +604,7 @@ export default function ImpactReportModal() {
                 closeImpactReport();
                 resetSimulation();
               }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-stone-600 hover:text-stone-900 text-xs font-mono font-bold tracking-wider uppercase transition-colors hover:bg-stone-200/50 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-stone-600 hover:text-stone-900 text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors hover:bg-stone-200/50 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restart Scenario</span>
@@ -609,8 +613,9 @@ export default function ImpactReportModal() {
 
           <button
             type="button"
+            data-testid="close-impact-report-btn"
             onClick={closeImpactReport}
-            className="px-6 py-2.5 bg-stone-900 hover:bg-black text-white text-xs font-mono font-bold tracking-widest uppercase rounded-xl transition-all shadow-sm cursor-pointer"
+            className="px-4 py-1.5 bg-stone-900 hover:bg-black text-white text-[11px] font-mono font-bold tracking-widest uppercase whitespace-nowrap rounded-xl transition-all shadow-sm cursor-pointer shrink-0"
           >
             Close Report
           </button>

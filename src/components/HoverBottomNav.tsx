@@ -74,26 +74,26 @@ export default function HoverBottomNav() {
   return (
     <div
       data-testid="hover-bottom-nav"
-      className="absolute bottom-3 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-stone-200/90 backdrop-blur-xl bg-white/95 shadow-[0_16px_40px_rgba(0,0,0,0.16)] transition-all duration-300 w-[94%] max-w-3xl select-none"
+      className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border border-stone-200/90 backdrop-blur-xl bg-white/95 shadow-[0_12px_32px_rgba(0,0,0,0.16)] transition-all duration-200 w-[95%] max-w-3xl select-none"
     >
-      <div className="flex items-center gap-2.5 flex-1 min-w-0">
+      <div className="flex items-center gap-2 flex-1 min-w-0">
         <div className="shrink-0 p-1.5 rounded-lg bg-stone-50 border border-stone-100 shadow-xs">
           {icon}
         </div>
         <span
           data-testid="bottom-nav-status-badge"
-          className={`shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-md border text-[11px] font-mono font-black tracking-wider uppercase ${badgeClass}`}
+          className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-mono font-black tracking-wider uppercase ${badgeClass}`}
         >
           {badgeLabel}
         </span>
-        <div className={`font-sans text-xs sm:text-sm tracking-wide truncate ${textClass}`}>
+        <div className={`font-sans text-xs tracking-wide truncate ${textClass}`}>
           {state.isProcessing ? (state.processingMessage || 'AI Processing...') : liveStep3Text}
         </div>
       </div>
 
       {state.isProcessing ? (
-        <div className="shrink-0 px-6 py-2 flex items-center justify-center">
-          <Loader className="w-5 h-5 text-emerald-600 animate-spin" />
+        <div className="shrink-0 px-5 py-1.5 flex items-center justify-center">
+          <Loader className="w-4 h-4 text-emerald-600 animate-spin" />
         </div>
       ) : (
         <div className="relative group shrink-0">
@@ -104,7 +104,7 @@ export default function HoverBottomNav() {
               e.stopPropagation();
               action();
             }}
-            className={`px-4 py-2.5 rounded-xl font-mono text-xs tracking-wider font-black uppercase whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${buttonClass}`}
+            className={`px-3.5 py-2 rounded-xl font-mono text-[11px] tracking-wider font-black uppercase whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${buttonClass}`}
           >
             {currentStepConfig.navButton}
           </button>

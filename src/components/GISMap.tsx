@@ -96,16 +96,16 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
 
   if (isCollapsed) {
     return (
-      <div className="absolute bottom-[78px] left-3 z-[1000] pointer-events-auto select-none animate-in fade-in zoom-in-95 duration-200">
+      <div className="absolute bottom-[64px] left-2.5 z-[1000] pointer-events-auto select-none animate-in fade-in zoom-in-95 duration-200">
         <div
           data-testid="slope-displacement-collapsed"
           onClick={() => setIsCollapsed(false)}
-          className="flex items-center gap-2 px-2.5 py-1.5 bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_12px_30px_rgba(0,0,0,0.22)] border border-stone-200/90 hover:border-red-300 transition-all cursor-pointer group"
+          className="flex items-center gap-2 px-2.5 py-1.5 bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_10px_24px_rgba(0,0,0,0.22)] border border-stone-200/90 hover:border-red-300 transition-all cursor-pointer group"
           title="Click to expand telemetry panel"
         >
           <div className="flex items-center gap-1.5">
             <Radio className="w-3 h-3 text-red-600 shrink-0" />
-            <span className="text-[10px] font-black tracking-wider text-red-700 uppercase truncate max-w-[110px]">
+            <span className="text-[10px] font-black tracking-wider text-red-700 uppercase truncate max-w-[100px]">
               {title}
             </span>
             <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
@@ -135,11 +135,11 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
   return (
     <div
       data-testid="slope-displacement-panel"
-      className="absolute bottom-[78px] left-3 w-[220px] bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_16px_38px_rgba(0,0,0,0.24)] border border-stone-200/90 z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-300 overflow-hidden font-mono select-none"
+      className="absolute bottom-[64px] left-2.5 w-[220px] bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_14px_32px_rgba(0,0,0,0.24)] border border-stone-200/90 z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-200 overflow-hidden font-mono select-none"
     >
       <div
         onClick={() => setIsCollapsed(true)}
-        className="px-3 py-2 bg-red-50/90 border-b border-red-100 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-red-100/60 transition-colors"
+        className="px-2.5 py-1.5 bg-red-50/90 border-b border-red-100 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-red-100/60 transition-colors"
         title="Click to shrink panel"
       >
         <div className="flex items-center gap-1.5 min-w-0">
@@ -164,15 +164,15 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
         </button>
       </div>
 
-      <div className="px-3 py-2 font-sans">
-        <div className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1.5 flex items-center justify-between gap-1">
+      <div className="px-2.5 py-1.5 font-sans">
+        <div className="text-[9px] font-bold text-stone-500 uppercase tracking-wider mb-1 flex items-center justify-between gap-1">
           <span className="truncate">{sensorId.toUpperCase()}</span>
-          <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-black shrink-0">
+          <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200 font-black shrink-0">
             SYNCED
           </span>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           {readings.map((r, i) => {
             const isFinal = i === readings.length - 1;
             const displayVal =
@@ -180,13 +180,13 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
                 ? `${liveTelemetry.readingValue} ${liveTelemetry.unit}`
                 : r.value;
             return (
-              <div key={i} className="flex items-center justify-between text-[11px] gap-1.5">
-                <span className="font-mono font-bold text-stone-600 tracking-tight text-[10px] shrink-0">
+              <div key={i} className="flex items-center justify-between text-[10px] gap-1">
+                <span className="font-mono font-bold text-stone-600 tracking-tight text-[9px] shrink-0">
                   {getRealisticTime(r.offsetMin ?? 0, i)}
                 </span>
 
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <div className="w-12 bg-stone-100 rounded-full h-1.5 overflow-hidden border border-stone-200/60 shrink-0">
+                <div className="flex items-center gap-1 min-w-0">
+                  <div className="w-11 bg-stone-100 rounded-full h-1.5 overflow-hidden border border-stone-200/60 shrink-0">
                     <div
                       className={`${r.color} h-full rounded-full transition-all duration-500`}
                       style={{ width: r.pct }}
@@ -194,7 +194,7 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
                   </div>
 
                   <span
-                    className={`font-mono font-black ${r.textColor} w-14 text-right text-[11px] truncate`}
+                    className={`font-mono font-black ${r.textColor} w-14 text-right text-[10px] truncate`}
                   >
                     {displayVal}
                   </span>
@@ -204,8 +204,8 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
           })}
         </div>
 
-        <div className="mt-2 pt-1.5 border-t border-stone-100 text-[10px] font-black text-red-600 uppercase tracking-wider flex items-start gap-1.5 leading-tight">
-          <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shrink-0 mt-1" />
+        <div className="mt-1.5 pt-1 border-t border-stone-100 text-[9px] font-black text-red-600 uppercase tracking-wider flex items-start gap-1 leading-tight">
+          <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shrink-0 mt-0.5" />
           <span className="line-clamp-2">{footer.toUpperCase()}</span>
         </div>
       </div>
@@ -1028,7 +1028,7 @@ export default function GISMap() {
       />
 
       {/* Top Left Telemetry Pill */}
-      <div className="absolute top-3 left-3 text-xs sm:text-sm font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3.5 py-2 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none">
+      <div className="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none">
         SYS.COORD // {activeScenario.location.lat.toFixed(4)}°N{' '}
         {activeScenario.location.lng.toFixed(4)}°E
       </div>
@@ -1036,17 +1036,17 @@ export default function GISMap() {
       {/* Basemap Layer Toggle (Satellite Esri + Labels vs CartoDB Dark Tactical) */}
       <div
         data-testid="map-layer-toggle"
-        className="absolute top-[52px] left-3 z-[1000] inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-lg pointer-events-auto select-none"
+        className="absolute top-[42px] left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-lg pointer-events-auto select-none"
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <Layers className="w-3.5 h-3.5 text-emerald-400 ml-1.5 mr-1 shrink-0" />
+        <Layers className="w-3 h-3 text-emerald-400 ml-1.5 mr-0.5 shrink-0" />
         <button
           type="button"
           data-testid="basemap-satellite-btn"
           aria-pressed={basemapMode === 'satellite'}
           onClick={() => setBasemapMode('satellite')}
-          className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
+          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
             basemapMode === 'satellite'
               ? 'bg-emerald-500 text-slate-950 shadow-sm'
               : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
@@ -1059,7 +1059,7 @@ export default function GISMap() {
           data-testid="basemap-dark-btn"
           aria-pressed={basemapMode === 'dark'}
           onClick={() => setBasemapMode('dark')}
-          className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
+          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
             basemapMode === 'dark'
               ? 'bg-emerald-500 text-slate-950 shadow-sm'
               : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
@@ -1072,7 +1072,7 @@ export default function GISMap() {
       {/* Live Map Click-to-Block Hazard Injector Control (right stack above zoom control) */}
       {showInjectButton && (
         <div
-          className="absolute bottom-[168px] right-3 z-[1000] flex items-center gap-2 pointer-events-auto"
+          className="absolute bottom-[144px] right-2.5 z-[1000] flex items-center gap-2 pointer-events-auto"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -1084,7 +1084,7 @@ export default function GISMap() {
               e.stopPropagation();
               toggleHazardInjectMode();
             }}
-            className={`flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
               liveSession.isHazardInjectMode
                 ? 'bg-red-600 text-white border-red-400 ring-4 ring-red-500/30 animate-pulse'
                 : 'bg-slate-900/90 hover:bg-red-950/90 text-red-300 border-red-500/50 backdrop-blur-md'
@@ -1108,14 +1108,14 @@ export default function GISMap() {
 
       {state.step >= 1 && <SlopeDisplacementPanel defaultCompact={isNarrowMap} />}
 
-      <div className="absolute top-3 right-3 text-xs font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[44%] truncate">
+      <div className="absolute top-2.5 right-2.5 text-[11px] font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[44%] truncate">
         {activeScenario.badge} // {activeScenario.location.district.toUpperCase()}
       </div>
 
       {activeGuidedTooltip && !state.isProcessing && (
         <div
           data-testid="guided-status-banner"
-          className="absolute top-[86px] left-1/2 -translate-x-1/2 w-max max-w-[min(540px,calc(100%-24px))] bg-slate-900/92 text-slate-100 backdrop-blur-md px-3.5 py-1.5 rounded-xl shadow-[0_12px_36px_rgba(0,0,0,0.38)] border border-slate-700/80 animate-in slide-in-from-top-3 fade-in duration-300 z-[990] select-none pointer-events-none flex items-center gap-2.5"
+          className="absolute top-[74px] left-1/2 -translate-x-1/2 w-max max-w-[min(540px,calc(100%-20px))] bg-slate-900/92 text-slate-100 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-[0_10px_28px_rgba(0,0,0,0.35)] border border-slate-700/80 animate-in slide-in-from-top-3 fade-in duration-200 z-[990] select-none pointer-events-none flex items-center gap-2"
         >
           <div
             className={`flex items-center gap-2 uppercase tracking-wider text-xs font-black shrink-0 ${

@@ -1093,4 +1093,123 @@ def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
     asyncio.run(_run_fast_generic_replan())
 
 
+def test_inverted_aerial_negation_and_context_aware_rejection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Inverted negation like 'helicopter air-1 isnt available' and bare aerial rejection pivot to staging."""
+    from langgraph.types import Command
+
+    from backend.app.agents import llm as llm_mod
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+
+    prompt = "currently helicopter air-1 isnt available, please plan another work around"
+    det = llm_mod.extract_deterministic_constraints(prompt)
+    assert det.allow_aerial is False
+    assert det.force_aerial is False
+    assert det.contingency_preference == "staging_extraction"
+
+    # Also test apostrophe-free & reverse-order negation forms
+    for variant in (
+        "air-1 helicopter is broken and down",
+        "choppers offline, workaround route needed",
+        "cant fly heli today, use ground road",
+    ):
+        parsed = llm_mod.extract_deterministic_constraints(variant)
+        assert parsed.allow_aerial is False, variant
+        assert parsed.force_aerial is False, variant
+
+    # LLM JSON returning allow_aerial=True/force_aerial=True MUST NOT override deterministic negation
+    async def _bad_llm_override(**kwargs: object) -> llm_mod.CommanderConstraints:
+        return llm_mod.CommanderConstraints(allow_aerial=True, force_aerial=True)
+
+    ollama_cfg = Settings(
+        _env_file=None,
+        llm_provider="ollama",
+        ollama_base_url="http://127.0.0.1:11434",
+        ollama_model="hermes3:8b",
+    )
+    monkeypatch.setattr(llm_mod, "invoke_structured_assessment", _bad_llm_override)
+    merged = asyncio.run(llm_mod.parse_commander_constraints(prompt, settings=ollama_cfg))
+    assert merged.allow_aerial is False
+    assert merged.force_aerial is False
+    assert merged.contingency_preference == "staging_extraction"
+
+    # End-to-end LangGraph check on flood-response
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    reset_checkpointer()
+    graph = build_incident_graph()
+    flood = SITE_CONFIGS["flood-response"]
+    baseline, _ = run_compute_route(
+        site_id="flood-response",
+        origin=flood.default_origin,
+        destination=flood.default_destination,
+        blocked_points=[],
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+
+    async def _run_teesta_inverted_negation() -> None:
+        tid = "inc-teesta-isnt-01"
+        state = build_initial_incident_state(
+            incident_id=tid,
+            site_id="flood-response",
+            origin=flood.default_origin,
+            destination=flood.default_destination,
+            blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 500.0}],
+            primary_route=baseline,
+        )
+        _ev1, int1 = await _drive_graph_stream(graph, state, tid)
+        assert len(int1) == 1
+        snap1 = await graph.aget_state({"configurable": {"thread_id": tid}})
+        assert snap1.values["alternate_route"]["mode"] == "aerial"
+
+        ev2, int2 = await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "reject_replan", "commander_note": prompt}),
+            tid,
+        )
+        assert len(int2) == 1
+        snap2 = await graph.aget_state({"configurable": {"thread_id": tid}})
+        assert snap2.values["alternate_route"]["mode"] == "ground"
+        assert snap2.values["alternate_route"]["contingency_type"] == "staging_extraction"
+        assert snap2.values["proposal"]["applied_constraints"]["allow_aerial"] is False
+        assert snap2.values["proposal"]["applied_constraints"]["force_aerial"] is False
+        assert (
+            snap2.values["proposal"]["responder_unit_label"]
+            == "SDRF Swift-Water & Rope-Bridge Squad"
+        )
+        route_ev = next(e for e in ev2 if e["type"] == "ROUTE_COMPUTED")
+        assert route_ev["mode"] == "ground"
+        assert route_ev["contingency_type"] == "staging_extraction"
+
+        # Context-aware fallback on a brand-new incident rejected with empty note
+        tid2 = "inc-teesta-bare-reject-01"
+        state2 = build_initial_incident_state(
+            incident_id=tid2,
+            site_id="flood-response",
+            origin=flood.default_origin,
+            destination=flood.default_destination,
+            blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 500.0}],
+            primary_route=baseline,
+        )
+        await _drive_graph_stream(graph, state2, tid2)
+        await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "reject_replan", "commander_note": ""}),
+            tid2,
+        )
+        snap_bare = await graph.aget_state({"configurable": {"thread_id": tid2}})
+        assert snap_bare.values["alternate_route"]["mode"] == "ground"
+        assert (
+            snap_bare.values["alternate_route"]["contingency_type"]
+            == "staging_extraction"
+        )
+        assert snap_bare.values["proposal"]["applied_constraints"]["allow_aerial"] is False
+
+    asyncio.run(_run_teesta_inverted_negation())
+
+
 

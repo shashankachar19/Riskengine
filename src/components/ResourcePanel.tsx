@@ -46,7 +46,7 @@ export default function ResourcePanel() {
   const { state, activeScenario } = useSimulation();
 
   return (
-    <div className="h-full w-full flex flex-col items-center py-4 gap-4 font-sans bg-transparent overflow-visible select-none">
+    <div className="h-full w-full flex flex-col items-center py-2.5 gap-2.5 font-sans bg-transparent overflow-visible select-none">
       {activeScenario.resourcePanel.map((item, index) => {
         let displayCount = item.count;
         let badgeColor = item.badgeColor;
@@ -66,7 +66,7 @@ export default function ResourcePanel() {
           } else if (state.step === 3) {
             dynamicStatusNote = 'Primary unit BLOCKED by secondary incident; backup awaiting replan';
           } else if (state.step >= 4) {
-            dynamicStatusNote = 'Backup unit reached hazard zone — rescue active ✓';
+            dynamicStatusNote = 'Backup unit reached hazard zone — rescue active';
           }
         } else if (item.role === 'rescue_team') {
           const rescueAvail = state.step >= 2 ? item.count - 1 : item.count;
@@ -84,12 +84,12 @@ export default function ResourcePanel() {
             className={`relative group cursor-pointer ${isLastItem ? 'mt-auto mb-1' : ''}`}
           >
             {/* Main Icon Button with hover spring animation */}
-            <div className="p-3 rounded-2xl bg-white text-stone-700 transition-all duration-300 shadow-[0_4px_12px_rgba(0,0,0,0.06)] group-hover:shadow-[0_12px_24px_rgba(0,0,0,0.14)] group-hover:-translate-y-1 group-hover:scale-110 border border-stone-100 flex items-center justify-center">
+            <div className="p-2 rounded-xl bg-white text-stone-700 transition-all duration-200 shadow-[0_3px_10px_rgba(0,0,0,0.06)] group-hover:shadow-[0_8px_18px_rgba(0,0,0,0.12)] group-hover:-translate-y-0.5 group-hover:scale-105 border border-stone-100 flex items-center justify-center">
               <ResourceIcon type={item.iconType} />
             </div>
 
-            {/* Badge Count with pulsing ping on change */}
-            <div className={`absolute -top-1.5 -right-1.5 min-w-[22px] h-5 px-1.5 ${badgeColor} rounded-full border-2 border-white flex items-center justify-center text-[10px] font-mono font-bold text-white shadow-md transition-colors duration-300`}>
+            {/* Badge Count */}
+            <div className={`absolute -top-1 -right-1 min-w-[18px] h-4 px-1 ${badgeColor} rounded-full border-2 border-white flex items-center justify-center text-[9px] font-mono font-bold text-white shadow-sm transition-colors duration-200`}>
               {displayCount}
             </div>
 

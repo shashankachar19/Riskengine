@@ -153,39 +153,39 @@ export default function WelcomeModal() {
       {/* Main Glass Modal sized cleanly for 1280x640+ laptop viewports */}
       <motion.div
         data-testid="welcome-modal-card"
-        initial={{ opacity: 0, scale: 0.96, y: 16 }}
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full max-w-5xl max-h-[94vh] bg-white/95 backdrop-blur-2xl rounded-[1.5rem] shadow-[0_30px_90px_rgba(50,40,30,0.12)] border border-stone-200/90 p-4 md:p-5 overflow-hidden flex flex-col"
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-5xl max-h-[90vh] bg-white/95 backdrop-blur-2xl rounded-2xl shadow-[0_24px_75px_rgba(50,40,30,0.14)] border border-stone-200/90 p-3.5 sm:p-4 overflow-hidden flex flex-col"
       >
         {isBooting ? (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="flex flex-col items-center justify-center py-16 w-full text-center"
+            className="flex flex-col items-center justify-center py-12 w-full text-center"
           >
-            {/* High-Tech Animated Radar Spinner */}
-            <div className="relative mb-8">
-              <div className="w-20 h-20 rounded-full border-2 border-emerald-500/30 flex items-center justify-center animate-[spin_4s_linear_infinite]">
-                <Compass className="w-10 h-10 text-emerald-600" />
+            {/* Radar Spinner */}
+            <div className="relative mb-6">
+              <div className="w-16 h-16 rounded-full border-2 border-emerald-500/30 flex items-center justify-center animate-[spin_4s_linear_infinite]">
+                <Compass className="w-8 h-8 text-emerald-600" />
               </div>
               <div className="absolute inset-0 bg-emerald-500/20 blur-2xl rounded-full animate-ping" />
-              <div className="absolute -inset-3 rounded-full border border-dashed border-emerald-500/40 animate-[spin_8s_linear_infinite_reverse]" />
+              <div className="absolute -inset-2.5 rounded-full border border-dashed border-emerald-500/40 animate-[spin_8s_linear_infinite_reverse]" />
             </div>
 
-            <h2 className="text-2xl font-black tracking-widest text-stone-900 uppercase mb-2">
+            <h2 className="text-xl font-black tracking-widest text-stone-900 uppercase mb-1.5">
               INITIALIZING COMMAND CENTER...
             </h2>
-            <p className="text-xs font-mono font-bold text-emerald-700 uppercase tracking-widest mb-6 h-5">
+            <p className="text-xs font-mono font-bold text-emerald-700 uppercase tracking-widest mb-4 h-5">
               {bootMessages[bootStep]}
             </p>
 
-            {/* Glowing Shimmer Progress Bar */}
-            <div className="w-72 h-2.5 bg-stone-100 rounded-full overflow-hidden border border-stone-200 shadow-inner relative">
+            {/* Progress Bar */}
+            <div className="w-64 h-2 bg-stone-100 rounded-full overflow-hidden border border-stone-200 shadow-inner relative">
               <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full animate-[progress_1.8s_ease-in-out_infinite] origin-left" />
             </div>
 
-            <div className="mt-6 flex items-center gap-4 text-[11px] font-mono text-stone-400 font-bold uppercase tracking-wider">
+            <div className="mt-4 flex items-center gap-4 text-[11px] font-mono text-stone-400 font-bold uppercase tracking-wider">
               <span className="flex items-center gap-1.5 text-stone-600">
                 <Radio className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
                 SENSORS: ACTIVE
@@ -207,28 +207,28 @@ export default function WelcomeModal() {
           </motion.div>
         ) : (
           <>
-            {/* Top Bar / Header (compact) */}
-            <div className="flex flex-col items-center text-center mb-3 shrink-0">
-              <div className="flex flex-wrap items-center justify-center gap-2.5 mb-1">
+            {/* Compact Sticky Header */}
+            <div className="flex flex-col items-center text-center mb-2.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-1">
                 <div className="p-1.5 bg-stone-900 rounded-xl border border-stone-800 shadow-sm flex items-center justify-center">
-                  <RiskEngineLogo size={24} />
+                  <RiskEngineLogo size={20} />
                 </div>
-                <h1 className="text-xl md:text-2xl font-black tracking-tight text-stone-900 uppercase">
+                <h1 className="text-lg sm:text-xl font-black tracking-tight text-stone-900 uppercase">
                   RISK<span className="text-emerald-600">ENGINE.</span>
                 </h1>
-                <span className="text-[10px] font-mono font-black tracking-widest uppercase bg-stone-100 text-stone-700 px-2.5 py-1 rounded-lg border border-stone-200 shadow-xs">
+                <span className="text-[10px] font-mono font-black tracking-widest uppercase bg-stone-100 text-stone-700 px-2 py-0.5 rounded-lg border border-stone-200">
                   CRISIS COMMAND PLATFORM
                 </span>
               </div>
-              <p className="text-xs font-medium text-stone-600 max-w-2xl leading-snug">
-                Autonomous multi-agent crisis orchestration for safety-critical operations. Select an operational scenario to start.
+              <p className="text-[11px] font-medium text-stone-600 max-w-2xl leading-tight">
+                Autonomous multi-agent crisis orchestration. Select an operational scenario below to initialize.
               </p>
             </div>
 
-            {/* Scenario Selection Grid (2x2 Bento Cards inside bounded flex scroll) */}
+            {/* Scenario Selection Grid (2x2 Bento Cards inside bounded scroll container) */}
             <div
               data-testid="welcome-scenario-grid"
-              className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-3 mb-3"
+              className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-2.5 custom-scrollbar"
             >
               {ALL_SCENARIOS.map((scenario) => {
                 const isSelected = selectedScenario.id === scenario.id;
@@ -239,16 +239,15 @@ export default function WelcomeModal() {
                     key={scenario.id}
                     data-testid={`scenario-card-${scenario.id}`}
                     onClick={() => setSelectedScenario(scenario)}
-                    whileHover={{ y: -2, scale: 1.005 }}
+                    whileHover={{ y: -2 }}
                     whileTap={{ scale: 0.99 }}
-                    transition={{ type: 'spring', stiffness: 350, damping: 22 }}
-                    className={`relative rounded-2xl p-3.5 cursor-pointer transition-all duration-200 border flex flex-col justify-between select-none ${
+                    transition={{ type: 'spring', stiffness: 350, damping: 24 }}
+                    className={`relative rounded-xl p-2.5 cursor-pointer transition-all duration-200 border flex flex-col justify-between select-none ${
                       isSelected
-                        ? 'bg-gradient-to-b from-emerald-50/60 via-white to-white border-emerald-500 shadow-[0_12px_28px_rgba(16,185,129,0.16)] ring-2 ring-emerald-500/40'
-                        : 'bg-white border-stone-200/90 hover:border-stone-300 hover:shadow-[0_10px_22px_rgba(0,0,0,0.06)]'
+                        ? 'bg-gradient-to-b from-emerald-50/60 via-white to-white border-emerald-500 shadow-[0_8px_20px_rgba(16,185,129,0.14)] ring-2 ring-emerald-500/35'
+                        : 'bg-white border-stone-200/90 hover:border-stone-300 hover:shadow-[0_6px_16px_rgba(0,0,0,0.05)]'
                     }`}
                   >
-                    {/* Selected Badge */}
                     <AnimatePresence>
                       {isSelected && (
                         <motion.div
@@ -256,58 +255,57 @@ export default function WelcomeModal() {
                           animate={{ scale: 1, opacity: 1 }}
                           exit={{ scale: 0, opacity: 0 }}
                           transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                          className="absolute top-3 right-3 w-6 h-6 bg-emerald-600 rounded-full flex items-center justify-center text-white shadow-sm"
+                          className="absolute top-2.5 right-2.5 w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center text-white shadow-sm"
                         >
-                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <Check className="w-3 h-3 stroke-[3]" />
                         </motion.div>
                       )}
                     </AnimatePresence>
 
                     <div>
                       {/* Risk Level Badge & UAE Flagship Pill */}
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1.5 pr-7">
-                        <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1 pr-6">
+                        <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${scenario.riskLevel === 'CRITICAL' ? 'bg-red-500 animate-pulse' : scenario.riskLevel === 'EXTREME' ? 'bg-purple-600 animate-pulse' : 'bg-amber-500'}`} />
                           {scenario.riskLevel} RISK
                         </span>
                         {isFlagship && (
-                          <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-stone-900 text-emerald-400 border border-stone-800 tracking-wider">
+                          <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-stone-900 text-emerald-400 border border-stone-800 tracking-wider">
                             UAE FLAGSHIP
                           </span>
                         )}
-                        <span className="text-[10px] font-mono text-stone-400 font-bold uppercase">
+                        <span className="text-[9px] font-mono text-stone-400 font-bold uppercase">
                           {scenario.location.type.split(' ')[0]}
                         </span>
                       </div>
 
-                      {/* Title & Subtitle */}
-                      <h3 className="text-sm font-black text-stone-900 tracking-tight leading-snug mb-0.5">
-                        {scenario.name}
-                      </h3>
-                      <div className="flex items-center gap-1 text-[11px] text-stone-500 font-medium mb-1.5">
-                        <MapPin className="w-3 h-3 text-stone-400 shrink-0" />
-                        <span className="truncate">{scenario.location.district}</span>
+                      {/* Title & Location */}
+                      <div className="flex items-baseline justify-between gap-2 mb-1">
+                        <h3 className="text-sm font-black text-stone-900 tracking-tight leading-tight truncate">
+                          {scenario.name}
+                        </h3>
+                        <span className="inline-flex items-center gap-0.5 text-[10px] text-stone-500 font-medium shrink-0">
+                          <MapPin className="w-2.5 h-2.5 text-stone-400" />
+                          {scenario.location.district.split(' ')[0]}
+                        </span>
                       </div>
 
-                      {/* Hazard Type Box */}
-                      <div className="bg-stone-50/90 px-2.5 py-1.5 rounded-xl border border-stone-200/70 mb-1.5">
-                        <div className="flex items-center gap-1 text-[9px] font-mono font-bold text-red-600 uppercase">
-                          <AlertTriangle className="w-3 h-3 shrink-0" />
-                          <span>Primary Hazard</span>
-                        </div>
-                        <p className="text-[11px] font-bold text-stone-800 leading-tight truncate">
+                      {/* Hazard Box */}
+                      <div className="bg-stone-50/90 px-2 py-1 rounded-lg border border-stone-200/70 mb-1 flex items-center gap-1.5">
+                        <AlertTriangle className="w-3 h-3 text-red-600 shrink-0" />
+                        <span className="text-[11px] font-bold text-stone-800 truncate">
                           {scenario.hazardType}
-                        </p>
+                        </span>
                       </div>
 
                       {/* Short Description */}
-                      <p className="text-[11px] text-stone-500 line-clamp-1 leading-snug font-sans">
+                      <p className="text-[11px] text-stone-500 line-clamp-1 leading-tight font-sans">
                         {scenario.description}
                       </p>
                     </div>
 
                     {/* Card Footer */}
-                    <div className="mt-2 pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px] font-mono font-bold text-stone-500">
+                    <div className="mt-1.5 pt-1 border-t border-stone-100 flex items-center justify-between text-[10px] font-mono font-bold text-stone-500">
                       <span>{scenario.location.lat.toFixed(2)}°N {scenario.location.lng.toFixed(2)}°E</span>
                       <span className="flex items-center gap-1 text-stone-700">
                         <Users className="w-3 h-3 text-stone-400" />
@@ -319,9 +317,9 @@ export default function WelcomeModal() {
               })}
             </div>
 
-            {/* Pinned Launch Action Footer */}
-            <div className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-stone-200/80 bg-white/90">
-              <div className="text-xs text-stone-500 font-medium truncate max-w-full">
+            {/* Pinned Single-Row Footer */}
+            <div className="shrink-0 flex items-center justify-between gap-3 pt-2.5 border-t border-stone-200/80 bg-white/95">
+              <div className="text-xs text-stone-500 font-medium truncate">
                 Active Selection:{' '}
                 <strong className="text-stone-900 font-bold uppercase">{selectedScenario.name}</strong>{' '}
                 <span className="text-stone-400 hidden sm:inline">({selectedScenario.location.district})</span>
@@ -331,13 +329,13 @@ export default function WelcomeModal() {
                 type="button"
                 data-testid="launch-simulation-btn"
                 onClick={handleLaunch}
-                className="w-full sm:w-auto px-6 py-2.5 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-mono text-xs tracking-widest font-black uppercase rounded-xl shadow-[0_10px_28px_rgba(16,185,129,0.3)] hover:shadow-[0_14px_32px_rgba(16,185,129,0.4)] transition-all duration-300 flex items-center justify-center gap-2.5 hover:-translate-y-0.5 active:translate-y-0 relative overflow-hidden group cursor-pointer shrink-0 whitespace-nowrap"
+                className="px-5 py-2 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-mono text-xs tracking-wider font-black uppercase rounded-xl shadow-[0_8px_22px_rgba(16,185,129,0.3)] transition-all duration-200 flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 relative overflow-hidden group cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <div className="absolute inset-0 w-1/2 h-full bg-white/20 skew-x-12 -translate-x-full group-hover:animate-[shimmer-sweep_1.5s_infinite]" />
 
                 <Play className="w-3.5 h-3.5 fill-currentColor" />
                 <span>[ INITIALIZE SIMULATION SESSION ]</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>
           </>

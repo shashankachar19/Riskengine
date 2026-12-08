@@ -74,24 +74,32 @@ class CommanderConstraints(BaseModel):
     widen_perimeter: bool = False
 
 
-_NEGATIVE_AERIAL_PATTERN = re.compile(
-    r"\b(?:no|not|lack(?:ing)?|without|zero|unavailable|can'?t|cannot|"
-    r"don'?t\s+have|grounded|avoid|skip)\b[^.!?\n]{0,42}\b(?:"
-    r"helicopter|helicopters|chopper|choppers|aircraft|air\s*craft|"
-    r"aircrafts|air\s*crafts|aerial|heli|air\s*support|airlift|flying|aviation"
-    r")\b",
+_AERIAL_TERM_PATTERN = re.compile(
+    r"\b(?:helicopter|helicopters|heli|helis|air[\-\s]*1|aircraft|aircrafts|"
+    r"air\s*crafts?|chopper|choppers|aerial|aviation|airlift|air\s*support|"
+    r"flying|fly|air[-\s]*rescue|hoist)\b",
+    flags=re.IGNORECASE,
+)
+
+_NEGATION_SIGNAL_PATTERN = re.compile(
+    r"\b(?:not\s+available|no|not|isnt|isn'?t|arent|aren'?t|dont|don'?t|"
+    r"cant|can'?t|wont|won'?t|wouldnt|wouldn'?t|couldnt|couldn'?t|"
+    r"lack(?:ing|s)?|missing|unavailable|grounded|offline|down|broken|"
+    r"without|avoid(?:ing)?|cancel(?:led|ed)?|instead|work\s*around|"
+    r"workaround|zero|unable|disabled)\b",
     flags=re.IGNORECASE,
 )
 
 _NON_AERIAL_CONTINGENCY_PATTERN = re.compile(
     r"\b(?:ground\s+only|road\s+only|use\s+boat|by\s+boat|raft|"
-    r"rope[-\s]+bridge|staging|surface\s+only|non[-\s]+aerial)\b",
+    r"rope[-\s]+bridge|staging|surface\s+only|non[-\s]+aerial|"
+    r"alternative\s+ground)\b",
     flags=re.IGNORECASE,
 )
 
 _POSITIVE_AERIAL_PATTERN = re.compile(
-    r"\b(?:aerial|helicopter|helicopters|chopper|air[-\s]*rescue|hoist|"
-    r"airlift)\b",
+    r"\b(?:aerial|helicopter|helicopters|chopper|choppers|air[-\s]*rescue|"
+    r"hoist|airlift|air[\-\s]*1|aircraft|aircrafts|heli|aviation|fly)\b",
     flags=re.IGNORECASE,
 )
 
@@ -134,13 +142,17 @@ def extract_deterministic_constraints(
         return CommanderConstraints()
 
     note_lower = clean_note.lower()
-    negated_aerial = bool(_NEGATIVE_AERIAL_PATTERN.search(clean_note))
+    has_negation_signal = bool(_NEGATION_SIGNAL_PATTERN.search(clean_note))
+    has_aerial_term = bool(_AERIAL_TERM_PATTERN.search(clean_note))
+    negated_aerial = has_negation_signal and has_aerial_term
     wants_surface_contingency = bool(
         _NON_AERIAL_CONTINGENCY_PATTERN.search(clean_note)
     )
     allow_aerial = not (negated_aerial or wants_surface_contingency)
-    force_aerial = allow_aerial and bool(
-        _POSITIVE_AERIAL_PATTERN.search(clean_note)
+    force_aerial = (
+        allow_aerial
+        and not has_negation_signal
+        and bool(_POSITIVE_AERIAL_PATTERN.search(clean_note))
     )
     widen_perimeter = any(
         token in note_lower for token in ("widen", "expand", "larger")
@@ -539,9 +551,14 @@ async def parse_commander_constraints(
     except Exception:
         return det
 
-    merged_allow_aerial = det.allow_aerial and llm_parsed.allow_aerial
-    merged_force_aerial = merged_allow_aerial and (
-        det.force_aerial or llm_parsed.force_aerial
+    has_any_negation = bool(_NEGATION_SIGNAL_PATTERN.search(commander_note))
+    merged_allow_aerial = det.allow_aerial and (
+        False if has_any_negation and _AERIAL_TERM_PATTERN.search(commander_note) else llm_parsed.allow_aerial
+    )
+    merged_force_aerial = (
+        merged_allow_aerial
+        and not has_any_negation
+        and (det.force_aerial or llm_parsed.force_aerial)
     )
     merged_keywords: list[str] = []
     for kw in [*det.avoid_keywords, *llm_parsed.avoid_keywords]:

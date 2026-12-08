@@ -79,15 +79,15 @@ export default function Header() {
   }
 
   return (
-    <header className="h-16 flex items-center justify-between px-3 lg:px-5 z-40 relative bg-transparent font-sans border-none select-none gap-2 min-w-0">
+    <header className="h-14 flex items-center justify-between px-3 lg:px-4 z-40 relative bg-transparent font-sans border-none select-none gap-2 min-w-0">
       {/* Left: Logo & Scenario Switcher */}
-      <div className="flex items-center gap-2.5 shrink-0 min-w-0">
-        <div className="p-1.5 bg-stone-900 rounded-xl shadow-[0_4px_16px_rgba(0,0,0,0.18)] border border-stone-800 flex items-center justify-center shrink-0">
-          <RiskEngineLogo size={26} />
+      <div className="flex items-center gap-2 shrink-0 min-w-0">
+        <div className="p-1.5 bg-stone-900 rounded-xl shadow-[0_3px_12px_rgba(0,0,0,0.16)] border border-stone-800 flex items-center justify-center shrink-0">
+          <RiskEngineLogo size={22} />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h1 className="text-base lg:text-lg font-black tracking-tight leading-none uppercase text-stone-900">
+            <h1 className="text-base font-black tracking-tight leading-none uppercase text-stone-900">
               RISK<span className="text-emerald-700">ENGINE.</span>
             </h1>
             <span
@@ -161,7 +161,7 @@ export default function Header() {
 
       {/* Center: Agent Execution Status / System Status */}
       <div
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-mono tracking-wider transition-all duration-500 max-w-[240px] lg:max-w-[320px] xl:max-w-md min-w-0 shrink ${statusClass}`}
+        className={`flex items-center gap-2 px-2.5 py-1 rounded-xl font-mono tracking-wider transition-all duration-300 max-w-[220px] lg:max-w-[300px] xl:max-w-md min-w-0 shrink ${statusClass}`}
       >
         {state.isProcessing ? (
           <>

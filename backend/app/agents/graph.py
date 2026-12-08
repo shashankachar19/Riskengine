@@ -514,12 +514,26 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         if route_edges
     ]
     constraints = CommanderConstraints()
-    if state.get("status") == "REPLANNING" and clean_note:
-        constraints = await parse_commander_constraints(clean_note)
+    if state.get("status") == "REPLANNING":
+        if clean_note:
+            constraints = await parse_commander_constraints(clean_note)
+        prior_alt = state.get("alternate_route")
+        if (
+            prior_alt is not None
+            and prior_alt.get("mode") == "aerial"
+            and not (constraints.force_aerial and constraints.allow_aerial)
+        ):
+            constraints = CommanderConstraints(
+                allow_aerial=False,
+                force_aerial=False,
+                avoid_keywords=constraints.avoid_keywords,
+                contingency_preference="staging_extraction",
+                widen_perimeter=constraints.widen_perimeter,
+            )
         effective_blocks = _apply_commander_constraints_to_blocks(
             commander_note=clean_note,
             prior_blocks=effective_blocks,
-            prior_alternate=state.get("alternate_route"),
+            prior_alternate=prior_alt,
             replan_count=state.get("replan_count", 0),
             constraints=constraints,
             has_penalized_routes=bool(rejected_route_batches),
