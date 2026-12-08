@@ -12,6 +12,7 @@ import { ShieldAlert, WifiOff, X } from 'lucide-react';
 
 export default function CommandCenter() {
   const {
+    state,
     missionStarted,
     rbacBanner,
     clearRbacBanner,
@@ -30,8 +31,8 @@ export default function CommandCenter() {
       <div className="absolute -top-24 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
-      {/* RBAC / Security Enforcement Toast (Strictly HTTP 401/403 & FORBIDDEN_ROLE) */}
-      {rbacBanner && (
+      {/* RBAC / Security Enforcement Toast (suppressed while ApprovalModal shows inline alert) */}
+      {rbacBanner && !state.showApprovalModal && (
         <div
           role="alert"
           data-testid="rbac-error-banner"

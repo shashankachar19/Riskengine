@@ -58,6 +58,8 @@ export default function ImpactReportModal() {
   const auditId =
     auditReport?.incident.audit_id ?? liveSession.auditId ?? 'HITL-409-LOCAL';
   const authority = auditReport?.compliance_authority ?? 'ISO 22320';
+  const badgeAuthority =
+    authority === 'RTA / Dubai Civil Defence (DCD)' ? 'RTA / DCD' : authority;
   const toolTraces = auditReport?.agent_tool_traces ?? [];
   const hitlDecisions = auditReport?.hitl_decisions ?? [];
   const toolCallsCount =
@@ -341,9 +343,9 @@ export default function ImpactReportModal() {
                 {isLive && (
                   <span
                     data-testid="live-audit-id-badge"
-                    className="text-[10px] font-mono font-black bg-stone-900 text-emerald-400 px-2 py-0.5 rounded-full uppercase truncate max-w-[320px]"
+                    className="text-[10px] font-mono font-black bg-stone-900 text-emerald-400 px-2.5 py-0.5 rounded-full uppercase whitespace-nowrap shrink-0"
                   >
-                    {auditId} · {authority}
+                    {auditId} · {badgeAuthority}
                   </span>
                 )}
               </div>

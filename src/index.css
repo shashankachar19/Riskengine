@@ -373,6 +373,20 @@ html, body, #root {
   border: none !important;
 }
 
+.route-vector-marker {
+  width: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.route-vector-pill {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
 /* Dark Obsidian Frosted Popup Styling */
 .custom-popup .leaflet-popup-content-wrapper {
   background: rgba(15, 23, 42, 0.94) !important;

@@ -8,7 +8,7 @@ export const dubaiScenario: ScenarioConfig = {
     'Deep subterranean transit bore crossing beneath Dubai Creek sabkha formations. Piezometer arrays monitor saline groundwater ingress and Ras Al Khor surface logistics corridors.',
   hazardType: 'Sabkha Saline Ingress & E44 Arterial Closure',
   riskLevel: 'CRITICAL',
-  badge: 'UAE FLAGSHIP INFRASTRUCTURE',
+  badge: 'UAE FLAGSHIP',
   backgroundImage:
     'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=2000&q=80',
 
@@ -167,7 +167,7 @@ export const dubaiScenario: ScenarioConfig = {
     primaryResponderHaltIndex: 10,
 
     sensorPanel: {
-      title: 'Sabkha Hydrostatic Surge',
+      title: 'Sabkha Pressure',
       sensorId: 'PIEZO-DUBAI-07 — Sub-Creek Cut',
       readings: [
         {

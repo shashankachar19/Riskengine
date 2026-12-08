@@ -329,7 +329,7 @@ export default function GISMap() {
     };
   }, []);
 
-  // Sync Satellite (Esri World Imagery + Esri Reference Labels) vs Dark Tactical CartoDB basemap
+  // Sync Satellite (Esri World Imagery + Labels) vs Dark Tactical (Esri World Dark Gray Canvas + Reference)
   useEffect(() => {
     const basemapGroup = basemapLayerRef.current;
     if (!mapReady || !basemapGroup) {
@@ -348,8 +348,12 @@ export default function GISMap() {
       ).addTo(basemapGroup);
     } else {
       L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-        { subdomains: 'abcd', maxZoom: 19 }
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        { maxNativeZoom: 16, maxZoom: 19 }
+      ).addTo(basemapGroup);
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        { maxNativeZoom: 16, maxZoom: 19 }
       ).addTo(basemapGroup);
     }
   }, [basemapMode, mapReady]);
@@ -511,10 +515,8 @@ export default function GISMap() {
 
       L.marker(primaryMidLabelPos, {
         icon: L.divIcon({
-          html: `<div style="background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${primaryLabelText}</div>`,
-          className: 'custom-marker',
-          iconSize: [220, 32],
-          iconAnchor: [110, 16],
+          html: `<div class="route-vector-pill" style="background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${primaryLabelText}</div>`,
+          className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
     } else {
@@ -588,10 +590,8 @@ export default function GISMap() {
 
       L.marker(primaryMidLabelPos, {
         icon: L.divIcon({
-          html: `<div style="background:#fee2e2;color:#dc2626;border:2px solid #ef4444;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(220,38,38,0.25)">${map.primaryRoute.blockedLabel}</div>`,
-          className: 'custom-marker',
-          iconSize: [240, 32],
-          iconAnchor: [120, 16],
+          html: `<div class="route-vector-pill" style="background:#fee2e2;color:#dc2626;border:2px solid #ef4444;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(220,38,38,0.25)">${map.primaryRoute.blockedLabel}</div>`,
+          className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
     }
@@ -651,10 +651,8 @@ export default function GISMap() {
 
       L.marker(alternateMidLabelPos, {
         icon: L.divIcon({
-          html: `<div style="background:${altPillBg};color:${altPillFg};border:2px solid ${altStrokeColor};padding:4px 12px;border-radius:16px;font-size:11px;font-weight:900;letter-spacing:0.6px;white-space:nowrap;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.28)">${altLabelFull}</div>`,
-          className: 'custom-marker',
-          iconSize: [280, 30],
-          iconAnchor: [140, 15],
+          html: `<div class="route-vector-pill" style="background:${altPillBg};color:${altPillFg};border:2px solid ${altStrokeColor};padding:4px 12px;border-radius:16px;font-size:11px;font-weight:900;letter-spacing:0.6px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.28)">${altLabelFull}</div>`,
+          className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
     }
@@ -1033,7 +1031,7 @@ export default function GISMap() {
         {activeScenario.location.lng.toFixed(4)}°E
       </div>
 
-      {/* Basemap Layer Toggle (Satellite Esri + Labels vs CartoDB Dark Tactical) */}
+      {/* Basemap Layer Toggle (Esri World Imagery vs Esri World Dark Gray Canvas) */}
       <div
         data-testid="map-layer-toggle"
         className="absolute top-[42px] left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-lg pointer-events-auto select-none"
@@ -1108,7 +1106,10 @@ export default function GISMap() {
 
       {state.step >= 1 && <SlopeDisplacementPanel defaultCompact={isNarrowMap} />}
 
-      <div className="absolute top-2.5 right-2.5 text-[11px] font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[44%] truncate">
+      <div
+        data-testid="map-district-badge"
+        className="absolute top-2.5 right-2.5 text-[11px] font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[62%] whitespace-nowrap truncate"
+      >
         {activeScenario.badge} // {activeScenario.location.district.toUpperCase()}
       </div>
 
