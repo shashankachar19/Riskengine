@@ -36,8 +36,8 @@ class Settings(BaseSettings):
 
     app_version: str = "0.1.0"
     llm_provider: LlmProvider = "ollama"
-    llm_timeout_s: float = 10.0
-    llm_max_tokens: int = 160
+    llm_timeout_s: float = 60.0
+    llm_max_tokens: int = 512
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
     cloud_api_base_url: str = ""

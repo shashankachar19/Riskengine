@@ -59,10 +59,19 @@ export default function ApprovalModal() {
     liveSession.liveContingencyType ??
     'none';
   const responderUnitLabel =
+    liveProposal?.selected_unit_name ??
     liveProposal?.responder_unit_label ??
     delta?.responder_unit_label ??
     liveSession.liveResponderUnitLabel ??
     null;
+  const tacticalSummary =
+    liveProposal?.tactical_summary ?? liveProposal?.proposal_summary ?? null;
+  const safetyRationale =
+    liveProposal?.safety_rationale ?? delta?.safety_notes ?? null;
+  const llmConstraintBadges =
+    liveProposal?.applied_constraint_badges ??
+    appliedConstraints?.applied_constraint_badges ??
+    [];
   const isBusy = liveSession.isReplanning || state.isProcessing;
   const isObserver = isLive && authRole === 'OBSERVER';
 
@@ -164,7 +173,7 @@ export default function ApprovalModal() {
             >
               <Loader className="w-3.5 h-3.5 text-[var(--re-info-text)] animate-spin shrink-0" />
               <span>
-                Re-evaluating road graph &amp; applying commander constraints...
+                AI RouteNavigator reasoning over fleet &amp; road graph...
               </span>
             </div>
           )}
@@ -205,13 +214,14 @@ export default function ApprovalModal() {
 
             <p className="text-xs text-[var(--re-ink-strong)] font-sans font-semibold leading-snug">
               {liveProposal
-                ? liveProposal.proposal_summary
+                ? tacticalSummary || liveProposal.proposal_summary
                 : activeScenario.planPanel.replanDescription}
             </p>
 
             {isLive &&
               (responderUnitLabel ||
                 appliedConstraints ||
+                llmConstraintBadges.length > 0 ||
                 liveSession.replanCount > 0) && (
                 <div
                   data-testid="applied-constraints-badges"
@@ -241,6 +251,21 @@ export default function ApprovalModal() {
                       Excluded: {unit}
                     </span>
                   ))}
+                  {llmConstraintBadges
+                    .filter(
+                      (b) =>
+                        !b.toLowerCase().startsWith('excluded:') &&
+                        !b.toLowerCase().includes('aerial restricted') &&
+                        !b.toLowerCase().includes('surface staging')
+                    )
+                    .map((badge) => (
+                      <span
+                        key={badge}
+                        className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-mono font-bold tracking-wider uppercase"
+                      >
+                        {badge}
+                      </span>
+                    ))}
                   {appliedConstraints?.switch_resource &&
                     (!appliedConstraints.excluded_units ||
                       appliedConstraints.excluded_units.length === 0) && (
@@ -303,9 +328,9 @@ export default function ApprovalModal() {
               </div>
             )}
 
-            {delta?.safety_notes && (
+            {safetyRationale && (
               <p className="text-[11px] font-mono text-[var(--re-ink-muted)] leading-snug">
-                Safety Note: {delta.safety_notes}
+                Safety Rationale: {safetyRationale}
               </p>
             )}
           </div>

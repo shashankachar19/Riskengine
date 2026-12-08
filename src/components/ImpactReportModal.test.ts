@@ -32,7 +32,7 @@ describe('ImpactReportModal print PDF & SVG theme outputs', () => {
     displayCoordTime: '4.50s',
     displayReplanTime: '1.25s',
     isLive: true,
-    responderLabel: 'Ambulance 1 (Backup Trauma)',
+    responderLabel: 'Ambulance 1 - Backup Trauma',
     routeLabel: 'Bravo-2 Haul Road Bypass',
     distanceKm: 2.34,
     etaSeconds: 185.0,
@@ -67,7 +67,7 @@ describe('ImpactReportModal print PDF & SVG theme outputs', () => {
     expect(lowered).toContain('#442c1b');
     expect(lowered).toContain('#6b2717');
     expect(lowered).toContain('#8b9ea5');
-    expect(html).toContain('Ambulance 1 (Backup Trauma)');
+    expect(html).toContain('Ambulance 1 - Backup Trauma');
 
     const logoSvg = getRiskEngineLogoSvgHtml(38, 'dune').toLowerCase();
     for (const hex of FORBIDDEN_DUNE_GREENS) {

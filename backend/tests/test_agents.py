@@ -109,7 +109,7 @@ def test_tools_query_exposed_personnel_returns_anonymized_counts_and_latency(
     assert "badge_ids" not in report
     assert trace.tool_name == "query_exposed_personnel"
     assert trace.latency_ms >= 0.0001
-    assert len(ALL_AGENT_TOOLS) == 3
+    assert len(ALL_AGENT_TOOLS) == 4
 
     with pytest.raises(UnknownSiteError):
         run_query_exposed_personnel(site_id="unknown-site", hazard_zone="S4")
@@ -850,9 +850,14 @@ def test_perception_and_risk_analyst_skip_sequential_llm_and_dubai_audit_complia
         thought_agents = [
             e["agent_name"] for e in ev1 if e["type"] == "AGENT_THOUGHT"
         ]
-        assert thought_agents == ["Perception", "RiskAnalyst", "RouteNavigator"]
+        assert thought_agents == [
+            "Perception",
+            "RiskAnalyst",
+            "RouteNavigator",
+            "RouteNavigator",
+        ]
         # Only RouteNavigator calls the LLM during trigger (Perception & RiskAnalyst are deterministic <5ms).
-        assert llm_call_schemas == ["RoutePlanRationale"]
+        assert llm_call_schemas == ["TacticalPlanDecision"]
 
     asyncio.run(_run_fast())
 
@@ -995,7 +1000,7 @@ def test_dubai_reject_replan_produces_distinct_corridors_and_deduplicates_invali
 def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Slow/malformed Ollama falls back deterministically within timeout; generic replan skips LLM."""
+    """Slow/malformed Ollama falls back deterministically with visible warning; live mode never skips generic replans."""
     from langgraph.types import Command
 
     from backend.app.agents import graph as graph_mod
@@ -1018,43 +1023,37 @@ def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
         _env_file=None,
         llm_provider="ollama",
         llm_timeout_s=0.3,
-        llm_max_tokens=160,
+        llm_max_tokens=512,
         ollama_base_url="http://127.0.0.1:11434",
         ollama_model="hermes3:8b",
     )
     monkeypatch.setattr(llm_mod, "get_chat_model", lambda cfg=None: _SlowBrokenModel())
 
     async def _run_timeout_test() -> None:
-        rationale = await invoke_structured_assessment(
-            schema=llm_mod.RoutePlanRationale,
-            system_prompt="Explain corridor.",
-            user_prompt="site=dubai-metro-blue mode=ground blocked_edges=4",
+        decision = await invoke_structured_assessment(
+            schema=llm_mod.TacticalPlanDecision,
+            system_prompt="Plan response.",
+            user_prompt="site=dubai-metro-blue\nreplan_count=0\ncommander_note=",
             settings=ollama_cfg,
             timeout_s=0.3,
         )
-        assert isinstance(rationale, llm_mod.RoutePlanRationale)
-        assert "dubai-metro-blue" in rationale.summary
+        assert isinstance(decision, llm_mod.TacticalPlanDecision)
+        assert decision.selected_unit_id == "DCD-2"
+        assert llm_mod.did_last_llm_use_fallback() is True
 
     asyncio.run(_run_timeout_test())
 
-    # Verify generic reject_replan skips invoke_structured_assessment entirely
-    monkeypatch.setenv("LLM_PROVIDER", "mock")
-    llm_mod_orig_parse = llm_mod.parse_commander_constraints
-    llm_calls: list[str] = []
+    # Verify live ollama generic replan invokes TacticalPlanDecision cleanly and logs fallback warning when timed out
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_TIMEOUT_S", "0.3")
+    seen_schemas: list[str] = []
+    orig_invoke = llm_mod.invoke_structured_assessment
 
-    async def _spying_llm(**kwargs: object) -> object:
-        llm_calls.append("structured")
-        return llm_mod.build_deterministic_fallback(
-            kwargs["schema"],  # type: ignore[arg-type]
-            str(kwargs["user_prompt"]),
-        )
+    async def _spying_invoke(**kwargs: object) -> object:
+        seen_schemas.append(kwargs["schema"].__name__)  # type: ignore[attr-defined]
+        return await orig_invoke(settings=ollama_cfg, timeout_s=0.3, **kwargs)  # type: ignore[arg-type]
 
-    async def _spying_parse(note: str, settings: object = None) -> object:
-        # Must not raise or sleep even with ollama config when note is generic
-        return await llm_mod_orig_parse(note, settings=ollama_cfg)
-
-    monkeypatch.setattr(graph_mod, "invoke_structured_assessment", _spying_llm)
-    monkeypatch.setattr(graph_mod, "parse_commander_constraints", _spying_parse)
+    monkeypatch.setattr(graph_mod, "invoke_structured_assessment", _spying_invoke)
 
     graph_mod.reset_checkpointer()
     graph = graph_mod.build_incident_graph()
@@ -1066,8 +1065,8 @@ def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
         blocked_points=[],
     )
 
-    async def _run_fast_generic_replan() -> None:
-        tid = "inc-generic-fast-01"
+    async def _run_live_generic_replan() -> None:
+        tid = "inc-generic-live-01"
         state = graph_mod.build_initial_incident_state(
             incident_id=tid,
             site_id="dubai-metro-blue",
@@ -1077,8 +1076,8 @@ def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
             primary_route=baseline,
         )
         await _drive_graph_stream(graph, state, tid)
-        llm_calls.clear()
-        await _drive_graph_stream(
+        seen_schemas.clear()
+        ev2, _ = await _drive_graph_stream(
             graph,
             Command(
                 resume={
@@ -1088,9 +1087,13 @@ def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
             ),
             tid,
         )
-        assert llm_calls == []
+        assert seen_schemas == ["TacticalPlanDecision"]
+        assert any(
+            e["type"] == "AGENT_THOUGHT" and "fallback" in e["step"]
+            for e in ev2
+        )
 
-    asyncio.run(_run_fast_generic_replan())
+    asyncio.run(_run_live_generic_replan())
 
 
 def test_inverted_aerial_negation_and_context_aware_rejection(
@@ -1177,6 +1180,7 @@ def test_inverted_aerial_negation_and_context_aware_rejection(
         assert snap2.values["alternate_route"]["contingency_type"] == "staging_extraction"
         assert snap2.values["proposal"]["applied_constraints"]["allow_aerial"] is False
         assert snap2.values["proposal"]["applied_constraints"]["force_aerial"] is False
+        assert "AIR-1" in snap2.values["excluded_units"]
         assert (
             snap2.values["proposal"]["responder_unit_label"]
             == "SDRF Swift-Water & Rope-Bridge Squad"
@@ -1213,12 +1217,25 @@ def test_inverted_aerial_negation_and_context_aware_rejection(
 
 
 def test_site_telemetry_crew_totals_match_scenarios() -> None:
-    """Verify backend anonymized crew totals align exactly with frontend scenarios."""
+    """Verify backend anonymized crew totals and fleet manifest tool match frontend scenarios."""
+    from backend.app.agents.tools import SITE_FLEET_MANIFEST, run_query_available_fleet
+
     assert SITE_TELEMETRY_PROFILES["mine-crisis"].total_site_crew == 42
     assert SITE_TELEMETRY_PROFILES["mine-crisis"].sector_crew["S4"] == 17
     assert SITE_TELEMETRY_PROFILES["flood-response"].total_site_crew == 58
     assert SITE_TELEMETRY_PROFILES["metro-collapse"].total_site_crew == 64
     assert SITE_TELEMETRY_PROFILES["dubai-metro-blue"].total_site_crew == 52
+
+    for site_id in SITE_CONFIGS:
+        assets, trace = run_query_available_fleet(site_id)
+        assert len(assets) == len(SITE_FLEET_MANIFEST[site_id]) == 5
+        assert trace.tool_name == "query_available_fleet"
+        assert trace.latency_ms >= 0.0001
+        first_uid = assets[0]["unit_id"]
+        filtered, trace2 = run_query_available_fleet(site_id, excluded_unit_ids=[first_uid])
+        assert all(a["unit_id"] != first_uid for a in filtered)
+        assert len(filtered) == 4
+        assert trace2.tool_name == "query_available_fleet"
 
 
 def test_unit_exclusion_reassignment_and_mine_replan_cycle(
@@ -1264,11 +1281,11 @@ def test_unit_exclusion_reassignment_and_mine_replan_cycle(
     assert resolve_responder_for_route("mine-crisis", "ground") == ("AMB-2", "Ambulance 2")
     assert resolve_responder_for_route(
         "mine-crisis", "ground", excluded_units=["Ambulance 2"]
-    ) == ("AMB-1", "Ambulance 1 (Backup Trauma)")
+    ) == ("AMB-1", "Ambulance 1 - Backup Trauma")
     assert resolve_responder_for_route(
         "mine-crisis",
         "ground",
-        excluded_units=["Ambulance 2", "Ambulance 1 (Backup Trauma)"],
+        excluded_units=["Ambulance 2", "Ambulance 1 - Backup Trauma"],
     ) == ("MRS-ALPHA", "Mine Rescue Squad Alpha")
 
     # End-to-end LangGraph regression on mine-crisis Cycle #1 -> Cycle #2 -> Approve
@@ -1294,8 +1311,12 @@ def test_unit_exclusion_reassignment_and_mine_replan_cycle(
             blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 75.0}],
             primary_route=baseline,
         )
-        _ev1, int1 = await _drive_graph_stream(graph, state, tid)
+        ev1, int1 = await _drive_graph_stream(graph, state, tid)
         assert len(int1) == 1
+        assert any(
+            e["type"] == "TOOL_CALL" and e["tool_name"] == "query_available_fleet"
+            for e in ev1
+        )
         snap1 = await graph.aget_state({"configurable": {"thread_id": tid}})
         proposal1 = snap1.values["proposal"]
         route1 = snap1.values["alternate_route"]
@@ -1308,16 +1329,20 @@ def test_unit_exclusion_reassignment_and_mine_replan_cycle(
             tid,
         )
         assert len(int2) == 1
+        assert any(
+            e["type"] == "TOOL_CALL" and e["tool_name"] == "query_available_fleet"
+            for e in ev2
+        )
         snap2 = await graph.aget_state({"configurable": {"thread_id": tid}})
         proposal2 = snap2.values["proposal"]
         route2 = snap2.values["alternate_route"]
 
         assert proposal2["replan_count"] == 1
         assert proposal2["responder_unit_id"] == "AMB-1"
-        assert proposal2["responder_unit_label"] == "Ambulance 1 (Backup Trauma)"
+        assert proposal2["responder_unit_label"] == "Ambulance 1 - Backup Trauma"
         assert (
             proposal2["primary_vs_alternate_delta"]["responder_unit_label"]
-            == "Ambulance 1 (Backup Trauma)"
+            == "Ambulance 1 - Backup Trauma"
         )
         assert "Ambulance 2" in proposal2["applied_constraints"]["excluded_units"]
         assert proposal2["applied_constraints"]["switch_resource"] is True
@@ -1338,9 +1363,122 @@ def test_unit_exclusion_reassignment_and_mine_replan_cycle(
         assert int3 == []
         dispatch_ev = next(e for e in ev3 if e["type"] == "DISPATCH_CONFIRMED")
         assert dispatch_ev["unit_id"] == "AMB-1"
-        assert dispatch_ev["unit_label"] == "Ambulance 1 (Backup Trauma)"
+        assert dispatch_ev["unit_label"] == "Ambulance 1 - Backup Trauma"
 
     asyncio.run(_run_mine_reassignment())
+
+
+def test_live_llm_tactical_decision_and_json_repair_without_regex_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify live ChatOpenAI JSON controls unit choice/rationales directly and repairs malformed JSON once."""
+    import json as py_json
+    from langgraph.types import Command
+    from backend.app.agents import llm as llm_mod
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+
+    custom_plan = {
+        "selected_unit_id": "MRS-ALPHA",
+        "newly_excluded_unit_ids": ["AMB-2", "AMB-1"],
+        "allow_aerial": True,
+        "force_aerial": False,
+        "allow_staging_contingency": False,
+        "avoid_keywords": ["sector 2 gate"],
+        "force_alternate_corridor": True,
+        "applied_constraint_badges": [
+            "Excluded: Ambulance 2",
+            "Excluded: Ambulance 1",
+            "Rescue Squad Priority",
+        ],
+        "tactical_summary": "Deploying Mine Rescue Squad Alpha with hydraulic extrication along upper haul road.",
+        "safety_rationale": "Custom LLM rationale: slope gas monitoring and heavy extrication required.",
+    }
+
+    class _MockLiveTransportModel:
+        def __init__(self) -> None:
+            self.repair_calls = 0
+
+        class _BrokenStructured:
+            async def ainvoke(self, messages: object) -> object:
+                return {"raw": "{'selected_unit_id': 'MRS-ALPHA', broken json", "parsed": None}
+
+        def with_structured_output(self, schema: object, **kwargs: object) -> object:
+            return self._BrokenStructured()
+
+        async def ainvoke(self, messages: object) -> object:
+            # Repair retry receives broken output from structured invoke and fixes it into valid JSON
+            self.repair_calls += 1
+            return py_json.dumps(custom_plan)
+
+    fake_model = _MockLiveTransportModel()
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_TIMEOUT_S", "15")
+    monkeypatch.setattr(llm_mod, "get_chat_model", lambda cfg=None: fake_model)
+
+    reset_checkpointer()
+    graph = build_incident_graph()
+    mine = SITE_CONFIGS["mine-crisis"]
+    baseline, _ = run_compute_route(
+        site_id="mine-crisis",
+        origin=mine.default_origin,
+        destination=mine.default_destination,
+        blocked_points=[],
+    )
+
+    async def _run_live_llm_override_check() -> None:
+        tid = "inc-live-llm-json-01"
+        state = build_initial_incident_state(
+            incident_id=tid,
+            site_id="mine-crisis",
+            origin=mine.default_origin,
+            destination=mine.default_destination,
+            blocked_points=[
+                {
+                    "lng": mine.default_hazard_point[0],
+                    "lat": mine.default_hazard_point[1],
+                    "radius_m": 75.0,
+                }
+            ],
+            primary_route=baseline,
+        )
+        ev1, int1 = await _drive_graph_stream(graph, state, tid)
+        assert len(int1) == 1
+        snap1 = await graph.aget_state({"configurable": {"thread_id": tid}})
+        prop1 = snap1.values["proposal"]
+        # LLM chose MRS-ALPHA directly with NO regex override & repaired malformed JSON in 1 retry
+        assert fake_model.repair_calls == 1
+        assert prop1["responder_unit_id"] == "MRS-ALPHA"
+        assert prop1["responder_unit_label"] == "Mine Rescue Squad Alpha"
+        assert (
+            prop1["safety_rationale"]
+            == "Custom LLM rationale: slope gas monitoring and heavy extrication required."
+        )
+        assert "Rescue Squad Priority" in prop1["applied_constraint_badges"]
+        assert (
+            "hydraulic extrication"
+            in prop1["tactical_summary"].lower()
+        )
+        assert not any(
+            e["type"] == "AGENT_THOUGHT" and "fallback" in e["step"]
+            for e in ev1
+        )
+
+        # Approve and confirm DISPATCH_CONFIRMED preserves MRS-ALPHA cleanly
+        ev_app, _ = await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "approve", "commander_note": "Confirmed."}),
+            tid,
+        )
+        dispatch_ev = next(e for e in ev_app if e["type"] == "DISPATCH_CONFIRMED")
+        assert dispatch_ev["unit_id"] == "MRS-ALPHA"
+        assert dispatch_ev["unit_label"] == "Mine Rescue Squad Alpha"
+
+    asyncio.run(_run_live_llm_override_check())
+
 
 
 

@@ -13,7 +13,7 @@ import type {
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 const DEFAULT_WS_BASE_URL = 'ws://localhost:8000';
 const DEFAULT_HEALTH_TIMEOUT_MS = 2500;
-const DEFAULT_MUTATION_TIMEOUT_MS = 45000;
+const DEFAULT_MUTATION_TIMEOUT_MS = 90000;
 
 /** Optional dependency injection and base URL overrides for testing. */
 export interface ApiClientOptions {

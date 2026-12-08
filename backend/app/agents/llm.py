@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 import json
 import logging
 import re
@@ -74,6 +75,33 @@ class CommanderConstraints(BaseModel):
     widen_perimeter: bool = False
     excluded_units: list[str] = Field(default_factory=list)
     switch_resource: bool = False
+
+
+class TacticalPlanDecision(BaseModel):
+    """Unified structured fleet selection and routing plan from LLM planner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    selected_unit_id: str = Field(..., min_length=1)
+    newly_excluded_unit_ids: list[str] = Field(default_factory=list)
+    allow_aerial: bool = True
+    force_aerial: bool = False
+    allow_staging_contingency: bool = False
+    avoid_keywords: list[str] = Field(default_factory=list)
+    force_alternate_corridor: bool = False
+    applied_constraint_badges: list[str] = Field(default_factory=list)
+    tactical_summary: str = Field(..., min_length=1)
+    safety_rationale: str = Field(..., min_length=1)
+
+
+_LAST_LLM_FALLBACK_USED: ContextVar[bool] = ContextVar(
+    "last_llm_fallback_used", default=False
+)
+
+
+def did_last_llm_use_fallback() -> bool:
+    """Return True if the latest `invoke_structured_assessment` fell back due to transport error."""
+    return bool(_LAST_LLM_FALLBACK_USED.get())
 
 
 _AERIAL_TERM_PATTERN = re.compile(
@@ -326,6 +354,24 @@ def _extract_json_object_text(raw_text: str) -> str:
     return trimmed
 
 
+def _repair_json_text(raw_text: str) -> str:
+    """Best-effort cleanup for slightly malformed 8B local JSON outputs."""
+    candidate = _extract_json_object_text(raw_text)
+    candidate = re.sub(r"//[^\n\r]*", "", candidate)
+    candidate = re.sub(r",\s*([}\]])", r"\1", candidate)
+    candidate = re.sub(r"\bTrue\b", "true", candidate)
+    candidate = re.sub(r"\bFalse\b", "false", candidate)
+    candidate = re.sub(r"\bNone\b", "null", candidate)
+    # Close unbalanced braces/brackets when model hit max_tokens right at the end
+    open_braces = candidate.count("{") - candidate.count("}")
+    open_brackets = candidate.count("[") - candidate.count("]")
+    if open_brackets > 0:
+        candidate = candidate + ("]" * open_brackets)
+    if open_braces > 0:
+        candidate = candidate + ("}" * open_braces)
+    return candidate
+
+
 def parse_structured_model_output(
     raw_content: Any,
     schema: type[SchemaT],
@@ -342,7 +388,10 @@ def parse_structured_model_output(
         else raw_content
     )
     json_candidate = _extract_json_object_text(text)
-    loaded = json.loads(json_candidate)
+    try:
+        loaded = json.loads(json_candidate)
+    except json.JSONDecodeError:
+        loaded = json.loads(_repair_json_text(text))
     return schema.model_validate(loaded)
 
 
@@ -350,6 +399,199 @@ def _extract_kv(prompt_text: str, key: str, default: str) -> str:
     """Read a lightweight `key=value` token from deterministic prompt inputs."""
     match = re.search(rf"{re.escape(key)}=([^\s,;]+)", prompt_text)
     return match.group(1) if match else default
+
+
+def _extract_line_field(prompt_text: str, key: str, default: str = "") -> str:
+    """Read a single-line `key=value` field preserving spaces."""
+    match = re.search(rf"(?m)^{re.escape(key)}=(.*)$", prompt_text)
+    return match.group(1).strip() if match else default
+
+
+def _extract_json_line_field(prompt_text: str, key: str, default: Any) -> Any:
+    """Read a JSON-encoded `key=<json>` line cleanly with fallback."""
+    raw = _extract_line_field(prompt_text, key, "")
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
+    """Simulate a realistic LLM TacticalPlanDecision offline for `LLM_PROVIDER=mock` or emergency fallback."""
+    from backend.app.agents.tools import (
+        find_fleet_asset,
+        get_site_fleet_manifest,
+        is_asset_excluded,
+    )
+
+    site_id = _extract_line_field(prompt_text, "site", "") or _extract_kv(
+        prompt_text, "site", "mine-crisis"
+    )
+    commander_note = _extract_line_field(prompt_text, "commander_note", "")
+    prior_unit_id = _extract_line_field(prompt_text, "prior_unit_id", "")
+    prior_unit_label = _extract_line_field(prompt_text, "prior_unit_label", "")
+    prior_route_mode = _extract_line_field(prompt_text, "prior_route_mode", "ground")
+    try:
+        replan_count = int(_extract_line_field(prompt_text, "replan_count", "0") or 0)
+    except ValueError:
+        replan_count = 0
+
+    raw_excluded = _extract_json_line_field(prompt_text, "excluded_unit_ids", [])
+    prior_excluded: list[str] = [str(x).strip() for x in raw_excluded if str(x).strip()]
+
+    manifest = get_site_fleet_manifest(site_id)
+    if not manifest:
+        manifest = [
+            {
+                "unit_id": "UNIT-1",
+                "name": "Primary Emergency Unit",
+                "mode_capability": "ground",
+                "capacity": 6,
+                "equipment": ["Response Kit"],
+                "base_location": "Command Depot",
+            }
+        ]
+
+    constraints = extract_deterministic_constraints(
+        commander_note, current_unit_label=prior_unit_label or None
+    )
+
+    # Prior aerial route rejected without forcing aerial pivots to non-aerial staging
+    allow_aerial = constraints.allow_aerial
+    force_aerial = constraints.force_aerial
+    if (
+        replan_count > 0
+        and prior_route_mode == "aerial"
+        and not (constraints.force_aerial and constraints.allow_aerial)
+    ):
+        allow_aerial = False
+        force_aerial = False
+
+    allow_staging = not allow_aerial
+
+    # Resolve any newly excluded units cleanly into canonical unit_ids
+    newly_excluded_ids: list[str] = []
+    for raw_ex in constraints.excluded_units:
+        matched_asset = find_fleet_asset(site_id, raw_ex)
+        canonical = matched_asset["unit_id"] if matched_asset else raw_ex
+        if canonical not in prior_excluded and canonical not in newly_excluded_ids:
+            newly_excluded_ids.append(canonical)
+
+    if not allow_aerial:
+        for asset in manifest:
+            if asset["mode_capability"] == "aerial":
+                if (
+                    asset["unit_id"].lower() in commander_note.lower()
+                    or asset["name"].lower() in commander_note.lower()
+                    or (prior_unit_id and prior_unit_id == asset["unit_id"])
+                ):
+                    if (
+                        asset["unit_id"] not in prior_excluded
+                        and asset["unit_id"] not in newly_excluded_ids
+                    ):
+                        newly_excluded_ids.append(asset["unit_id"])
+
+    if (
+        replan_count > 0
+        and constraints.switch_resource
+        and prior_unit_id
+        and prior_unit_id not in prior_excluded
+        and prior_unit_id not in newly_excluded_ids
+    ):
+        newly_excluded_ids.append(prior_unit_id)
+
+    all_excluded = [*prior_excluded, *newly_excluded_ids]
+
+    desired_cap = (
+        "aerial"
+        if (force_aerial and allow_aerial)
+        else ("staging" if allow_staging else "ground")
+    )
+    cap_order = [desired_cap]
+    if desired_cap == "ground":
+        cap_order.extend(["staging", "aerial"])
+    elif desired_cap == "staging":
+        cap_order.extend(["ground", "aerial"])
+    else:
+        cap_order.extend(["staging", "ground"])
+
+    chosen_asset: dict[str, Any] | None = None
+    for cap in cap_order:
+        if cap == "aerial" and not allow_aerial:
+            continue
+        for asset in manifest:
+            if asset["mode_capability"] == cap and not is_asset_excluded(asset, all_excluded):
+                chosen_asset = asset
+                break
+        if chosen_asset is not None:
+            break
+
+    if chosen_asset is None:
+        chosen_asset = manifest[-1]
+
+    badges: list[str] = []
+    for uid in all_excluded[:3]:
+        matched = find_fleet_asset(site_id, uid)
+        label = matched["name"] if matched else uid
+        badges.append(f"Excluded: {label}")
+    if not allow_aerial:
+        badges.append("Aerial Restricted")
+    if force_aerial and allow_aerial:
+        badges.append("Aerial Priority")
+    if allow_staging:
+        badges.append("Surface Staging Active")
+    for kw in constraints.avoid_keywords[:2]:
+        badges.append(f"Avoid: {kw}")
+    if replan_count > 0:
+        badges.append("Alternate Corridor")
+    badges = badges[:4]
+
+    chosen_name = chosen_asset["name"]
+    chosen_id = chosen_asset["unit_id"]
+    if allow_staging and not allow_aerial:
+        tactical_summary = (
+            f"Deploying {chosen_name} ({chosen_id}) on non-aerial staging extraction corridor "
+            "because aviation assets are restricted."
+        )
+    elif newly_excluded_ids and prior_unit_label and prior_unit_label != chosen_name:
+        tactical_summary = (
+            f"Reassigned from {prior_unit_label} to {chosen_name} ({chosen_id}, "
+            f"{chosen_asset['mode_capability']} capability) honoring commander availability directive."
+        )
+    elif force_aerial and allow_aerial:
+        tactical_summary = (
+            f"Scrambling {chosen_name} ({chosen_id}) via direct aerial extraction vector."
+        )
+    else:
+        tactical_summary = (
+            f"Dispatching {chosen_name} ({chosen_id}) from {chosen_asset['base_location']} "
+            "along computed bypass corridor avoiding active hazards."
+        )
+
+    if constraints.avoid_keywords:
+        tactical_summary = (
+            f"{tactical_summary} Avoid {', '.join(constraints.avoid_keywords)}."
+        )
+
+    safety_rationale = (
+        f"{chosen_name} carries {', '.join(chosen_asset['equipment'][:2])} (capacity {chosen_asset['capacity']}) "
+        "and keeps route strictly outside active hazard perimeters."
+    )
+
+    return TacticalPlanDecision(
+        selected_unit_id=chosen_id,
+        newly_excluded_unit_ids=newly_excluded_ids,
+        allow_aerial=allow_aerial,
+        force_aerial=force_aerial,
+        allow_staging_contingency=allow_staging,
+        avoid_keywords=constraints.avoid_keywords,
+        force_alternate_corridor=replan_count > 0,
+        applied_constraint_badges=badges,
+        tactical_summary=tactical_summary,
+        safety_rationale=safety_rationale,
+    )
 
 
 def _build_mock_structured_instance(
@@ -437,6 +679,9 @@ def _build_mock_structured_instance(
 
     if schema is CommanderConstraints:
         return extract_deterministic_constraints(prompt_text)  # type: ignore[return-value]
+
+    if schema is TacticalPlanDecision:
+        return _build_mock_tactical_decision(prompt_text)  # type: ignore[return-value]
 
     if schema is AuditSummary:
         return schema.model_validate(
@@ -559,7 +804,8 @@ async def invoke_structured_assessment(
     settings: Settings | None = None,
     timeout_s: float | None = None,
 ) -> SchemaT:
-    """Invoke the configured LLM with strict timeout and deterministic fallback."""
+    """Invoke the configured LLM with 1 JSON-repair retry, timeout guard, and fallback tracking."""
+    _LAST_LLM_FALLBACK_USED.set(False)
     cfg = settings or get_settings()
     model = get_chat_model(cfg)
     messages = [
@@ -588,6 +834,9 @@ async def invoke_structured_assessment(
         method=structured_method,
         include_raw=True,
     )
+    raw_text_for_repair: str | None = None
+    last_error_text = ""
+
     try:
         response: Any = await asyncio.wait_for(
             runnable.ainvoke(messages),
@@ -597,6 +846,7 @@ async def invoke_structured_assessment(
         if isinstance(parsed, schema):
             return parsed
         raw_msg = response.get("raw") if isinstance(response, dict) else response
+        raw_text_for_repair = str(getattr(raw_msg, "content", raw_msg))
         return parse_structured_model_output(raw_msg, schema)
     except asyncio.TimeoutError:
         logger.warning(
@@ -604,28 +854,73 @@ async def invoke_structured_assessment(
             budget_s,
             schema.__name__,
         )
+        _LAST_LLM_FALLBACK_USED.set(True)
         return _build_mock_structured_instance(schema, user_prompt)
-    except Exception:
+    except Exception as exc:
+        last_error_text = f"{type(exc).__name__}: {exc}"
         remaining = deadline - loop.time()
         if remaining <= 0.25:
             logger.warning(
                 "LLM fallback skipped (budget exhausted) for %s; using deterministic fallback.",
                 schema.__name__,
             )
+            _LAST_LLM_FALLBACK_USED.set(True)
             return _build_mock_structured_instance(schema, user_prompt)
-        try:
-            raw_fallback = await asyncio.wait_for(
-                model.ainvoke(messages),
-                timeout=remaining,
-            )
-            return parse_structured_model_output(raw_fallback, schema)
-        except Exception as exc:
-            logger.warning(
-                "LLM raw fallback failed (%s) for %s; using deterministic fallback.",
-                type(exc).__name__,
-                schema.__name__,
-            )
-            return _build_mock_structured_instance(schema, user_prompt)
+
+        # If structured output did not yield raw text yet, try one raw invoke first
+        if raw_text_for_repair is None:
+            try:
+                raw_fallback = await asyncio.wait_for(
+                    model.ainvoke(messages),
+                    timeout=remaining,
+                )
+                raw_text_for_repair = str(
+                    getattr(raw_fallback, "content", raw_fallback)
+                )
+                return parse_structured_model_output(raw_fallback, schema)
+            except asyncio.TimeoutError:
+                _LAST_LLM_FALLBACK_USED.set(True)
+                return _build_mock_structured_instance(schema, user_prompt)
+            except Exception as raw_exc:
+                last_error_text = f"{type(raw_exc).__name__}: {raw_exc}"
+
+        # Perform 1 automatic JSON-repair retry if local model emitted malformed JSON
+        remaining = deadline - loop.time()
+        if raw_text_for_repair and remaining > 0.5:
+            try:
+                repair_messages = [
+                    SystemMessage(
+                        content=(
+                            "Fix the malformed JSON below and return ONLY valid JSON "
+                            f"with exact keys: {list(schema.model_fields.keys())}."
+                        )
+                    ),
+                    HumanMessage(
+                        content=(
+                            f"Validation error: {last_error_text[:250]}\n"
+                            f"Malformed output:\n{raw_text_for_repair[:1800]}"
+                        )
+                    ),
+                ]
+                repaired_raw = await asyncio.wait_for(
+                    model.ainvoke(repair_messages),
+                    timeout=remaining,
+                )
+                return parse_structured_model_output(repaired_raw, schema)
+            except Exception as repair_exc:
+                logger.warning(
+                    "LLM JSON-repair retry failed (%s) for %s; using deterministic fallback.",
+                    type(repair_exc).__name__,
+                    schema.__name__,
+                )
+
+        logger.warning(
+            "LLM raw fallback failed (%s) for %s; using deterministic fallback.",
+            last_error_text,
+            schema.__name__,
+        )
+        _LAST_LLM_FALLBACK_USED.set(True)
+        return _build_mock_structured_instance(schema, user_prompt)
 
 
 def bind_current_unit_exclusions(

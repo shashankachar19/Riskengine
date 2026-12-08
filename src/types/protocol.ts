@@ -25,7 +25,9 @@ export interface CommanderConstraintsSummary {
   contingency_preference: string;
   widen_perimeter: boolean;
   excluded_units?: string[];
+  excluded_unit_ids?: string[];
   switch_resource?: boolean;
+  applied_constraint_badges?: string[];
 }
 
 export type HitlDecisionType = 'approve' | 'reject_replan';
@@ -320,8 +322,13 @@ export interface HitlProposalPayload {
   site_id?: string;
   replan_count?: number;
   contingency_type?: ContingencyType;
+  selected_unit_id?: string;
+  selected_unit_name?: string;
   responder_unit_id?: string;
   responder_unit_label?: string;
+  tactical_summary?: string;
+  safety_rationale?: string;
+  applied_constraint_badges?: string[];
   applied_constraints?: CommanderConstraintsSummary;
   proposal_summary: string;
   primary_vs_alternate_delta: PrimaryVsAlternateDelta;
