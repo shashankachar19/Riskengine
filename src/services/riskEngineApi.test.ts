@@ -16,6 +16,7 @@ import type { RiskEngineEvent } from '../types/protocol';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function createJsonResponse(body: unknown, status = 200): Response {
@@ -453,10 +454,25 @@ describe('riskEngineApi WebSocket adapter', () => {
     expect(updated.alternate_route?.mode).toBe('ground');
   });
 
-  it('auto-selects same-origin HTTP/WSS URLs for remote share links (ngrok) while preserving localhost defaults', () => {
+  it('returns relative HTTP base URL and window-derived WS/WSS URL in browser runtimes while keeping Node defaults and overrides', () => {
+    // Node (typeof window === 'undefined') falls back to localhost:8000
     expect(getApiBaseUrl()).toBe('http://localhost:8000');
     expect(getWsBaseUrl()).toBe('ws://localhost:8000');
 
+    // Local Vite dev server (proxies /api and /ws)
+    vi.stubGlobal('window', {
+      location: {
+        protocol: 'http:',
+        hostname: 'localhost',
+        host: 'localhost:5173',
+        origin: 'http://localhost:5173',
+        port: '5173',
+      },
+    });
+    expect(getApiBaseUrl()).toBe('');
+    expect(getWsBaseUrl()).toBe('ws://localhost:5173');
+
+    // Remote HTTPS ngrok tunnel (relative /api, wss:// same host)
     vi.stubGlobal('window', {
       location: {
         protocol: 'https:',
@@ -466,10 +482,10 @@ describe('riskEngineApi WebSocket adapter', () => {
         port: '',
       },
     });
-
-    expect(getApiBaseUrl()).toBe('https://riskengine-demo.ngrok-free.app');
+    expect(getApiBaseUrl()).toBe('');
     expect(getWsBaseUrl()).toBe('wss://riskengine-demo.ngrok-free.app');
 
+    // FastAPI serving built SPA directly on :8000
     vi.stubGlobal('window', {
       location: {
         protocol: 'http:',
@@ -479,8 +495,19 @@ describe('riskEngineApi WebSocket adapter', () => {
         port: '8000',
       },
     });
-
-    expect(getApiBaseUrl()).toBe('http://localhost:8000');
+    expect(getApiBaseUrl()).toBe('');
     expect(getWsBaseUrl()).toBe('ws://localhost:8000');
+
+    // Explicit overrides take precedence over browser/env defaults
+    expect(getApiBaseUrl('http://127.0.0.1:8000/')).toBe('http://127.0.0.1:8000');
+    expect(getWsBaseUrl('wss://custom-ws.example/')).toBe('wss://custom-ws.example');
+
+    // Environment variables override browser defaults when no explicit override is passed
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com/');
+    vi.stubEnv('VITE_WS_BASE_URL', 'wss://ws.example.com/');
+    expect(getApiBaseUrl()).toBe('https://api.example.com');
+    expect(getWsBaseUrl()).toBe('wss://ws.example.com');
+    expect(getApiBaseUrl('http://override.local/')).toBe('http://override.local');
+    expect(getWsBaseUrl('ws://override.local/')).toBe('ws://override.local');
   });
 });

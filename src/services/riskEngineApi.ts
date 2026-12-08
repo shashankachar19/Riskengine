@@ -72,53 +72,31 @@ function normalizeBaseUrl(rawUrl: string): string {
   return rawUrl.replace(/\/+$/, '');
 }
 
-function isLocalLoopbackHost(hostname: string): boolean {
-  const lowered = hostname.trim().toLowerCase();
-  return (
-    lowered === '' ||
-    lowered === 'localhost' ||
-    lowered === '127.0.0.1' ||
-    lowered === '0.0.0.0' ||
-    lowered === '::1' ||
-    lowered === '[::1]'
-  );
-}
-
-function shouldUseSameOriginRuntime(): boolean {
-  if (typeof window === 'undefined' || !window.location?.host) {
-    return false;
-  }
-  return (
-    !isLocalLoopbackHost(window.location.hostname) ||
-    window.location.port === '8000'
-  );
-}
-
-/** Resolve HTTP API base URL from override, env var, remote/same-origin host, or local default. */
+/** Resolve HTTP API base URL from override, env var, browser same-origin relative path, or Node default. */
 export function getApiBaseUrl(override?: string): string {
-  const envUrl = readEnvVar('VITE_API_BASE_URL');
   if (override) {
     return normalizeBaseUrl(override);
   }
+  const envUrl = readEnvVar('VITE_API_BASE_URL');
   if (envUrl) {
     return normalizeBaseUrl(envUrl);
   }
-  if (shouldUseSameOriginRuntime()) {
-    return normalizeBaseUrl(window.location.origin);
+  if (typeof window !== 'undefined') {
+    return '';
   }
   return DEFAULT_API_BASE_URL;
 }
 
-/** Resolve WebSocket base URL from override, env var, remote/same-origin host, or local default. */
+/** Resolve WebSocket base URL from override, env var, browser window.location, or Node default. */
 export function getWsBaseUrl(override?: string): string {
-  const envUrl = readEnvVar('VITE_WS_BASE_URL');
   if (override) {
     return normalizeBaseUrl(override);
   }
+  const envUrl = readEnvVar('VITE_WS_BASE_URL');
   if (envUrl) {
     return normalizeBaseUrl(envUrl);
   }
-  if (shouldUseSameOriginRuntime()) {
+  if (typeof window !== 'undefined' && window.location?.host) {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${wsProtocol}//${window.location.host}`;
   }

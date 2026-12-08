@@ -1,14 +1,24 @@
-import React from 'react';
 import CommandLog from './CommandLog';
 
-export default function RightSidebarResizable() {
+interface RightSidebarResizableProps {
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
+}
+
+export default function RightSidebarResizable({
+  isCollapsed = false,
+  onToggleCollapse,
+}: RightSidebarResizableProps) {
   return (
     <div
       id="right-sidebar-container"
-      className="h-full w-full flex flex-col relative overflow-hidden bg-white font-sans text-stone-900 rounded-2xl select-none"
+      className="h-full w-full flex flex-col relative overflow-hidden bg-[var(--re-surface-card)] font-sans text-[var(--re-ink)] rounded-2xl select-none"
     >
       <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
-        <CommandLog />
+        <CommandLog
+          isCollapsed={isCollapsed}
+          onToggleCollapse={onToggleCollapse}
+        />
       </div>
     </div>
   );

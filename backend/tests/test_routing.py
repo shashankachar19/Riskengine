@@ -489,3 +489,187 @@ def test_penalized_edges_forces_distinct_corridors_on_dubai_metro() -> None:
     assert route3.edge_keys != route1.edge_keys
 
 
+def test_extract_edge_coordinates_handles_forward_reversed_shapely_and_missing_geometry() -> None:
+    """Verify edge geometry extraction orients u->v, handles Shapely, and falls back."""
+    import networkx as nx
+    from shapely.geometry import LineString
+
+    from backend.app.routing.solver import extract_edge_coordinates
+
+    graph = nx.MultiDiGraph()
+    graph.add_node(1, x=55.350, y=25.220)
+    graph.add_node(2, x=55.360, y=25.220)
+    graph.add_node(3, x=55.370, y=25.220)
+    graph.add_node(4, x=55.380, y=25.220)
+
+    graph.add_edge(
+        1,
+        2,
+        key=0,
+        geometry="LINESTRING (55.35 25.22, 55.353 25.224, 55.357 25.222, 55.36 25.22)",
+    )
+    # Intentionally stored reversed (node 3 -> node 2)
+    graph.add_edge(
+        2,
+        3,
+        key=0,
+        geometry="LINESTRING (55.37 25.22, 55.366 25.217, 55.363 25.218, 55.36 25.22)",
+    )
+    # No geometry attribute -> straight node-to-node fallback
+    graph.add_edge(3, 4, key=0)
+    # Shapely LineString stored in reverse -> oriented 1 -> 4
+    graph.add_edge(
+        1,
+        4,
+        key=0,
+        geometry=LineString([(55.380, 25.220), (55.365, 25.225), (55.350, 25.220)]),
+    )
+    # Malformed WKT -> straight fallback
+    graph.add_edge(4, 1, key=0, geometry="LINESTRING EMPTY")
+
+    assert extract_edge_coordinates(graph, 1, 2, 0) == (
+        (55.350, 25.220),
+        (55.353, 25.224),
+        (55.357, 25.222),
+        (55.360, 25.220),
+    )
+    assert extract_edge_coordinates(graph, 2, 3, 0) == (
+        (55.360, 25.220),
+        (55.363, 25.218),
+        (55.366, 25.217),
+        (55.370, 25.220),
+    )
+    assert extract_edge_coordinates(graph, 3, 4, 0) == (
+        (55.370, 25.220),
+        (55.380, 25.220),
+    )
+    assert extract_edge_coordinates(graph, 1, 4, 0) == (
+        (55.350, 25.220),
+        (55.365, 25.225),
+        (55.380, 25.220),
+    )
+    assert extract_edge_coordinates(graph, 4, 1, 0) == (
+        (55.380, 25.220),
+        (55.350, 25.220),
+    )
+
+
+def test_compute_route_orients_reversed_linestring_and_deduplicates_junctions(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """compute_route must stitch forward, reversed, and fallback edges without duplicate junctions."""
+    import networkx as nx
+
+    from backend.app.routing.sites import SiteConfig
+
+    graph = nx.MultiDiGraph()
+    graph.add_node(1, x=55.350, y=25.220)
+    graph.add_node(2, x=55.360, y=25.220)
+    graph.add_node(3, x=55.370, y=25.220)
+    graph.add_node(4, x=55.380, y=25.220)
+
+    # Forward WKT curve 1 -> 2
+    graph.add_edge(
+        1,
+        2,
+        key=0,
+        length=1000.0,
+        speed_kph=60.0,
+        travel_time=60.0,
+        geometry="LINESTRING (55.35 25.22, 55.353 25.224, 55.357 25.222, 55.36 25.22)",
+    )
+    # Reversed WKT curve stored 3 -> 2 for directed edge 2 -> 3
+    graph.add_edge(
+        2,
+        3,
+        key=0,
+        length=1000.0,
+        speed_kph=60.0,
+        travel_time=60.0,
+        geometry="LINESTRING (55.37 25.22, 55.366 25.217, 55.363 25.218, 55.36 25.22)",
+    )
+    # Edge 3 -> 4 without geometry falls back cleanly to (3 -> 4)
+    graph.add_edge(
+        3,
+        4,
+        key=0,
+        length=1000.0,
+        speed_kph=60.0,
+        travel_time=60.0,
+    )
+    # Return edges so all 4 nodes form one strongly connected component
+    graph.add_edge(4, 3, key=0, length=5000.0, speed_kph=30.0, travel_time=600.0)
+    graph.add_edge(3, 2, key=0, length=5000.0, speed_kph=30.0, travel_time=600.0)
+    graph.add_edge(2, 1, key=0, length=5000.0, speed_kph=30.0, travel_time=600.0)
+
+    graphml_path = tmp_path / "synthetic-curve.graphml"
+    nx.write_graphml(graph, graphml_path)
+
+    test_site_id = "synthetic-curve-test"
+    fake_cfg = SiteConfig(
+        site_id=test_site_id,
+        name="Synthetic Curve Graph",
+        bbox=(55.34, 25.21, 55.39, 25.23),
+        network_type="drive",
+        custom_filter=None,
+        default_origin=(55.350, 25.220),
+        default_destination=(55.380, 25.220),
+        default_hazard_point=(55.365, 25.218),
+    )
+    monkeypatch.setattr(fake_cfg.__class__, "graph_path", property(lambda self: graphml_path if self.site_id == test_site_id else SiteConfig.graph_path.fget(self)))
+    monkeypatch.setitem(SITE_CONFIGS, test_site_id, fake_cfg)
+    clear_graph_cache()
+    try:
+        route = compute_route(
+            site_id=test_site_id,
+            origin_lnglat=(55.350, 25.220),
+            dest_lnglat=(55.380, 25.220),
+            blocked_points=[],
+            allow_aerial_fallback=False,
+        )
+    finally:
+        clear_graph_cache()
+
+    assert route.edge_keys == ((1, 2, 0), (2, 3, 0), (3, 4, 0))
+    assert route.coordinates == [
+        (55.350, 25.220),
+        (55.353, 25.224),
+        (55.357, 25.222),
+        (55.360, 25.220),
+        (55.363, 25.218),
+        (55.366, 25.217),
+        (55.370, 25.220),
+        (55.380, 25.220),
+    ]
+
+
+@pytest.mark.parametrize(
+    "site_id",
+    ["mine-crisis", "flood-response", "metro-collapse", "dubai-metro-blue"],
+)
+def test_real_offline_graphs_preserve_dense_curved_edge_geometry(
+    site_id: str,
+) -> None:
+    """Real GraphML routes emit dense intermediate road vertices without duplicate junctions."""
+    cfg = SITE_CONFIGS[site_id]
+    graph = load_site_graph(site_id)
+    route = compute_route(
+        site_id=site_id,
+        origin_lnglat=cfg.default_origin,
+        dest_lnglat=cfg.default_destination,
+        blocked_points=[],
+        allow_aerial_fallback=False,
+    )
+
+    # Dense curved geometry has strictly more vertices than straight node-to-node edges
+    assert len(route.coordinates) > len(route.edge_keys) + 1
+    first_u = route.edge_keys[0][0]
+    last_v = route.edge_keys[-1][1]
+    assert route.coordinates[0] == (graph.nodes[first_u]["x"], graph.nodes[first_u]["y"])
+    assert route.coordinates[-1] == (graph.nodes[last_v]["x"], graph.nodes[last_v]["y"])
+    for idx in range(len(route.coordinates) - 1):
+        assert route.coordinates[idx] != route.coordinates[idx + 1]
+
+
+

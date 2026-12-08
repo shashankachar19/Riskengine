@@ -20,6 +20,7 @@ DEFAULT_EDGE_SPEED_KPH: float = 30.0
 DEFAULT_AERIAL_STEPS: int = 10
 DEDUP_DISTANCE_M: float = 30.0
 REJECTED_EDGE_PENALTY: float = 8.0
+COORDINATE_MATCH_TOL_DEG: float = 1e-8
 
 
 class UnknownSiteError(KeyError):
@@ -124,30 +125,123 @@ def haversine_m(lng1: float, lat1: float, lng2: float, lat2: float) -> float:
     return 2.0 * EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, hav)))
 
 
-def _parse_wkt_linestring(
-    wkt_text: str,
-    u_coord: GeoJsonLngLat,
-) -> tuple[GeoJsonLngLat, ...]:
-    """Parse an OSMnx WKT LINESTRING attribute into oriented [lng, lat] tuples."""
+def _coords_close(
+    a: GeoJsonLngLat,
+    b: GeoJsonLngLat,
+    tol_deg: float = COORDINATE_MATCH_TOL_DEG,
+) -> bool:
+    """Return True when two [lng, lat] points match within coordinate tolerance."""
+    return abs(a[0] - b[0]) <= tol_deg and abs(a[1] - b[1]) <= tol_deg
+
+
+def _parse_wkt_linestring_points(wkt_text: str) -> list[GeoJsonLngLat]:
+    """Parse an OSMnx WKT LINESTRING attribute into raw [lng, lat] points."""
     stripped = wkt_text.strip()
-    if not stripped.upper().startswith("LINESTRING") or "(" not in stripped:
-        return ()
+    upper = stripped.upper()
+    if (
+        not upper.startswith("LINESTRING")
+        or "EMPTY" in upper
+        or "(" not in stripped
+        or ")" not in stripped
+    ):
+        return []
     inner = stripped[stripped.find("(") + 1 : stripped.rfind(")")]
     pts: list[GeoJsonLngLat] = []
     for raw_pair in inner.split(","):
         parts = raw_pair.strip().split()
-        if len(parts) >= 2:
-            pts.append((float(parts[0]), float(parts[1])))
+        if len(parts) < 2:
+            continue
+        try:
+            lng = float(parts[0])
+            lat = float(parts[1])
+        except ValueError:
+            return []
+        if not (math.isfinite(lng) and math.isfinite(lat)):
+            return []
+        pts.append((lng, lat))
+    return pts
 
+
+def _extract_raw_edge_points(raw_geom: Any) -> list[GeoJsonLngLat]:
+    """Extract raw [lng, lat] pairs from a WKT string, Shapely geometry, or sequence."""
+    if raw_geom is None:
+        return []
+    if isinstance(raw_geom, str):
+        return _parse_wkt_linestring_points(raw_geom)
+    if hasattr(raw_geom, "coords"):
+        pts: list[GeoJsonLngLat] = []
+        for coord in raw_geom.coords:
+            if len(coord) >= 2:
+                lng = float(coord[0])
+                lat = float(coord[1])
+                if math.isfinite(lng) and math.isfinite(lat):
+                    pts.append((lng, lat))
+        return pts
+    if isinstance(raw_geom, Sequence) and not isinstance(raw_geom, (bytes, bytearray)):
+        pts = []
+        for item in raw_geom:
+            if isinstance(item, Sequence) and len(item) >= 2:
+                try:
+                    lng = float(item[0])
+                    lat = float(item[1])
+                except (TypeError, ValueError):
+                    return []
+                if math.isfinite(lng) and math.isfinite(lat):
+                    pts.append((lng, lat))
+        return pts
+    return []
+
+
+def _orient_edge_coordinates(
+    pts: Sequence[GeoJsonLngLat],
+    u_coord: GeoJsonLngLat,
+    v_coord: GeoJsonLngLat,
+) -> tuple[GeoJsonLngLat, ...]:
+    """Orient edge polyline u -> v, anchor terminal endpoints, and deduplicate."""
     if len(pts) < 2:
-        return ()
+        return (u_coord, v_coord)
 
-    # Align polyline direction so index 0 matches source node u.
-    dist_start = haversine_m(u_coord[0], u_coord[1], pts[0][0], pts[0][1])
-    dist_end = haversine_m(u_coord[0], u_coord[1], pts[-1][0], pts[-1][1])
-    if dist_end < dist_start:
-        pts.reverse()
-    return tuple(pts)
+    ordered = list(pts)
+    forward_error = haversine_m(
+        u_coord[0], u_coord[1], ordered[0][0], ordered[0][1]
+    ) + haversine_m(v_coord[0], v_coord[1], ordered[-1][0], ordered[-1][1])
+    reverse_error = haversine_m(
+        u_coord[0], u_coord[1], ordered[-1][0], ordered[-1][1]
+    ) + haversine_m(v_coord[0], v_coord[1], ordered[0][0], ordered[0][1])
+    if reverse_error < forward_error:
+        ordered.reverse()
+
+    if not _coords_close(ordered[0], u_coord):
+        ordered.insert(0, u_coord)
+    if not _coords_close(ordered[-1], v_coord):
+        ordered.append(v_coord)
+
+    deduped: list[GeoJsonLngLat] = []
+    for pt in ordered:
+        if not deduped or not _coords_close(pt, deduped[-1]):
+            deduped.append(pt)
+
+    if len(deduped) < 2:
+        return (u_coord, v_coord)
+    return tuple(deduped)
+
+
+def extract_edge_coordinates(
+    graph: nx.MultiDiGraph,
+    u: int,
+    v: int,
+    key: int = 0,
+) -> tuple[GeoJsonLngLat, ...]:
+    """Extract road-snapped [lng, lat] coordinates for edge (u, v, key) oriented u -> v."""
+    u_node = graph.nodes[u]
+    v_node = graph.nodes[v]
+    u_coord: GeoJsonLngLat = (float(u_node["x"]), float(u_node["y"]))
+    v_coord: GeoJsonLngLat = (float(v_node["x"]), float(v_node["y"]))
+    edge_data = graph[u][v][key]
+    raw_pts = _extract_raw_edge_points(edge_data.get("geometry"))
+    if len(raw_pts) < 2:
+        return (u_coord, v_coord)
+    return _orient_edge_coordinates(raw_pts, u_coord, v_coord)
 
 
 def _point_to_segment_distance_m(
@@ -255,15 +349,7 @@ def _build_site_index(site_id: str) -> _SiteGraphIndex:
         if speed_kph > max_speed:
             max_speed = speed_kph
 
-        raw_geom = edge_data.get("geometry")
-        parsed_geom = (
-            _parse_wkt_linestring(str(raw_geom), u_coord)
-            if isinstance(raw_geom, str)
-            else ()
-        )
-        edge_geometries[(u, v, key)] = (
-            parsed_geom if len(parsed_geom) >= 2 else (u_coord, v_coord)
-        )
+        edge_geometries[(u, v, key)] = extract_edge_coordinates(graph, u, v, key)
 
     sccs = list(nx.strongly_connected_components(graph))
     if sccs:
@@ -552,8 +638,11 @@ def _reconstruct_route_from_nodes(
     total_length_m = 0.0
     total_eta_s = 0.0
     first_node = base_graph.nodes[node_path[0]]
-    coords: list[GeoJsonLngLat] = [(first_node["x"], first_node["y"])]
+    coords: list[GeoJsonLngLat] = []
     chosen_edges: list[tuple[int, int, int]] = []
+
+    if len(node_path) == 1:
+        coords.append((float(first_node["x"]), float(first_node["y"])))
 
     for idx in range(len(node_path) - 1):
         u = node_path[idx]
@@ -572,8 +661,11 @@ def _reconstruct_route_from_nodes(
         total_length_m += float(best_data["length"])
         total_eta_s += float(best_data["travel_time"])
 
-        for pt in index.edge_geometries[(u, v, best_key)][1:]:
-            if pt != coords[-1]:
+        edge_pts = index.edge_geometries.get((u, v, best_key))
+        if not edge_pts:
+            edge_pts = extract_edge_coordinates(base_graph, u, v, best_key)
+        for pt in edge_pts:
+            if not coords or not _coords_close(pt, coords[-1]):
                 coords.append(pt)
 
     return ComputedRouteResult(

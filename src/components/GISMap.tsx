@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
-import { getMarkerSvgHtml } from './icons/SvgIcons';
-import { closestPointIndexOnPolyline, polylineMidpoint } from '../utils/geo';
+import { getMarkerSvgHtml, type MarkerIconType } from './icons/SvgIcons';
+import { closestPointIndexOnPolyline } from '../utils/geo';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -213,29 +213,359 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
   );
 }
 
-function interpolateRoute(
-  route: [number, number][],
-  stepsPerSegment = 25
-): [number, number][] {
-  if (route.length === 0) {
-    return [];
+// ── Arc-Length Geometry, Bearing, & Easing Helpers ──
+
+const DEG_TO_RAD = Math.PI / 180;
+const EARTH_RADIUS_M = 6371000;
+
+interface ArcPath {
+  points: [number, number][];
+  cumDistM: number[];
+  segBearings: number[];
+  totalLengthM: number;
+}
+
+interface ArcSample {
+  position: [number, number];
+  bearingDeg: number;
+  traversed: [number, number][];
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function distanceMeters(a: [number, number], b: [number, number]): number {
+  const dLat = (b[0] - a[0]) * DEG_TO_RAD;
+  const midLat = ((a[0] + b[0]) * 0.5) * DEG_TO_RAD;
+  const dLng = (b[1] - a[1]) * DEG_TO_RAD * Math.cos(midLat);
+  return EARTH_RADIUS_M * Math.hypot(dLat, dLng);
+}
+
+function computeBearingDeg(a: [number, number], b: [number, number]): number {
+  const midLat = ((a[0] + b[0]) * 0.5) * DEG_TO_RAD;
+  const dLat = b[0] - a[0];
+  const dLng = (b[1] - a[1]) * Math.cos(midLat);
+  if (Math.abs(dLat) < 1e-12 && Math.abs(dLng) < 1e-12) {
+    return 0;
   }
-  if (route.length === 1) {
-    return [route[0]];
+  return ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
+}
+
+function shortestAngleDelta(fromDeg: number, toDeg: number): number {
+  return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
+}
+
+function lerpBearingDeg(a: number, b: number, t: number): number {
+  return (a + shortestAngleDelta(a, b) * clamp(t, 0, 1) + 360) % 360;
+}
+
+function buildArcPath(rawPoints: ReadonlyArray<[number, number]>): ArcPath {
+  if (rawPoints.length === 0) {
+    return { points: [], cumDistM: [], segBearings: [], totalLengthM: 0 };
   }
-  const points: [number, number][] = [];
-  for (let i = 0; i < route.length - 1; i += 1) {
-    const start = route[i];
-    const end = route[i + 1];
-    for (let j = 0; j <= stepsPerSegment; j += 1) {
-      const t = j / stepsPerSegment;
-      points.push([
-        start[0] + (end[0] - start[0]) * t,
-        start[1] + (end[1] - start[1]) * t,
-      ]);
+  const points: [number, number][] = [rawPoints[0]];
+  for (let i = 1; i < rawPoints.length; i += 1) {
+    const prev = points[points.length - 1];
+    const curr = rawPoints[i];
+    if (distanceMeters(prev, curr) >= 0.4 || i === rawPoints.length - 1) {
+      if (prev[0] !== curr[0] || prev[1] !== curr[1]) {
+        points.push(curr);
+      }
     }
   }
-  return points;
+  const cumDistM: number[] = [0];
+  const segBearings: number[] = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const d = distanceMeters(points[i], points[i + 1]);
+    cumDistM.push(cumDistM[i] + d);
+    segBearings.push(computeBearingDeg(points[i], points[i + 1]));
+  }
+  return {
+    points,
+    cumDistM,
+    segBearings,
+    totalLengthM: cumDistM[cumDistM.length - 1] ?? 0,
+  };
+}
+
+function sampleArcPathAtDistance(arc: ArcPath, targetDistM: number): ArcSample {
+  if (arc.points.length === 0) {
+    return { position: [0, 0], bearingDeg: 0, traversed: [] };
+  }
+  if (arc.points.length === 1 || arc.totalLengthM <= 0) {
+    return {
+      position: arc.points[0],
+      bearingDeg: arc.segBearings[0] ?? 0,
+      traversed: [arc.points[0]],
+    };
+  }
+
+  const dist = clamp(targetDistM, 0, arc.totalLengthM);
+  let segIdx = arc.segBearings.length - 1;
+  for (let i = 0; i < arc.segBearings.length; i += 1) {
+    if (dist <= arc.cumDistM[i + 1]) {
+      segIdx = i;
+      break;
+    }
+  }
+
+  const segStartDist = arc.cumDistM[segIdx];
+  const segEndDist = arc.cumDistM[segIdx + 1];
+  const segLen = segEndDist - segStartDist;
+  const localT = segLen > 0 ? clamp((dist - segStartDist) / segLen, 0, 1) : 0;
+
+  const pA = arc.points[segIdx];
+  const pB = arc.points[segIdx + 1];
+  const position: [number, number] = [
+    pA[0] + (pB[0] - pA[0]) * localT,
+    pA[1] + (pB[1] - pA[1]) * localT,
+  ];
+
+  // Blend bearing softly near segment junctions so turns look fluid
+  let bearingDeg = arc.segBearings[segIdx];
+  const cornerBlendM = Math.min(14, segLen * 0.35);
+  const distFromStart = dist - segStartDist;
+  const distToEnd = segEndDist - dist;
+
+  if (segIdx > 0 && cornerBlendM > 0 && distFromStart < cornerBlendM) {
+    const prevBearing = arc.segBearings[segIdx - 1];
+    const midBearing = lerpBearingDeg(prevBearing, bearingDeg, 0.5);
+    bearingDeg = lerpBearingDeg(midBearing, bearingDeg, distFromStart / cornerBlendM);
+  } else if (
+    segIdx < arc.segBearings.length - 1 &&
+    cornerBlendM > 0 &&
+    distToEnd < cornerBlendM
+  ) {
+    const nextBearing = arc.segBearings[segIdx + 1];
+    const midBearing = lerpBearingDeg(bearingDeg, nextBearing, 0.5);
+    bearingDeg = lerpBearingDeg(midBearing, bearingDeg, distToEnd / cornerBlendM);
+  }
+
+  const traversed: [number, number][] = arc.points.slice(0, segIdx + 1);
+  const last = traversed[traversed.length - 1];
+  if (!last || last[0] !== position[0] || last[1] !== position[1]) {
+    traversed.push(position);
+  }
+
+  return { position, bearingDeg, traversed };
+}
+
+function sampleArcPathAtFraction(arc: ArcPath, fraction: number): ArcSample {
+  return sampleArcPathAtDistance(arc, arc.totalLengthM * clamp(fraction, 0, 1));
+}
+
+function mapOriginalIndexToArcDistance(
+  originalPath: ReadonlyArray<[number, number]>,
+  targetIdx: number,
+  arc: ArcPath
+): number {
+  if (arc.points.length === 0 || originalPath.length === 0) {
+    return 0;
+  }
+  const safeIdx = clamp(targetIdx, 0, originalPath.length - 1);
+  const targetPt = originalPath[safeIdx];
+  let bestArcIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < arc.points.length; i += 1) {
+    const d = distanceMeters(arc.points[i], targetPt);
+    if (d < bestDist) {
+      bestDist = d;
+      bestArcIdx = i;
+    }
+  }
+  return arc.cumDistM[bestArcIdx] ?? 0;
+}
+
+/** Smooth trapezoidal velocity profile: smooth accel, constant cruise speed, smooth decel. */
+function easeTrapezoid(t: number, accelFrac = 0.14): number {
+  const x = clamp(t, 0, 1);
+  const a = clamp(accelFrac, 0.05, 0.45);
+  const norm = 1 - a;
+  if (x < a) {
+    return (x * x) / (2 * a * norm);
+  }
+  if (x > 1 - a) {
+    const r = 1 - x;
+    return 1 - (r * r) / (2 * a * norm);
+  }
+  return (x - a * 0.5) / norm;
+}
+
+/** Cubic emergency deceleration curve: starts at active speed and smoothly brakes to zero. */
+function easeOutCubic(t: number): number {
+  const x = 1 - clamp(t, 0, 1);
+  return 1 - x * x * x;
+}
+
+function hashRouteBounds(pts: ReadonlyArray<[number, number]>): string {
+  if (pts.length === 0) return 'empty';
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const [lat, lng] of pts) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  return `${pts.length}:${minLat.toFixed(4)},${minLng.toFixed(4)}-${maxLat.toFixed(4)},${maxLng.toFixed(4)}@${first[0].toFixed(4)},${first[1].toFixed(4)}>${last[0].toFixed(4)},${last[1].toFixed(4)}`;
+}
+
+// ── Screen-Space Collision-Safe Route Label Placement ──
+
+interface ScreenBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function boxesIntersect(a: ScreenBox, b: ScreenBox, pad = 0): boolean {
+  return !(
+    a.right + pad <= b.left ||
+    a.left - pad >= b.right ||
+    a.bottom + pad <= b.top ||
+    a.top - pad >= b.bottom
+  );
+}
+
+function estimatePillSize(text: string, isPrimary: boolean): [number, number] {
+  const charW = isPrimary ? 7.4 : 6.9;
+  const width = clamp(Math.round(text.length * charW + 34), 124, 360);
+  const height = isPrimary ? 30 : 28;
+  return [width, height];
+}
+
+function computeCollisionSafePillPosition(
+  leafletMap: L.Map,
+  arc: ArcPath,
+  fallbackPos: [number, number],
+  text: string,
+  isPrimary: boolean,
+  containerSize: L.Point,
+  hudObstacles: ScreenBox[],
+  markerObstacles: ScreenBox[],
+  placedPills: ScreenBox[],
+  preferPerpSign: 1 | -1
+): { latLng: [number, number]; box: ScreenBox } {
+  const [pillW, pillH] = estimatePillSize(text, isPrimary);
+  const midSample = sampleArcPathAtFraction(arc, 0.5);
+  const defaultLatLng = arc.points.length >= 2 ? midSample.position : fallbackPos;
+  const defaultPt = leafletMap.latLngToContainerPoint(defaultLatLng);
+
+  const W = containerSize.x;
+  const H = containerSize.y;
+  const makeBox = (cx: number, cy: number): ScreenBox => ({
+    left: cx - pillW / 2,
+    top: cy - pillH / 2,
+    right: cx + pillW / 2,
+    bottom: cy + pillH / 2,
+  });
+
+  if (W < 200 || H < 200 || arc.points.length < 2) {
+    return { latLng: defaultLatLng, box: makeBox(defaultPt.x, defaultPt.y) };
+  }
+
+  // Only clamp/shift inside viewport if route midpoint is roughly within visible frame
+  const isMidNearScreen =
+    defaultPt.x >= -100 &&
+    defaultPt.x <= W + 100 &&
+    defaultPt.y >= -100 &&
+    defaultPt.y <= H + 100;
+
+  if (!isMidNearScreen) {
+    return { latLng: defaultLatLng, box: makeBox(defaultPt.x, defaultPt.y) };
+  }
+
+  const fractions = [0.5, 0.42, 0.58, 0.34, 0.66];
+  const perpOffsets = [
+    0,
+    preferPerpSign * 26,
+    -preferPerpSign * 26,
+    preferPerpSign * 44,
+    -preferPerpSign * 44,
+  ];
+
+  const safeMinX = Math.min(W / 2, pillW / 2 + 12);
+  const safeMaxX = Math.max(W / 2, W - pillW / 2 - 12);
+  const safeMinY = Math.min(H / 2, 114 + pillH / 2);
+  const safeMaxY = Math.max(H / 2, H - 84 - pillH / 2);
+
+  let bestScore = Infinity;
+  let bestCx = defaultPt.x;
+  let bestCy = defaultPt.y;
+
+  for (const frac of fractions) {
+    const sample = sampleArcPathAtFraction(arc, frac);
+    const pt = leafletMap.latLngToContainerPoint(sample.position);
+    const ahead = sampleArcPathAtFraction(arc, Math.min(1, frac + 0.03));
+    const behind = sampleArcPathAtFraction(arc, Math.max(0, frac - 0.03));
+    const pAhead = leafletMap.latLngToContainerPoint(ahead.position);
+    const pBehind = leafletMap.latLngToContainerPoint(behind.position);
+
+    let tx = pAhead.x - pBehind.x;
+    let ty = pAhead.y - pBehind.y;
+    const tLen = Math.hypot(tx, ty);
+    if (tLen > 1e-3) {
+      tx /= tLen;
+      ty /= tLen;
+    } else {
+      tx = 1;
+      ty = 0;
+    }
+    const nx = -ty;
+    const ny = tx;
+
+    for (const perpPx of perpOffsets) {
+      const cx = pt.x + nx * perpPx;
+      const cy = pt.y + ny * perpPx;
+      const box = makeBox(cx, cy);
+
+      let score = Math.abs(frac - 0.5) * 140 + Math.abs(perpPx) * 1.1;
+
+      if (box.left < 12) score += 10000 + (12 - box.left) * 80;
+      if (box.right > W - 12) score += 10000 + (box.right - (W - 12)) * 80;
+      if (box.top < 114) score += 10000 + (114 - box.top) * 80;
+      if (box.bottom > H - 84) score += 10000 + (box.bottom - (H - 84)) * 80;
+
+      for (const hud of hudObstacles) {
+        if (boxesIntersect(box, hud, 6)) {
+          score += 6500;
+        }
+      }
+      for (const mk of markerObstacles) {
+        if (boxesIntersect(box, mk, 4)) {
+          score += 3600;
+        }
+      }
+      for (const prevPill of placedPills) {
+        if (boxesIntersect(box, prevPill, 12)) {
+          score += 14000;
+        }
+      }
+
+      if (score < bestScore) {
+        bestScore = score;
+        bestCx = cx;
+        bestCy = cy;
+      }
+    }
+  }
+
+  // Soft-clamp final center inside HUD-safe screen bounds if route fits inside container
+  const clampedCx = W > pillW + 28 ? clamp(bestCx, safeMinX, safeMaxX) : bestCx;
+  const clampedCy = H > 230 ? clamp(bestCy, safeMinY, safeMaxY) : bestCy;
+  const resolvedBox = makeBox(clampedCx, clampedCy);
+  const resolvedLatLng = leafletMap.containerPointToLatLng(L.point(clampedCx, clampedCy));
+
+  return {
+    latLng: [resolvedLatLng.lat, resolvedLatLng.lng],
+    box: resolvedBox,
+  };
 }
 
 function createIcon(html: string, size: [number, number] = [46, 46]) {
@@ -245,6 +575,58 @@ function createIcon(html: string, size: [number, number] = [46, 46]) {
     iconSize: size,
     iconAnchor: [size[0] / 2, size[1] / 2],
   });
+}
+
+function buildVehicleMarkerHtml({
+  iconType,
+  borderColor,
+  shadowColor,
+  chevronColor,
+  initialHeadingDeg,
+  isMoving,
+  isHalted,
+}: {
+  iconType: MarkerIconType;
+  borderColor: string;
+  shadowColor: string;
+  chevronColor: string;
+  initialHeadingDeg: number;
+  isMoving: boolean;
+  isHalted: boolean;
+}): string {
+  return `
+    <div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;cursor:pointer">
+      ${
+        isHalted
+          ? `
+        <div data-stop-ring="outer" style="position:absolute;inset:-4px;border-radius:50%;border:2.5px solid #ef4444;animation:sonar-ring 1.6s cubic-bezier(0,0.2,0.8,1) infinite;pointer-events:none"></div>
+        <div data-stop-ring="inner" style="position:absolute;inset:1px;border-radius:50%;border:2px solid #f59e0b;animation:hazard-beacon-strobe 1.1s ease-in-out infinite;pointer-events:none"></div>
+        <div style="position:absolute;top:-28px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#991b1b,#b45309);color:#ffffff;font-size:9px;font-weight:900;padding:2px 8px;border-radius:6px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 3px 12px rgba(153,27,27,0.45);border:1px solid #fde68a;z-index:30;pointer-events:none">
+          STOPPED (BUFFER)
+        </div>
+      `
+          : ''
+      }
+      <div data-heading-el="vehicle" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;transform:rotate(${initialHeadingDeg.toFixed(1)}deg);will-change:transform">
+        <svg width="54" height="54" viewBox="0 0 54 54" fill="none" style="position:absolute;inset:-5px;pointer-events:none">
+          <path d="M27 1 L32 8 H22 Z" fill="${chevronColor}" stroke="#0f172a" stroke-width="1" stroke-linejoin="round" />
+        </svg>
+        <div style="width:42px;height:42px;border-radius:50%;background:white;border:3px solid ${borderColor};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${shadowColor};position:relative">
+          ${getMarkerSvgHtml(iconType, borderColor, 24, { directional: true })}
+        </div>
+      </div>
+      ${
+        isMoving
+          ? `<div style="position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:${borderColor};animation:ping 1s infinite;pointer-events:none;z-index:20"></div>`
+          : ''
+      }
+      ${
+        isHalted
+          ? `<div class="animate-hazard-strobe" style="position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ef4444;border:1.5px solid #fde68a;box-shadow:0 0 10px #f59e0b;pointer-events:none;z-index:20"></div>`
+          : ''
+      }
+    </div>
+  `;
 }
 
 const tooltipOpts: L.TooltipOptions = {
@@ -273,27 +655,30 @@ export default function GISMap() {
   const basemapLayerRef = useRef<L.LayerGroup | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
-  const activeIntervalsRef = useRef<number[]>([]);
+  const activeRafIdsRef = useRef<number[]>([]);
   const activeTimeoutsRef = useRef<number[]>([]);
   const autoOpenedIncidentRef = useRef<string | null>(null);
+  const lastFittedSignatureRef = useRef<string | null>(null);
+  const repositionLabelsRef = useRef<(() => void) | null>(null);
+  const openImpactReportRef = useRef(openImpactReport);
+  openImpactReportRef.current = openImpactReport;
+
+  const primaryStateRef = useRef<{
+    scenarioKey: string;
+    pathHash: string;
+    distanceM: number;
+    bearingDeg: number;
+    haltedAtKey: string | null;
+  } | null>(null);
+
+  const backupCompletedKeyRef = useRef<string | null>(null);
+
   const [mapReady, setMapReady] = useState(false);
+  const [hasNonZeroSize, setHasNonZeroSize] = useState(false);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>('satellite');
   const [isNarrowMap, setIsNarrowMap] = useState(false);
-
-  // Monitor map canvas width so SlopeDisplacementPanel defaults compact on narrow viewports
-  useEffect(() => {
-    const container = mapRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') {
-      return undefined;
-    }
-    const checkWidth = () => {
-      setIsNarrowMap(container.clientWidth > 0 && container.clientWidth < 680);
-    };
-    checkWidth();
-    const ro = new ResizeObserver(checkWidth);
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, []);
+  const isNarrowMapRef = useRef(false);
+  isNarrowMapRef.current = isNarrowMap;
 
   // Initialize Leaflet Map cleanly (StrictMode-safe cleanup)
   useEffect(() => {
@@ -321,6 +706,7 @@ export default function GISMap() {
 
     return () => {
       setMapReady(false);
+      lastFittedSignatureRef.current = null;
       map.remove();
       mapInstance.current = null;
       basemapLayerRef.current = null;
@@ -328,6 +714,50 @@ export default function GISMap() {
       routeLayerRef.current = null;
     };
   }, []);
+
+  // ResizeObserver: invalidates Leaflet tiles smoothly on AI Logs drawer collapse/expand
+  // and keeps SlopeDisplacementPanel compact state + label placement synchronized.
+  useEffect(() => {
+    const container = mapRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    let rafId: number | null = null;
+    const syncContainerLayout = () => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      setIsNarrowMap(w > 0 && w < 680);
+      if (w > 0 && h > 0) {
+        setHasNonZeroSize(true);
+      }
+      if (mapInstance.current) {
+        mapInstance.current.invalidateSize({ animate: false });
+      }
+      repositionLabelsRef.current?.();
+    };
+
+    const handleResize = () => {
+      syncContainerLayout();
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          syncContainerLayout();
+        });
+      }
+    };
+
+    syncContainerLayout();
+    const ro = new ResizeObserver(handleResize);
+    ro.observe(container);
+
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      ro.disconnect();
+    };
+  }, [mapReady]);
 
   // Sync Satellite (Esri World Imagery + Labels) vs Dark Tactical (Esri World Dark Gray Canvas + Reference)
   useEffect(() => {
@@ -361,21 +791,107 @@ export default function GISMap() {
   // Reset auto-open impact report tracker on new scenario/incident
   useEffect(() => {
     autoOpenedIncidentRef.current = null;
+    primaryStateRef.current = null;
+    backupCompletedKeyRef.current = null;
   }, [activeScenario.id, liveSession.incidentId]);
 
-  // Smooth camera pan on scenario change
-  useEffect(() => {
-    if (mapReady && mapInstance.current) {
-      mapInstance.current.flyTo(
-        activeScenario.map.center,
-        activeScenario.map.zoom,
-        {
-          duration: 1.5,
-          easeLinearity: 0.25,
-        }
-      );
+  // Derive active routes & hazards once so both bounds framing and rendering stay consistent
+  const isLive = engineMode === 'live';
+  const primaryPath =
+    isLive &&
+    liveSession.livePrimaryRoute &&
+    liveSession.livePrimaryRoute.length >= 2
+      ? liveSession.livePrimaryRoute
+      : activeScenario.map.primaryRoute.path;
+
+  const alternatePath =
+    isLive &&
+    liveSession.liveAlternateRoute &&
+    liveSession.liveAlternateRoute.length >= 2
+      ? liveSession.liveAlternateRoute
+      : activeScenario.map.alternateRoute.path;
+
+  const hazardsToRender =
+    isLive && liveSession.injectedHazards.length > 0
+      ? liveSession.injectedHazards
+      : null;
+
+  const showAlternateRoute =
+    state.step >= 4 || (isLive && state.step >= 3 && Boolean(liveSession.liveAlternateRoute));
+
+  const { boundsPoints, boundsSignature } = useMemo(() => {
+    const { map } = activeScenario;
+    const pts: [number, number][] = [
+      map.depot.position,
+      ...map.sectors.map((s) => s.position),
+      ...primaryPath,
+    ];
+    if (state.step < 3) {
+      pts.push(map.blockingVehicle.position);
+    } else if (hazardsToRender) {
+      for (const h of hazardsToRender) {
+        pts.push(h.position);
+      }
+    } else {
+      pts.push(map.blockingVehicle.crashPosition);
     }
-  }, [activeScenario.id, mapReady]);
+    if (showAlternateRoute && alternatePath.length >= 2) {
+      pts.push(...alternatePath);
+    }
+
+    const hazardSig =
+      state.step >= 3
+        ? hazardsToRender
+          ? hazardsToRender
+              .map((h) => `${h.position[0].toFixed(4)},${h.position[1].toFixed(4)}`)
+              .join('|')
+          : `${map.blockingVehicle.crashPosition[0].toFixed(4)},${map.blockingVehicle.crashPosition[1].toFixed(4)}`
+        : '';
+
+    const sig = [
+      activeScenario.id,
+      state.step >= 3 ? 'blocked' : 'clear',
+      showAlternateRoute ? 'alt-on' : 'alt-off',
+      hashRouteBounds(primaryPath),
+      showAlternateRoute ? hashRouteBounds(alternatePath) : '',
+      hazardSig,
+    ].join('::');
+
+    return { boundsPoints: pts, boundsSignature: sig };
+  }, [
+    activeScenario,
+    alternatePath,
+    hazardsToRender,
+    primaryPath,
+    showAlternateRoute,
+    state.step,
+  ]);
+
+  // Padded fitBounds framing when scenario initializes, blockage occurs, or bypass route arrives
+  useEffect(() => {
+    const leafletMap = mapInstance.current;
+    const container = mapRef.current;
+    if (!mapReady || !leafletMap || !container || !hasNonZeroSize) {
+      return;
+    }
+    if (lastFittedSignatureRef.current === boundsSignature) {
+      return;
+    }
+
+    const bounds = L.latLngBounds(boundsPoints);
+    if (!bounds.isValid()) {
+      return;
+    }
+
+    lastFittedSignatureRef.current = boundsSignature;
+    leafletMap.invalidateSize({ animate: false });
+    leafletMap.fitBounds(bounds, {
+      paddingTopLeft: [48, 108],
+      paddingBottomRight: [48, 96],
+      maxZoom: 15,
+      animate: true,
+    });
+  }, [boundsPoints, boundsSignature, hasNonZeroSize, mapReady]);
 
   // Register imperative Leaflet click listener only while hazard inject mode is active
   useEffect(() => {
@@ -408,39 +924,29 @@ export default function GISMap() {
     mapReady,
   ]);
 
-  // Render markers, sectors, live/offline polylines, and vehicle animations
+  // Render markers, sectors, live/offline polylines, collision-safe route labels, and RAF vehicle animations
   useEffect(() => {
-    activeIntervalsRef.current.forEach(window.clearInterval);
-    activeIntervalsRef.current = [];
+    activeRafIdsRef.current.forEach(window.cancelAnimationFrame);
+    activeRafIdsRef.current = [];
     activeTimeoutsRef.current.forEach(window.clearTimeout);
     activeTimeoutsRef.current = [];
 
+    const leafletMap = mapInstance.current;
     const layers = layerGroupRef.current;
     const routeLayers = routeLayerRef.current;
-    if (!mapReady || !layers || !routeLayers) {
+    if (!mapReady || !leafletMap || !layers || !routeLayers) {
       return undefined;
     }
 
+    let isCancelled = false;
     layers.clearLayers();
     routeLayers.clearLayers();
 
+    if (state.step < 4) {
+      backupCompletedKeyRef.current = null;
+    }
+
     const { map } = activeScenario;
-    const isLive = engineMode === 'live';
-
-    const primaryPath =
-      isLive &&
-      liveSession.livePrimaryRoute &&
-      liveSession.livePrimaryRoute.length >= 2
-        ? liveSession.livePrimaryRoute
-        : map.primaryRoute.path;
-
-    const alternatePath =
-      isLive &&
-      liveSession.liveAlternateRoute &&
-      liveSession.liveAlternateRoute.length >= 2
-        ? liveSession.liveAlternateRoute
-        : map.alternateRoute.path;
-
     const primaryLabelText =
       isLive && liveSession.livePrimaryRouteLabel
         ? liveSession.livePrimaryRouteLabel
@@ -457,17 +963,14 @@ export default function GISMap() {
     const isStagingExtraction =
       isLive && liveSession.liveContingencyType === 'staging_extraction';
 
-    const hazardsToRender =
-      isLive && liveSession.injectedHazards.length > 0
-        ? liveSession.injectedHazards
-        : null;
     const primaryHazardPos = hazardsToRender
       ? hazardsToRender[hazardsToRender.length - 1].position
       : map.blockingVehicle.crashPosition;
 
-    const computedCrashIdx = hazardsToRender
-      ? closestPointIndexOnPolyline(primaryPath, primaryHazardPos)
-      : Math.min(13, Math.max(1, primaryPath.length - 1));
+    const computedCrashIdx =
+      primaryPath.length >= 2
+        ? closestPointIndexOnPolyline(primaryPath, primaryHazardPos)
+        : 0;
     const crashIdx = Math.max(
       1,
       Math.min(primaryPath.length - 1, computedCrashIdx)
@@ -486,15 +989,13 @@ export default function GISMap() {
       Math.max(1, map.primaryResponderDriveToIndex)
     );
 
-    const primaryMidLabelPos =
-      isLive && liveSession.livePrimaryRoute
-        ? polylineMidpoint(primaryPath) ?? map.primaryRoute.labelPosition
-        : map.primaryRoute.labelPosition;
+    const primaryArc = buildArcPath(primaryPath);
+    const alternateArc = buildArcPath(alternatePath);
 
-    const alternateMidLabelPos =
-      isLive && liveSession.liveAlternateRoute
-        ? polylineMidpoint(alternatePath) ?? map.alternateRoute.labelPosition
-        : map.alternateRoute.labelPosition;
+    let primaryLabelMarker: L.Marker | null = null;
+    let primaryLabelPillText = primaryLabelText;
+    let alternateLabelMarker: L.Marker | null = null;
+    let alternateLabelPillText = alternateLabelText;
 
     // ── Primary Route Rendering ──
     if (state.step < 3) {
@@ -513,9 +1014,16 @@ export default function GISMap() {
         lineCap: 'round',
       }).addTo(routeLayers);
 
-      L.marker(primaryMidLabelPos, {
+      const initialMid =
+        primaryArc.points.length >= 2
+          ? sampleArcPathAtFraction(primaryArc, 0.5).position
+          : map.primaryRoute.labelPosition;
+
+      primaryLabelPillText = primaryLabelText;
+      primaryLabelMarker = L.marker(initialMid, {
+        interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${primaryLabelText}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${primaryLabelText}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
@@ -588,17 +1096,22 @@ export default function GISMap() {
         }).addTo(routeLayers);
       }
 
-      L.marker(primaryMidLabelPos, {
+      const blockedMid =
+        primaryArc.points.length >= 2
+          ? sampleArcPathAtFraction(primaryArc, 0.5).position
+          : map.primaryRoute.labelPosition;
+
+      primaryLabelPillText = map.primaryRoute.blockedLabel;
+      primaryLabelMarker = L.marker(blockedMid, {
+        interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="background:#fee2e2;color:#dc2626;border:2px solid #ef4444;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(220,38,38,0.25)">${map.primaryRoute.blockedLabel}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:#fee2e2;color:#dc2626;border:2px solid #ef4444;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(220,38,38,0.25)">${map.primaryRoute.blockedLabel}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
     }
 
     // ── Alternate Route (Live renders proposed bypass at Step >= 3 so reject_replan updates visibly) ──
-    const showAlternateRoute =
-      state.step >= 4 || (isLive && state.step >= 3 && Boolean(liveSession.liveAlternateRoute));
     if (showAlternateRoute && alternatePath.length >= 2) {
       const altStrokeColor = isAerialRoute
         ? '#06b6d4'
@@ -649,13 +1162,148 @@ export default function GISMap() {
         dashArray: altDash,
       }).addTo(routeLayers);
 
-      L.marker(alternateMidLabelPos, {
+      const altMid =
+        alternateArc.points.length >= 2
+          ? sampleArcPathAtFraction(alternateArc, 0.5).position
+          : map.alternateRoute.labelPosition;
+
+      alternateLabelPillText = altLabelFull;
+      alternateLabelMarker = L.marker(altMid, {
+        interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="background:${altPillBg};color:${altPillFg};border:2px solid ${altStrokeColor};padding:4px 12px;border-radius:16px;font-size:11px;font-weight:900;letter-spacing:0.6px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.28)">${altLabelFull}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:${altPillBg};color:${altPillFg};border:2px solid ${altStrokeColor};padding:4px 12px;border-radius:16px;font-size:11px;font-weight:900;letter-spacing:0.6px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.28)">${altLabelFull}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
     }
+
+    // ── Collision-Safe Route Capsule Placement & Viewport Sync ──
+    const repositionLabels = () => {
+      if (isCancelled) return;
+      const containerSize = leafletMap.getSize();
+      const W = containerSize.x;
+      const H = containerSize.y;
+
+      const markerObstacles: ScreenBox[] = [];
+      const addMarkerObstacle = (pos: [number, number], rx = 28, ry = 26) => {
+        const pt = leafletMap.latLngToContainerPoint(pos);
+        markerObstacles.push({
+          left: pt.x - rx,
+          top: pt.y - ry,
+          right: pt.x + rx,
+          bottom: pt.y + ry,
+        });
+      };
+
+      for (const s of map.sectors) {
+        addMarkerObstacle(s.position, 32, 32);
+      }
+      addMarkerObstacle(map.depot.position, 28, 28);
+      if (state.step >= 3) {
+        if (hazardsToRender) {
+          for (const haz of hazardsToRender) {
+            addMarkerObstacle(haz.position, 36, 36);
+          }
+        } else {
+          addMarkerObstacle(map.blockingVehicle.crashPosition, 36, 36);
+        }
+      } else {
+        addMarkerObstacle(map.blockingVehicle.position, 26, 26);
+      }
+
+      const hudObstacles: ScreenBox[] = [
+        { left: 0, top: 0, right: W, bottom: 114 },
+        { left: 0, top: Math.max(0, H - 84), right: W, bottom: H },
+        {
+          left: Math.max(0, W - 185),
+          top: Math.max(0, H - 205),
+          right: W,
+          bottom: H,
+        },
+      ];
+      if (state.step >= 1) {
+        hudObstacles.push({
+          left: 0,
+          top: Math.max(0, H - (isNarrowMapRef.current ? 124 : 230)),
+          right: 242,
+          bottom: H,
+        });
+      }
+
+      const placedPills: ScreenBox[] = [];
+
+      // Active corridor pill gets first claim to the cleanest visual midpoint
+      if (state.step >= 4 && alternateLabelMarker) {
+        const altPlaced = computeCollisionSafePillPosition(
+          leafletMap,
+          alternateArc,
+          map.alternateRoute.labelPosition,
+          alternateLabelPillText,
+          false,
+          containerSize,
+          hudObstacles,
+          markerObstacles,
+          placedPills,
+          -1
+        );
+        alternateLabelMarker.setLatLng(altPlaced.latLng);
+        placedPills.push(altPlaced.box);
+
+        if (primaryLabelMarker) {
+          const priPlaced = computeCollisionSafePillPosition(
+            leafletMap,
+            primaryArc,
+            map.primaryRoute.labelPosition,
+            primaryLabelPillText,
+            true,
+            containerSize,
+            hudObstacles,
+            markerObstacles,
+            placedPills,
+            1
+          );
+          primaryLabelMarker.setLatLng(priPlaced.latLng);
+          placedPills.push(priPlaced.box);
+        }
+      } else {
+        if (primaryLabelMarker) {
+          const priPlaced = computeCollisionSafePillPosition(
+            leafletMap,
+            primaryArc,
+            map.primaryRoute.labelPosition,
+            primaryLabelPillText,
+            true,
+            containerSize,
+            hudObstacles,
+            markerObstacles,
+            placedPills,
+            1
+          );
+          primaryLabelMarker.setLatLng(priPlaced.latLng);
+          placedPills.push(priPlaced.box);
+        }
+        if (alternateLabelMarker) {
+          const altPlaced = computeCollisionSafePillPosition(
+            leafletMap,
+            alternateArc,
+            map.alternateRoute.labelPosition,
+            alternateLabelPillText,
+            false,
+            containerSize,
+            hudObstacles,
+            markerObstacles,
+            placedPills,
+            -1
+          );
+          alternateLabelMarker.setLatLng(altPlaced.latLng);
+          placedPills.push(altPlaced.box);
+        }
+      }
+    };
+
+    repositionLabelsRef.current = repositionLabels;
+    repositionLabels();
+    leafletMap.on('moveend zoomend', repositionLabels);
 
     // ── Sectors (SVG Markers & Sonar Ripple) ──
     map.sectors.forEach((sector) => {
@@ -668,18 +1316,18 @@ export default function GISMap() {
             <div style="position:absolute;width:60px;height:60px;border-radius:50%;border:2.5px solid #ef4444;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) infinite;opacity:0.8"></div>
             <div style="position:absolute;width:90px;height:90px;border-radius:50%;border:1.5px solid #ef4444;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) 0.6s infinite;opacity:0.4"></div>
             <div style="width:46px;height:46px;border-radius:50%;background:#fef2f2;border:3px solid #ef4444;display:flex;align-items:center;justify-content:center;box-shadow:0 0 25px rgba(239,68,68,0.6);cursor:pointer;position:relative;z-index:10">
-              ${getMarkerSvgHtml('hazard', '#dc2626', 22)}
+              ${getMarkerSvgHtml('hazard', '#dc2626', 24)}
             </div>
           </div>`;
       } else if (sector.isHazardZone) {
         sectorHtml = `
           <div style="width:42px;height:42px;border-radius:50%;background:white;border:2.5px solid #a8a29e;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.12);cursor:pointer">
-            ${getMarkerSvgHtml(sector.iconType || 'shield', '#78716c', 20)}
+            ${getMarkerSvgHtml(sector.iconType || 'shield', '#78716c', 22)}
           </div>`;
       } else {
         sectorHtml = `
           <div style="width:42px;height:42px;border-radius:50%;background:white;border:2.5px solid #10b981;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(16,185,129,0.25);cursor:pointer">
-            ${getMarkerSvgHtml(sector.iconType || 'shield', '#059669', 20)}
+            ${getMarkerSvgHtml(sector.iconType || 'shield', '#059669', 22)}
           </div>`;
       }
 
@@ -703,7 +1351,7 @@ export default function GISMap() {
                 (item) => `
               <div style="display:flex;align-items:flex-start;gap:7px;font-size:12px;font-weight:600;color:${isHazardActive ? '#fecaca' : '#e2e8f0'}">
                 <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:${isHazardActive ? 'rgba(220,38,38,0.22)' : 'rgba(148,163,184,0.18)'};flex-shrink:0;margin-top:1px">
-                  ${getMarkerSvgHtml(isHazardActive ? 'hazard' : 'shield', isHazardActive ? '#f87171' : '#94a3b8', 11)}
+                  ${getMarkerSvgHtml(isHazardActive ? 'hazard' : 'shield', isHazardActive ? '#f87171' : '#94a3b8', 12)}
                 </span>
                 <span style="line-height:1.35">${item}</span>
               </div>
@@ -726,7 +1374,7 @@ export default function GISMap() {
     // ── Depot HQ ──
     const depotIconHtml = `
       <div style="width:44px;height:44px;border-radius:50%;background:white;border:2.5px solid #6366f1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(99,102,241,0.3);cursor:pointer">
-        ${getMarkerSvgHtml(map.depot.iconType, '#4f46e5', 22)}
+        ${getMarkerSvgHtml(map.depot.iconType, '#4f46e5', 24)}
       </div>
     `;
     L.marker(map.depot.position, { icon: createIcon(depotIconHtml, [44, 44]) })
@@ -748,7 +1396,7 @@ export default function GISMap() {
           <div style="position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center;cursor:pointer">
             <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#ef4444;opacity:0.6"></div>
             <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:white;border:3px solid #dc2626;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(220,38,38,0.75);position:relative;z-index:10">
-              ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 26)}
+              ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 28)}
             </div>
             <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#991b1b;color:white;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(0,0,0,0.3)">
               LIVE BLOCK // ${haz.radiusM}M
@@ -772,7 +1420,7 @@ export default function GISMap() {
         <div style="position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center;cursor:pointer">
           <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#ef4444;opacity:0.6"></div>
           <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:white;border:3px solid #dc2626;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(220,38,38,0.75);position:relative;z-index:10">
-            ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 26)}
+            ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 28)}
           </div>
           <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#991b1b;color:white;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(0,0,0,0.3)">
             ${map.blockingVehicle.crashTag || 'INCIDENT // SEVERED'}
@@ -796,7 +1444,7 @@ export default function GISMap() {
     } else {
       const vehicleIconHtml = `
         <div style="width:42px;height:42px;border-radius:50%;background:white;border:2px solid #a8a29e;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.18);cursor:pointer">
-          ${getMarkerSvgHtml(map.blockingVehicle.iconType, '#57534e', 22)}
+          ${getMarkerSvgHtml(map.blockingVehicle.iconType, '#57534e', 24)}
         </div>
       `;
 
@@ -815,77 +1463,228 @@ export default function GISMap() {
         );
     }
 
-    // ── Primary Responder ──
-    const haltPosition = primaryPath[haltIdx] ?? map.depot.position;
+    // ── Primary Responder (RAF Arc-Length Animator + Directional Heading + Stop-Ring) ──
+    const scenarioKey = `${activeScenario.id}:${liveSession.incidentId || 'offline'}`;
+    const primaryPathHash = hashRouteBounds(primaryPath);
+    const driveToDistM = mapOriginalIndexToArcDistance(
+      primaryPath,
+      driveToIndex,
+      primaryArc
+    );
+    const haltDistM = mapOriginalIndexToArcDistance(
+      primaryPath,
+      haltIdx,
+      primaryArc
+    );
+    const haltSample = sampleArcPathAtDistance(primaryArc, haltDistM);
+    const haltPosition =
+      primaryArc.points.length >= 2 ? haltSample.position : primaryPath[haltIdx] ?? map.depot.position;
+
     let pBorder = '#a8a29e';
     let pShadow = 'rgba(0,0,0,0.1)';
+    let pChevron = '#64748b';
     let pStatus = `Standby at ${map.depot.label}`;
     let pColor = '#e2e8f0';
-    let pTag = '';
 
     if (state.step === 2) {
       pBorder = '#3b82f6';
-      pShadow = 'rgba(59,130,246,0.4)';
+      pShadow = 'rgba(59,130,246,0.45)';
+      pChevron = '#2563eb';
       pStatus = `En route via ${primaryLabelText}`;
       pColor = '#93c5fd';
     } else if (state.step >= 3) {
       pBorder = '#f59e0b';
-      pShadow = 'rgba(245,158,11,0.5)';
+      pShadow = 'rgba(245,158,11,0.55)';
+      pChevron = '#dc2626';
       pStatus = 'EMERGENCY BRAKE ENGAGED — Halted safely ahead of hazard';
       pColor = '#fde68a';
-      pTag = `
-        <div style="position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:#92400e;color:white;font-size:9px;font-weight:900;padding:2px 8px;border-radius:5px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 3px 10px rgba(0,0,0,0.25);border:1px solid #fde68a">
-          STOPPED (BUFFER)
-        </div>
-      `;
     }
 
-    const pIconHtml = `
-      <div style="position:relative;width:46px;height:46px;display:flex;align-items:center;justify-content:center;cursor:pointer">
-        ${pTag}
-        <div style="width:44px;height:44px;border-radius:50%;background:white;border:3px solid ${pBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${pShadow};position:relative">
-          ${state.step === 2 ? `<div style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#3b82f6;animation:ping 1s infinite"></div>` : ''}
-          ${state.step >= 3 ? `<div class="animate-hazard-strobe" style="position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b"></div>` : ''}
-          ${getMarkerSvgHtml(map.primaryResponder.iconType, pBorder, 22)}
-        </div>
-      </div>
-    `;
+    const initialPrimaryBearing =
+      state.step >= 3
+        ? haltSample.bearingDeg
+        : primaryArc.segBearings[0] ?? 0;
 
-    const initialPos = state.step >= 3 ? haltPosition : map.depot.position;
-    const primaryMarker = L.marker(initialPos, {
-      icon: createIcon(pIconHtml, [46, 46]),
+    const pIconHtml = buildVehicleMarkerHtml({
+      iconType: map.primaryResponder.iconType,
+      borderColor: pBorder,
+      shadowColor: pShadow,
+      chevronColor: pChevron,
+      initialHeadingDeg: initialPrimaryBearing,
+      isMoving: state.step === 2,
+      isHalted: state.step >= 3,
+    });
+
+    if (state.step < 2) {
+      primaryStateRef.current = null;
+    }
+
+    const startPrimaryPos =
+      state.step >= 3 ? haltPosition : map.depot.position;
+    const primaryMarker = L.marker(startPrimaryPos, {
+      icon: createIcon(pIconHtml, [54, 54]),
     }).addTo(layers);
 
-    if (state.step === 2) {
-      const routeSlice = primaryPath.slice(0, driveToIndex + 1);
-      const interpolated = interpolateRoute(routeSlice, 20);
-      let idx = 0;
-      const iv = window.setInterval(() => {
-        if (idx < interpolated.length) {
-          primaryMarker.setLatLng(interpolated[idx]);
-          idx += 1;
-        } else {
-          window.clearInterval(iv);
+    let primaryHeadingEl: HTMLElement | null = null;
+    const setPrimaryHeading = (deg: number) => {
+      if (!primaryHeadingEl) {
+        primaryHeadingEl =
+          (primaryMarker
+            .getElement()
+            ?.querySelector('[data-heading-el="vehicle"]') as HTMLElement | null) ??
+          null;
+      }
+      if (primaryHeadingEl) {
+        primaryHeadingEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      }
+    };
+
+    if (state.step === 2 && primaryArc.totalLengthM > 0) {
+      const primaryGlowTrail = L.polyline([], {
+        color: '#60a5fa',
+        weight: 11,
+        opacity: 0.3,
+        lineCap: 'round',
+        interactive: false,
+      }).addTo(routeLayers);
+      const primaryCoreTrail = L.polyline([], {
+        color: '#38bdf8',
+        weight: 4.5,
+        opacity: 0.95,
+        lineCap: 'round',
+        interactive: false,
+      }).addTo(routeLayers);
+
+      const durationMs = clamp((driveToDistM / 360) * 1000, 2600, 4800);
+      const startTime = performance.now();
+      let prevTime = startTime;
+      let unwrappedHeading = primaryArc.segBearings[0] ?? 0;
+
+      const stepPrimaryDrive = (now: number) => {
+        if (isCancelled) return;
+        const dtSec = Math.max(0.001, (now - prevTime) / 1000);
+        prevTime = now;
+
+        const t = clamp((now - startTime) / durationMs, 0, 1);
+        const eased = easeTrapezoid(t, 0.14);
+        const currDist = driveToDistM * eased;
+        const sample = sampleArcPathAtDistance(primaryArc, currDist);
+
+        primaryMarker.setLatLng(sample.position);
+        primaryGlowTrail.setLatLngs(sample.traversed);
+        primaryCoreTrail.setLatLngs(sample.traversed);
+
+        const alpha = 1 - Math.exp(-dtSec * 14);
+        unwrappedHeading += shortestAngleDelta(unwrappedHeading, sample.bearingDeg) * alpha;
+        setPrimaryHeading(unwrappedHeading);
+
+        primaryStateRef.current = {
+          scenarioKey,
+          pathHash: primaryPathHash,
+          distanceM: currDist,
+          bearingDeg: unwrappedHeading,
+          haltedAtKey: null,
+        };
+
+        if (t < 1) {
+          const id = window.requestAnimationFrame(stepPrimaryDrive);
+          activeRafIdsRef.current.push(id);
         }
-      }, 25);
-      activeIntervalsRef.current.push(iv);
-    } else if (state.step >= 3) {
-      const brakeSlice = primaryPath.slice(
-        Math.min(driveToIndex, haltIdx),
-        haltIdx + 1
-      );
-      const interpolatedBrake = interpolateRoute(brakeSlice, 15);
-      let idxB = 0;
-      const ivB = window.setInterval(() => {
-        if (idxB < interpolatedBrake.length) {
-          primaryMarker.setLatLng(interpolatedBrake[idxB]);
-          idxB += 1;
-        } else {
-          primaryMarker.setLatLng(haltPosition);
-          window.clearInterval(ivB);
-        }
-      }, 30);
-      activeIntervalsRef.current.push(ivB);
+      };
+
+      const id = window.requestAnimationFrame(stepPrimaryDrive);
+      activeRafIdsRef.current.push(id);
+    } else if (state.step >= 3 && primaryArc.totalLengthM > 0) {
+      const haltKey = `${scenarioKey}:${primaryPathHash}:${haltIdx}`;
+      const prevPrimary = primaryStateRef.current;
+      const alreadyHaltedHere =
+        state.step >= 4 &&
+        prevPrimary?.haltedAtKey === haltKey;
+
+      if (alreadyHaltedHere) {
+        primaryMarker.setLatLng(haltPosition);
+        setPrimaryHeading(prevPrimary.bearingDeg);
+      } else {
+        const defaultBrakeStartM = Math.max(
+          0,
+          Math.min(driveToDistM, haltDistM * 0.78)
+        );
+        const startDistM =
+          prevPrimary &&
+          prevPrimary.scenarioKey === scenarioKey &&
+          prevPrimary.pathHash === primaryPathHash &&
+          prevPrimary.distanceM <= haltDistM
+            ? prevPrimary.distanceM
+            : defaultBrakeStartM;
+
+        const brakeGlowTrail = L.polyline([], {
+          color: '#f59e0b',
+          weight: 10,
+          opacity: 0.28,
+          lineCap: 'round',
+          interactive: false,
+        }).addTo(routeLayers);
+        const brakeCoreTrail = L.polyline([], {
+          color: '#fbbf24',
+          weight: 4,
+          opacity: 0.9,
+          lineCap: 'round',
+          interactive: false,
+        }).addTo(routeLayers);
+
+        const brakeSpanM = Math.max(0, haltDistM - startDistM);
+        const brakeDurationMs = brakeSpanM < 5 ? 450 : clamp(850 + brakeSpanM * 0.8, 900, 1500);
+        const startTime = performance.now();
+        let prevTime = startTime;
+        let unwrappedHeading =
+          prevPrimary &&
+          prevPrimary.scenarioKey === scenarioKey &&
+          prevPrimary.pathHash === primaryPathHash
+            ? prevPrimary.bearingDeg
+            : sampleArcPathAtDistance(primaryArc, startDistM).bearingDeg;
+
+        // Place at initial braking coordinate on frame 0
+        const initBrakeSample = sampleArcPathAtDistance(primaryArc, startDistM);
+        primaryMarker.setLatLng(initBrakeSample.position);
+        setPrimaryHeading(unwrappedHeading);
+
+        const stepPrimaryBrake = (now: number) => {
+          if (isCancelled) return;
+          const dtSec = Math.max(0.001, (now - prevTime) / 1000);
+          prevTime = now;
+
+          const t = clamp((now - startTime) / brakeDurationMs, 0, 1);
+          const eased = easeOutCubic(t);
+          const currDist = startDistM + (haltDistM - startDistM) * eased;
+          const sample = sampleArcPathAtDistance(primaryArc, currDist);
+
+          primaryMarker.setLatLng(sample.position);
+          brakeGlowTrail.setLatLngs(sample.traversed);
+          brakeCoreTrail.setLatLngs(sample.traversed);
+
+          const alpha = 1 - Math.exp(-dtSec * 14);
+          unwrappedHeading += shortestAngleDelta(unwrappedHeading, sample.bearingDeg) * alpha;
+          setPrimaryHeading(unwrappedHeading);
+
+          primaryStateRef.current = {
+            scenarioKey,
+            pathHash: primaryPathHash,
+            distanceM: currDist,
+            bearingDeg: unwrappedHeading,
+            haltedAtKey: t >= 1 ? haltKey : null,
+          };
+
+          if (t < 1) {
+            const id = window.requestAnimationFrame(stepPrimaryBrake);
+            activeRafIdsRef.current.push(id);
+          } else {
+            primaryMarker.setLatLng(haltPosition);
+          }
+        };
+
+        const id = window.requestAnimationFrame(stepPrimaryBrake);
+        activeRafIdsRef.current.push(id);
+      }
     }
 
     primaryMarker.bindTooltip(
@@ -898,7 +1697,7 @@ export default function GISMap() {
       { ...tooltipOpts }
     );
 
-    // ── Backup Responder (Ground Unit, Staging Extraction Squad, or Aerial Helicopter) ──
+    // ── Backup Responder (RAF Arc-Length Bypass Launch + Glowing Trail + Heading Rotation) ──
     const backupIconType = isAerialRoute
       ? 'helicopter'
       : map.backupResponder.iconType === 'helicopter' && isStagingExtraction
@@ -906,6 +1705,7 @@ export default function GISMap() {
           ? 'boat'
           : 'ambulance'
         : map.backupResponder.iconType;
+
     const bBorder =
       state.step >= 4
         ? isAerialRoute
@@ -917,45 +1717,130 @@ export default function GISMap() {
     const bShadow =
       state.step >= 4
         ? isAerialRoute
-          ? 'rgba(6,182,212,0.45)'
+          ? 'rgba(6,182,212,0.5)'
           : isStagingExtraction
-            ? 'rgba(245,158,11,0.45)'
-            : 'rgba(16,185,129,0.4)'
-        : 'rgba(0,0,0,0.1)';
+            ? 'rgba(245,158,11,0.5)'
+            : 'rgba(16,185,129,0.45)'
+        : 'rgba(0,0,0,0.12)';
+    const bTrailGlow = isAerialRoute
+      ? '#22d3ee'
+      : isStagingExtraction
+        ? '#f59e0b'
+        : '#10b981';
+    const bTrailCore = isAerialRoute
+      ? '#67e8f9'
+      : isStagingExtraction
+        ? '#fde68a'
+        : '#6ee7b7';
     const isBackupActive = state.step >= 4;
 
-    const bIconHtml = `
-      <div style="width:44px;height:44px;border-radius:50%;background:white;border:3px solid ${bBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${bShadow};cursor:pointer;position:relative">
-        ${isBackupActive ? `<div style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:${bBorder};animation:ping 1s infinite"></div>` : ''}
-        ${getMarkerSvgHtml(backupIconType, bBorder, 22)}
-      </div>
-    `;
+    const initialBackupHeading = alternateArc.segBearings[0] ?? 0;
+    const bIconHtml = buildVehicleMarkerHtml({
+      iconType: backupIconType,
+      borderColor: bBorder,
+      shadowColor: bShadow,
+      chevronColor: bBorder,
+      initialHeadingDeg: initialBackupHeading,
+      isMoving: isBackupActive,
+      isHalted: false,
+    });
 
     const backupMarker = L.marker(map.depot.position, {
-      icon: createIcon(bIconHtml, [44, 44]),
+      icon: createIcon(bIconHtml, [54, 54]),
     }).addTo(layers);
 
-    if (state.step >= 4 && alternatePath.length >= 2) {
-      const stepResolutionKey = `${activeScenario.id}:${liveSession.incidentId || 'offline'}`;
-      const interpolatedAlt = interpolateRoute(alternatePath, 8);
-      let idx2 = 0;
-      const iv2 = window.setInterval(() => {
-        if (idx2 < interpolatedAlt.length) {
-          backupMarker.setLatLng(interpolatedAlt[idx2]);
-          idx2 += 1;
-        } else {
-          window.clearInterval(iv2);
-          backupMarker.setLatLng(interpolatedAlt[interpolatedAlt.length - 1]);
-          if (autoOpenedIncidentRef.current !== stepResolutionKey) {
-            autoOpenedIncidentRef.current = stepResolutionKey;
-            const to = window.setTimeout(() => {
-              openImpactReport();
-            }, 1400);
-            activeTimeoutsRef.current.push(to);
+    let backupHeadingEl: HTMLElement | null = null;
+    const setBackupHeading = (deg: number) => {
+      if (!backupHeadingEl) {
+        backupHeadingEl =
+          (backupMarker
+            .getElement()
+            ?.querySelector('[data-heading-el="vehicle"]') as HTMLElement | null) ??
+          null;
+      }
+      if (backupHeadingEl) {
+        backupHeadingEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      }
+    };
+
+    if (state.step >= 4 && alternatePath.length >= 2 && alternateArc.totalLengthM > 0) {
+      const altPathHash = hashRouteBounds(alternatePath);
+      const backupRunKey = `${scenarioKey}:${altPathHash}`;
+
+      const backupGlowTrail = L.polyline([], {
+        color: bTrailGlow,
+        weight: 12,
+        opacity: 0.32,
+        lineCap: 'round',
+        interactive: false,
+      }).addTo(routeLayers);
+      const backupCoreTrail = L.polyline([], {
+        color: bTrailCore,
+        weight: 4.5,
+        opacity: 0.96,
+        lineCap: 'round',
+        interactive: false,
+      }).addTo(routeLayers);
+
+      if (backupCompletedKeyRef.current === backupRunKey) {
+        const finalPos = alternatePath[alternatePath.length - 1];
+        const finalHeading =
+          alternateArc.segBearings[alternateArc.segBearings.length - 1] ?? initialBackupHeading;
+        backupMarker.setLatLng(finalPos);
+        backupGlowTrail.setLatLngs(alternateArc.points);
+        backupCoreTrail.setLatLngs(alternateArc.points);
+        setBackupHeading(finalHeading);
+      } else {
+        const speedMps = isAerialRoute ? 560 : 350;
+        const durationMs = clamp(
+          (alternateArc.totalLengthM / speedMps) * 1000,
+          isAerialRoute ? 2600 : 3400,
+          isAerialRoute ? 4300 : 5800
+        );
+        const startTime = performance.now();
+        let prevTime = startTime;
+        let unwrappedHeading = initialBackupHeading;
+
+        const stepBackupDispatch = (now: number) => {
+          if (isCancelled) return;
+          const dtSec = Math.max(0.001, (now - prevTime) / 1000);
+          prevTime = now;
+
+          const t = clamp((now - startTime) / durationMs, 0, 1);
+          const eased = easeTrapezoid(t, 0.12);
+          const currDist = alternateArc.totalLengthM * eased;
+          const sample = sampleArcPathAtDistance(alternateArc, currDist);
+
+          backupMarker.setLatLng(sample.position);
+          backupGlowTrail.setLatLngs(sample.traversed);
+          backupCoreTrail.setLatLngs(sample.traversed);
+
+          const alpha = 1 - Math.exp(-dtSec * 14);
+          unwrappedHeading += shortestAngleDelta(unwrappedHeading, sample.bearingDeg) * alpha;
+          setBackupHeading(unwrappedHeading);
+
+          if (t < 1) {
+            const id = window.requestAnimationFrame(stepBackupDispatch);
+            activeRafIdsRef.current.push(id);
+          } else {
+            backupMarker.setLatLng(alternatePath[alternatePath.length - 1]);
+            backupGlowTrail.setLatLngs(alternateArc.points);
+            backupCoreTrail.setLatLngs(alternateArc.points);
+            backupCompletedKeyRef.current = backupRunKey;
+
+            if (autoOpenedIncidentRef.current !== scenarioKey) {
+              autoOpenedIncidentRef.current = scenarioKey;
+              const to = window.setTimeout(() => {
+                openImpactReportRef.current();
+              }, 1400);
+              activeTimeoutsRef.current.push(to);
+            }
           }
-        }
-      }, 18);
-      activeIntervalsRef.current.push(iv2);
+        };
+
+        const id = window.requestAnimationFrame(stepBackupDispatch);
+        activeRafIdsRef.current.push(id);
+      }
     }
 
     const backupTitle = isAerialRoute
@@ -991,8 +1876,11 @@ export default function GISMap() {
     );
 
     return () => {
-      activeIntervalsRef.current.forEach(window.clearInterval);
-      activeIntervalsRef.current = [];
+      isCancelled = true;
+      repositionLabelsRef.current = null;
+      leafletMap.off('moveend zoomend', repositionLabels);
+      activeRafIdsRef.current.forEach(window.cancelAnimationFrame);
+      activeRafIdsRef.current = [];
       activeTimeoutsRef.current.forEach(window.clearTimeout);
       activeTimeoutsRef.current = [];
     };
@@ -1011,7 +1899,6 @@ export default function GISMap() {
     liveSession.liveContingencyType,
     liveSession.liveResponderUnitLabel,
     liveSession.injectedHazards,
-    openImpactReport,
   ]);
 
   const activeGuidedTooltip = activeScenario.map.guidedTooltips[state.step];

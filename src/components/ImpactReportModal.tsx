@@ -318,38 +318,38 @@ export default function ImpactReportModal() {
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-2 sm:p-3 font-sans select-none">
       <div
-        className="absolute inset-0 bg-stone-900/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-[var(--re-backdrop)] backdrop-blur-sm"
         onClick={closeImpactReport}
       />
 
       <div
         data-testid="impact-report-modal"
-        className="relative z-10 w-full max-w-4xl max-h-[90vh] bg-white border border-stone-200 rounded-2xl shadow-[0_30px_80px_rgba(0,0,0,0.28)] animate-in zoom-in-95 fade-in duration-200 overflow-hidden flex flex-col"
+        className="relative z-10 w-full max-w-4xl max-h-[90vh] bg-[var(--re-surface-card)] border border-[var(--re-border)] rounded-2xl shadow-[0_30px_80px_rgba(44,26,14,0.32)] animate-in zoom-in-95 fade-in duration-200 overflow-hidden flex flex-col"
       >
         {/* Compact Sticky Header */}
-        <div className="px-5 py-2.5 bg-stone-50 border-b border-stone-200/80 flex items-center justify-between shrink-0 gap-2">
+        <div className="px-5 py-2.5 bg-[var(--re-surface-alt)] border-b border-[var(--re-border)] flex items-center justify-between shrink-0 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1.5 bg-stone-900 rounded-xl border border-stone-800 shadow-sm flex items-center justify-center shrink-0">
+            <div className="p-1.5 bg-[var(--re-dark-bg)] rounded-xl border border-[var(--re-dark-border)] shadow-sm flex items-center justify-center shrink-0">
               <RiskEngineLogo size={22} />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight text-stone-900 uppercase">
+                <h2 className="text-base sm:text-lg font-black tracking-tight text-[var(--re-ink)] uppercase">
                   Incident Impact Report
                 </h2>
-                <span className="text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full uppercase">
+                <span className="text-[10px] font-mono font-bold re-pill-accent border px-2 py-0.5 rounded-full uppercase">
                   {activeScenario.badge}
                 </span>
                 {isLive && (
                   <span
                     data-testid="live-audit-id-badge"
-                    className="text-[10px] font-mono font-black bg-stone-900 text-emerald-400 px-2.5 py-0.5 rounded-full uppercase whitespace-nowrap shrink-0"
+                    className="text-[10px] font-mono font-black bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] px-2.5 py-0.5 rounded-full uppercase whitespace-nowrap shrink-0"
                   >
                     {auditId} · {badgeAuthority}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-stone-500 font-mono tracking-wide truncate">
+              <p className="text-[11px] text-[var(--re-ink-subtle)] font-mono tracking-wide truncate">
                 RiskEngine // {activeScenario.name} ({activeScenario.location.district})
               </p>
             </div>
@@ -360,7 +360,7 @@ export default function ImpactReportModal() {
               type="button"
               data-testid="print-audit-pdf-btn"
               onClick={handleDownloadPDF}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-mono font-black tracking-wider uppercase whitespace-nowrap flex items-center gap-1.5 rounded-xl transition-colors shadow-sm cursor-pointer"
+              className="px-3 py-1.5 re-btn-accent text-[11px] font-mono font-black tracking-wider uppercase whitespace-nowrap flex items-center gap-1.5 rounded-xl transition-colors shadow-sm cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Print Audit PDF</span>
@@ -369,7 +369,7 @@ export default function ImpactReportModal() {
             <button
               type="button"
               onClick={closeImpactReport}
-              className="p-1.5 text-stone-400 hover:text-stone-800 rounded-xl transition-colors cursor-pointer"
+              className="p-1.5 text-[var(--re-ink-subtle)] hover:text-[var(--re-ink)] rounded-xl transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -377,88 +377,88 @@ export default function ImpactReportModal() {
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 px-5 py-3 overflow-y-auto custom-scrollbar space-y-3">
+        <div className="flex-1 min-h-0 px-5 py-3 overflow-y-auto custom-scrollbar space-y-3 bg-[var(--re-surface-card)]">
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-emerald-50/70 border border-emerald-200 p-2.5 rounded-xl text-center">
-              <span className="text-[10px] font-mono font-bold text-emerald-700 uppercase tracking-wider block">
+            <div className="re-pill-accent border p-2.5 rounded-xl text-center">
+              <span className="text-[10px] font-mono font-bold text-[var(--re-accent-text)] uppercase tracking-wider block">
                 Coordination Cycle
               </span>
-              <div className="text-2xl font-mono font-black text-emerald-800">
+              <div className="text-2xl font-mono font-black text-[var(--re-ink)]">
                 {displayCoordTime}
               </div>
-              <span className="text-[10px] text-emerald-700 font-bold block truncate">
+              <span className="text-[10px] text-[var(--re-accent-text)] font-bold block truncate">
                 {isLive ? 'Server-measured wall time' : 'Autonomous multi-agent eval'}
               </span>
             </div>
 
-            <div className="bg-blue-50/70 border border-blue-200 p-2.5 rounded-xl text-center">
-              <span className="text-[10px] font-mono font-bold text-blue-700 uppercase tracking-wider block">
+            <div className="re-pill-info border p-2.5 rounded-xl text-center">
+              <span className="text-[10px] font-mono font-bold text-[var(--re-info-text)] uppercase tracking-wider block">
                 Dynamic Replanning
               </span>
-              <div className="text-2xl font-mono font-black text-blue-800">
+              <div className="text-2xl font-mono font-black text-[var(--re-info-text)]">
                 {displayReplanTime}
               </div>
-              <span className="text-[10px] text-blue-700 font-bold block truncate">
+              <span className="text-[10px] text-[var(--re-info-text)] font-bold block truncate">
                 {isLive
                   ? `${replanCount} HITL replan cycle(s)`
                   : 'Alternate route calculated'}
               </span>
             </div>
 
-            <div className="bg-stone-50 border border-stone-200 p-2.5 rounded-xl text-center">
-              <span className="text-[10px] font-mono font-bold text-stone-600 uppercase tracking-wider block">
+            <div className="bg-[var(--re-surface-alt)] border border-[var(--re-border)] p-2.5 rounded-xl text-center">
+              <span className="text-[10px] font-mono font-bold text-[var(--re-ink-muted)] uppercase tracking-wider block">
                 Personnel Accountability
               </span>
-              <div className="text-2xl font-mono font-black text-stone-900">
+              <div className="text-2xl font-mono font-black text-[var(--re-ink)]">
                 {totalWorkers}/{totalWorkers}
               </div>
-              <span className="text-[10px] text-emerald-700 font-bold block">
+              <span className="text-[10px] text-[var(--re-accent-text)] font-bold block">
                 100% Safe (0 Casualties)
               </span>
             </div>
           </div>
 
           {isLive && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-stone-900 text-stone-100 font-mono text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-[var(--re-dark-bg)] text-[var(--re-dark-fg)] font-mono text-xs">
               <span className="flex items-center gap-2">
-                <Wrench className="w-3.5 h-3.5 text-emerald-400" />
-                Tool Calls Logged: <strong className="text-emerald-400">{toolCallsCount}</strong>
+                <Wrench className="w-3.5 h-3.5 text-[var(--re-dark-accent)]" />
+                Tool Calls Logged: <strong className="text-[var(--re-dark-accent)]">{toolCallsCount}</strong>
               </span>
               <span className="flex items-center gap-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                PII Redactions: <strong className="text-emerald-400">{piiRedactionsCount}</strong>
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--re-dark-accent)]" />
+                PII Redactions: <strong className="text-[var(--re-dark-accent)]">{piiRedactionsCount}</strong>
               </span>
               <span>
-                Authority: <strong className="text-emerald-400">{authority}</strong>
+                Authority: <strong className="text-[var(--re-dark-accent)]">{authority}</strong>
               </span>
             </div>
           )}
 
           {/* Live DB Agent Tool Execution Traces */}
           {isLive && toolTraces.length > 0 && (
-            <div className="border border-stone-200 rounded-2xl overflow-hidden">
-              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
+            <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
+              <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
                 <span>Agent Tool Execution Traces (PostgreSQL / SQLite Audit)</span>
                 <span>{toolTraces.length} TRACES</span>
               </div>
-              <div className="divide-y divide-stone-100 max-h-44 overflow-y-auto custom-scrollbar">
+              <div className="divide-y divide-[var(--re-border-subtle)] max-h-44 overflow-y-auto custom-scrollbar">
                 {toolTraces.map((tr) => (
                   <div
                     key={tr.id}
                     className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-mono"
                   >
                     <div className="min-w-0">
-                      <span className="font-black text-stone-900">
+                      <span className="font-black text-[var(--re-ink)]">
                         {tr.agent_name}
                       </span>{' '}
-                      <span className="text-emerald-700 font-bold">
+                      <span className="text-[var(--re-accent-text)] font-bold">
                         [{tr.tool_name}]
                       </span>{' '}
-                      <span className="text-stone-500">
+                      <span className="text-[var(--re-ink-subtle)]">
                         {tr.args_summary} → {tr.result_summary}
                       </span>
                     </div>
-                    <span className="text-blue-700 font-black shrink-0">
+                    <span className="text-[var(--re-info-text)] font-black shrink-0">
                       {tr.latency_ms.toFixed(1)} ms
                     </span>
                   </div>
@@ -469,30 +469,30 @@ export default function ImpactReportModal() {
 
           {/* HITL-409 Commander Decision Audit Trail */}
           {isLive && hitlDecisions.length > 0 && (
-            <div className="border border-stone-200 rounded-2xl overflow-hidden">
-              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider">
+            <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
+              <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider">
                 HITL-409 Commander Decision Audit Trail
               </div>
-              <div className="divide-y divide-stone-100">
+              <div className="divide-y divide-[var(--re-border-subtle)]">
                 {hitlDecisions.map((dec) => (
                   <div
                     key={dec.id}
                     className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-mono"
                   >
                     <div className="min-w-0">
-                      <span className="font-black text-stone-900">
+                      <span className="font-black text-[var(--re-ink)]">
                         {dec.commander_id}
                       </span>{' '}
                       <span
-                        className={`px-2 py-0.5 rounded font-black uppercase ${
+                        className={`px-2 py-0.5 rounded border font-black uppercase ${
                           dec.decision === 'approve'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-900'
+                            ? 're-pill-accent'
+                            : 're-pill-warn'
                         }`}
                       >
                         {dec.decision}
                       </span>{' '}
-                      <span className="text-stone-600">
+                      <span className="text-[var(--re-ink-muted)]">
                         {dec.commander_note}
                       </span>
                     </div>
@@ -503,22 +503,22 @@ export default function ImpactReportModal() {
           )}
 
           {isLive && (
-            <div className="border border-stone-200 rounded-2xl overflow-hidden">
-              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
+            <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
+              <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
                 <span>Verified Live Dispatch &amp; Route Telemetry</span>
                 <span>{authority}</span>
               </div>
-              <div className="divide-y divide-stone-100 text-xs font-mono">
+              <div className="divide-y divide-[var(--re-border-subtle)] text-xs font-mono">
                 <div className="px-5 py-2.5 flex items-center justify-between gap-4">
-                  <span className="font-bold text-stone-600">Assigned Responder</span>
-                  <span className="font-black text-stone-900">
+                  <span className="font-bold text-[var(--re-ink-muted)]">Assigned Responder</span>
+                  <span className="font-black text-[var(--re-ink)]">
                     {liveSession.liveResponderUnitLabel ||
                       activeScenario.map.backupResponder.label}
                   </span>
                 </div>
                 <div className="px-5 py-2.5 flex items-center justify-between gap-4">
-                  <span className="font-bold text-stone-600">Dispatched Corridor</span>
-                  <span className="font-black text-emerald-700">
+                  <span className="font-bold text-[var(--re-ink-muted)]">Dispatched Corridor</span>
+                  <span className="font-black text-[var(--re-accent-text)]">
                     {liveSession.liveAlternateRouteLabel ||
                       activeScenario.map.alternateRoute.label}
                     {liveSession.liveContingencyType === 'staging_extraction'
@@ -529,10 +529,10 @@ export default function ImpactReportModal() {
                   </span>
                 </div>
                 <div className="px-5 py-2.5 flex items-center justify-between gap-4">
-                  <span className="font-bold text-stone-600">
+                  <span className="font-bold text-[var(--re-ink-muted)]">
                     Route Delta / Edges Avoided
                   </span>
-                  <span className="font-black text-blue-700">
+                  <span className="font-black text-[var(--re-info-text)]">
                     {liveSession.liveAlternateDistanceKm !== null
                       ? `${liveSession.liveAlternateDistanceKm.toFixed(2)} km`
                       : 'Verified'}{' '}
@@ -549,22 +549,22 @@ export default function ImpactReportModal() {
 
           {/* Static Offline Simulation Parameter Table (strictly excluded in Live Mode) */}
           {!isLive && (
-            <div className="border border-stone-200 rounded-2xl overflow-hidden">
-              <div className="bg-stone-50 px-5 py-2.5 border-b border-stone-200 text-xs font-mono font-black text-stone-600 uppercase tracking-wider flex items-center justify-between">
+            <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
+              <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
                 <span>Metric Analysis</span>
                 <span>Observed Result</span>
               </div>
-              <div className="divide-y divide-stone-100">
+              <div className="divide-y divide-[var(--re-border-subtle)]">
                 {metrics.map((m, idx) => (
                   <div
                     key={idx}
-                    className="px-5 py-2.5 flex items-center justify-between hover:bg-stone-50/60 transition-colors"
+                    className="px-5 py-2.5 flex items-center justify-between hover:bg-[var(--re-surface-hover)]/60 transition-colors"
                   >
                     <div>
-                      <div className="text-sm font-bold text-stone-900">
+                      <div className="text-sm font-bold text-[var(--re-ink)]">
                         {m.label}
                       </div>
-                      <div className="text-xs text-stone-400 font-mono mt-0.5">
+                      <div className="text-xs text-[var(--re-ink-subtle)] font-mono mt-0.5">
                         {m.simType}
                       </div>
                     </div>
@@ -577,7 +577,7 @@ export default function ImpactReportModal() {
             </div>
           )}
 
-          <div className="text-[11px] text-stone-500 text-center font-mono py-1 border-t border-stone-100">
+          <div className="text-[11px] text-[var(--re-ink-subtle)] text-center font-mono py-1 border-t border-[var(--re-border-subtle)]">
             RiskEngine Autonomous Command Platform — {authority} Compliant Audit
           </div>
         </div>
@@ -585,7 +585,7 @@ export default function ImpactReportModal() {
         {/* Pinned Single-Row Footer */}
         <div
           data-testid="impact-report-footer"
-          className="px-5 py-2.5 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between gap-2 shrink-0"
+          className="px-5 py-2.5 bg-[var(--re-surface-alt)] border-t border-[var(--re-border)] flex items-center justify-between gap-2 shrink-0"
         >
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -594,9 +594,9 @@ export default function ImpactReportModal() {
                 closeImpactReport();
                 returnToHome();
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors border border-emerald-200 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl re-pill-accent hover:bg-[var(--re-accent-soft-strong)] text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors border cursor-pointer"
             >
-              <Home className="w-3.5 h-3.5 text-emerald-600" />
+              <Home className="w-3.5 h-3.5 text-[var(--re-accent-text)]" />
               <span>Return to Home</span>
             </button>
 
@@ -606,7 +606,7 @@ export default function ImpactReportModal() {
                 closeImpactReport();
                 resetSimulation();
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-stone-600 hover:text-stone-900 text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors hover:bg-stone-200/50 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors hover:bg-[var(--re-surface-hover)] cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restart Scenario</span>
@@ -617,7 +617,7 @@ export default function ImpactReportModal() {
             type="button"
             data-testid="close-impact-report-btn"
             onClick={closeImpactReport}
-            className="px-4 py-1.5 bg-stone-900 hover:bg-black text-white text-[11px] font-mono font-bold tracking-widest uppercase whitespace-nowrap rounded-xl transition-all shadow-sm cursor-pointer shrink-0"
+            className="px-4 py-1.5 bg-[var(--re-dark-bg)] hover:opacity-90 text-[var(--re-dark-fg)] text-[11px] font-mono font-bold tracking-widest uppercase whitespace-nowrap rounded-xl transition-all shadow-sm cursor-pointer shrink-0"
           >
             Close Report
           </button>
