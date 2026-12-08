@@ -64,7 +64,7 @@ export default function ResourcePanel() {
             </div>
 
             {/* Badge Count */}
-            <div className={`absolute -top-1 -right-1 min-w-[18px] h-4 px-1 ${badgeColor} ${badgeColor.startsWith('re-') ? '' : 'text-white'} rounded-full border-2 border-[var(--re-surface-card)] flex items-center justify-center text-[9px] font-mono font-bold shadow-sm transition-colors duration-200`}>
+            <div className={`absolute -top-1 -right-1 min-w-[18px] h-4 px-1 ${badgeColor} ${badgeColor.startsWith('re-') ? '' : 'text-[#F6EFE2]'} rounded-full border-2 border-[var(--re-surface-card)] flex items-center justify-center text-[9px] font-mono font-bold shadow-sm transition-colors duration-200`}>
               {displayCount}
             </div>
 

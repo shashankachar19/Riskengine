@@ -43,22 +43,22 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
       offsetMin: 4,
       value: '4 mm',
       pct: '30%',
-      color: 'bg-amber-500',
-      textColor: 'text-amber-600',
+      color: 're-gauge-caution',
+      textColor: 're-gauge-caution-text',
     },
     {
       offsetMin: 2,
       value: '7 mm',
       pct: '55%',
-      color: 'bg-orange-500',
-      textColor: 'text-orange-600',
+      color: 're-gauge-elevated',
+      textColor: 're-gauge-elevated-text',
     },
     {
       offsetMin: 0,
       value: '12 mm',
       pct: '85%',
-      color: 'bg-red-500 animate-pulse',
-      textColor: 'text-red-600',
+      color: 're-gauge-critical animate-pulse',
+      textColor: 're-gauge-critical-text',
     },
   ];
   const footer = liveTelemetry
@@ -599,9 +599,9 @@ function buildVehicleMarkerHtml({
       ${
         isHalted
           ? `
-        <div data-stop-ring="outer" style="position:absolute;inset:-4px;border-radius:50%;border:2.5px solid #ef4444;animation:sonar-ring 1.6s cubic-bezier(0,0.2,0.8,1) infinite;pointer-events:none"></div>
-        <div data-stop-ring="inner" style="position:absolute;inset:1px;border-radius:50%;border:2px solid #f59e0b;animation:hazard-beacon-strobe 1.1s ease-in-out infinite;pointer-events:none"></div>
-        <div style="position:absolute;top:-28px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#991b1b,#b45309);color:#ffffff;font-size:9px;font-weight:900;padding:2px 8px;border-radius:6px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 3px 12px rgba(153,27,27,0.45);border:1px solid #fde68a;z-index:30;pointer-events:none">
+        <div data-stop-ring="outer" style="position:absolute;inset:-4px;border-radius:50%;border:2.5px solid #6B2717;animation:sonar-ring 1.6s cubic-bezier(0,0.2,0.8,1) infinite;pointer-events:none"></div>
+        <div data-stop-ring="inner" style="position:absolute;inset:1px;border-radius:50%;border:2px solid #CC9E4C;animation:hazard-beacon-strobe 1.1s ease-in-out infinite;pointer-events:none"></div>
+        <div style="position:absolute;top:-28px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#6B2717,#442C1B);color:#F6EFE2;font-size:9px;font-weight:900;padding:2px 8px;border-radius:6px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 3px 12px rgba(68,44,27,0.55);border:1px solid #CC9E4C;z-index:30;pointer-events:none">
           STOPPED (BUFFER)
         </div>
       `
@@ -609,9 +609,9 @@ function buildVehicleMarkerHtml({
       }
       <div data-heading-el="vehicle" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;transform:rotate(${initialHeadingDeg.toFixed(1)}deg);will-change:transform">
         <svg width="54" height="54" viewBox="0 0 54 54" fill="none" style="position:absolute;inset:-5px;pointer-events:none">
-          <path d="M27 1 L32 8 H22 Z" fill="${chevronColor}" stroke="#0f172a" stroke-width="1" stroke-linejoin="round" />
+          <path d="M27 1 L32 8 H22 Z" fill="${chevronColor}" stroke="#442C1B" stroke-width="1" stroke-linejoin="round" />
         </svg>
-        <div style="width:42px;height:42px;border-radius:50%;background:white;border:3px solid ${borderColor};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${shadowColor};position:relative">
+        <div style="width:42px;height:42px;border-radius:50%;background:#F6EFE2;border:3px solid ${borderColor};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${shadowColor};position:relative">
           ${getMarkerSvgHtml(iconType, borderColor, 24, { directional: true })}
         </div>
       </div>
@@ -622,7 +622,7 @@ function buildVehicleMarkerHtml({
       }
       ${
         isHalted
-          ? `<div class="animate-hazard-strobe" style="position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ef4444;border:1.5px solid #fde68a;box-shadow:0 0 10px #f59e0b;pointer-events:none;z-index:20"></div>`
+          ? `<div class="animate-hazard-strobe" style="position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#6B2717;border:1.5px solid #F6EFE2;box-shadow:0 0 10px #CC9E4C;pointer-events:none;z-index:20"></div>`
           : ''
       }
     </div>
@@ -1000,17 +1000,17 @@ export default function GISMap() {
     // ── Primary Route Rendering ──
     if (state.step < 3) {
       L.polyline(primaryPath, {
-        color: '#e5e7eb',
+        color: '#F6EFE2',
         weight: 12,
-        opacity: 0.8,
+        opacity: 0.85,
         lineCap: 'round',
       }).addTo(routeLayers);
 
       L.polyline(primaryPath, {
         className: state.step === 2 ? 'animated-route' : undefined,
-        color: '#3b82f6',
+        color: '#8B9EA5',
         weight: 5,
-        opacity: 0.9,
+        opacity: 0.95,
         lineCap: 'round',
       }).addTo(routeLayers);
 
@@ -1023,7 +1023,7 @@ export default function GISMap() {
       primaryLabelMarker = L.marker(initialMid, {
         interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="pointer-events:none;background:#eff6ff;color:#1d4ed8;border:2px solid #3b82f6;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(0,0,0,0.12)">${primaryLabelText}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:#F6EFE2;color:#442C1B;border:2px solid #8B9EA5;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(68,44,27,0.2)">${primaryLabelText}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
@@ -1031,16 +1031,16 @@ export default function GISMap() {
       const traversedPath = primaryPath.slice(0, haltIdx + 1);
       if (traversedPath.length >= 2) {
         L.polyline(traversedPath, {
-          color: '#e2e8f0',
+          color: '#EFE4D0',
           weight: 12,
-          opacity: 0.8,
+          opacity: 0.82,
           lineCap: 'round',
         }).addTo(routeLayers);
 
         L.polyline(traversedPath, {
-          color: '#64748b',
+          color: '#8B9EA5',
           weight: 5,
-          opacity: 0.85,
+          opacity: 0.9,
           lineCap: 'round',
         }).addTo(routeLayers);
       }
@@ -1048,7 +1048,7 @@ export default function GISMap() {
       const bufferPath = primaryPath.slice(haltIdx, crashIdx + 1);
       if (bufferPath.length >= 2) {
         L.polyline(bufferPath, {
-          color: '#f59e0b',
+          color: '#CC9E4C',
           weight: 6,
           opacity: 0.95,
           dashArray: '6 6',
@@ -1060,9 +1060,9 @@ export default function GISMap() {
         for (const haz of hazardsToRender) {
           L.circle(haz.position, {
             radius: Math.max(35, Math.min(haz.radiusM, 500)),
-            color: '#dc2626',
+            color: '#6B2717',
             weight: 2,
-            fillColor: '#ef4444',
+            fillColor: '#6B2717',
             fillOpacity: 0.25,
             dashArray: '4 4',
           }).addTo(routeLayers);
@@ -1070,9 +1070,9 @@ export default function GISMap() {
       } else {
         L.circle(map.blockingVehicle.crashPosition, {
           radius: 35,
-          color: '#dc2626',
+          color: '#6B2717',
           weight: 2,
-          fillColor: '#ef4444',
+          fillColor: '#6B2717',
           fillOpacity: 0.25,
           dashArray: '4 4',
         }).addTo(routeLayers);
@@ -1081,16 +1081,16 @@ export default function GISMap() {
       const severedPath = primaryPath.slice(crashIdx);
       if (severedPath.length >= 2) {
         L.polyline(severedPath, {
-          color: '#fee2e2',
+          color: '#EFE4D0',
           weight: 12,
-          opacity: 0.7,
+          opacity: 0.72,
           lineCap: 'round',
         }).addTo(routeLayers);
 
         L.polyline(severedPath, {
-          color: '#ef4444',
+          color: '#6B2717',
           weight: 5,
-          opacity: 0.85,
+          opacity: 0.9,
           dashArray: '8 8',
           lineCap: 'round',
         }).addTo(routeLayers);
@@ -1105,7 +1105,7 @@ export default function GISMap() {
       primaryLabelMarker = L.marker(blockedMid, {
         interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="pointer-events:none;background:#fee2e2;color:#dc2626;border:2px solid #ef4444;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(220,38,38,0.25)">${map.primaryRoute.blockedLabel}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:#6B2717;color:#F6EFE2;border:2px solid #CC9E4C;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(68,44,27,0.35)">${map.primaryRoute.blockedLabel}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
@@ -1114,30 +1114,18 @@ export default function GISMap() {
     // ── Alternate Route (Live renders proposed bypass at Step >= 3 so reject_replan updates visibly) ──
     if (showAlternateRoute && alternatePath.length >= 2) {
       const altStrokeColor = isAerialRoute
-        ? '#06b6d4'
+        ? '#8B9EA5'
         : isStagingExtraction
-          ? '#f59e0b'
-          : '#10b981';
-      const altUnderlayColor = isAerialRoute
-        ? '#164e63'
-        : isStagingExtraction
-          ? '#451a03'
-          : '#064e3b';
+          ? '#B88A3B'
+          : '#CC9E4C';
+      const altUnderlayColor = '#442C1B';
       const altDash = isAerialRoute
         ? '8 10'
         : isStagingExtraction
           ? '10 8'
           : '12 12';
-      const altPillBg = isAerialRoute
-        ? '#ecfeff'
-        : isStagingExtraction
-          ? '#fffbeb'
-          : '#ecfdf5';
-      const altPillFg = isAerialRoute
-        ? '#0e7490'
-        : isStagingExtraction
-          ? '#b45309'
-          : '#047857';
+      const altPillBg = '#F6EFE2';
+      const altPillFg = '#442C1B';
       const altLabelFull = isAerialRoute
         ? `AIR CORRIDOR // 180 KM/H · ${alternateLabelText}`
         : isStagingExtraction
@@ -1313,25 +1301,25 @@ export default function GISMap() {
       if (isHazardActive) {
         sectorHtml = `
           <div style="position:relative;display:flex;align-items:center;justify-content:center;width:60px;height:60px">
-            <div style="position:absolute;width:60px;height:60px;border-radius:50%;border:2.5px solid #ef4444;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) infinite;opacity:0.8"></div>
-            <div style="position:absolute;width:90px;height:90px;border-radius:50%;border:1.5px solid #ef4444;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) 0.6s infinite;opacity:0.4"></div>
-            <div style="width:46px;height:46px;border-radius:50%;background:#fef2f2;border:3px solid #ef4444;display:flex;align-items:center;justify-content:center;box-shadow:0 0 25px rgba(239,68,68,0.6);cursor:pointer;position:relative;z-index:10">
-              ${getMarkerSvgHtml('hazard', '#dc2626', 24)}
+            <div style="position:absolute;width:60px;height:60px;border-radius:50%;border:2.5px solid #6B2717;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) infinite;opacity:0.85"></div>
+            <div style="position:absolute;width:90px;height:90px;border-radius:50%;border:1.5px solid #CC9E4C;animation:sonar-ring 2s cubic-bezier(0,0.2,0.8,1) 0.6s infinite;opacity:0.45"></div>
+            <div style="width:46px;height:46px;border-radius:50%;background:#F6EFE2;border:3px solid #6B2717;display:flex;align-items:center;justify-content:center;box-shadow:0 0 25px rgba(107,39,23,0.6);cursor:pointer;position:relative;z-index:10">
+              ${getMarkerSvgHtml('hazard', '#6B2717', 24)}
             </div>
           </div>`;
       } else if (sector.isHazardZone) {
-        const neutralBg = 'white';
-        const neutralBorder = '#a8a29e';
-        const neutralIcon = '#78716c';
+        const neutralBg = '#F6EFE2';
+        const neutralBorder = '#8B9EA5';
+        const neutralIcon = '#442C1B';
         sectorHtml = `
-          <div style="width:42px;height:42px;border-radius:50%;background:${neutralBg};border:2.5px solid ${neutralBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(44,26,14,0.14);cursor:pointer">
+          <div style="width:42px;height:42px;border-radius:50%;background:${neutralBg};border:2.5px solid ${neutralBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(68,44,27,0.18);cursor:pointer">
             ${getMarkerSvgHtml(sector.iconType || 'shield', neutralIcon, 22)}
           </div>`;
       } else {
-        const safeBg = 'white';
-        const safeBorder = '#10b981';
-        const safeShadow = 'rgba(16,185,129,0.25)';
-        const safeIcon = '#059669';
+        const safeBg = '#F6EFE2';
+        const safeBorder = '#CC9E4C';
+        const safeShadow = 'rgba(204,158,76,0.32)';
+        const safeIcon = '#7A5412';
         sectorHtml = `
           <div style="width:42px;height:42px;border-radius:50%;background:${safeBg};border:2.5px solid ${safeBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${safeShadow};cursor:pointer">
             ${getMarkerSvgHtml(sector.iconType || 'shield', safeIcon, 22)}
@@ -1342,10 +1330,10 @@ export default function GISMap() {
         isHazardActive && sector.hazardTooltipItems
           ? sector.hazardTooltipItems
           : sector.tooltipItems;
-      const titleColor = isHazardActive ? '#fca5a5' : '#cbd5e1';
+      const titleColor = isHazardActive ? '#CC9E4C' : '#E0D0B6';
       const borderTop = isHazardActive
-        ? '1px solid rgba(248, 113, 113, 0.35)'
-        : '1px solid rgba(148, 163, 184, 0.25)';
+        ? '1px solid rgba(204, 158, 76, 0.4)'
+        : '1px solid rgba(139, 158, 165, 0.35)';
 
       const tooltipContent = `
         <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
@@ -1356,9 +1344,9 @@ export default function GISMap() {
             ${itemsToShow
               .map(
                 (item) => `
-              <div style="display:flex;align-items:flex-start;gap:7px;font-size:12px;font-weight:600;color:${isHazardActive ? '#fecaca' : '#e2e8f0'}">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:${isHazardActive ? 'rgba(220,38,38,0.22)' : 'rgba(148,163,184,0.18)'};flex-shrink:0;margin-top:1px">
-                  ${getMarkerSvgHtml(isHazardActive ? 'hazard' : 'shield', isHazardActive ? '#f87171' : '#94a3b8', 12)}
+              <div style="display:flex;align-items:flex-start;gap:7px;font-size:12px;font-weight:600;color:#F6EFE2">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:${isHazardActive ? 'rgba(107,39,23,0.45)' : 'rgba(139,158,165,0.22)'};flex-shrink:0;margin-top:1px">
+                  ${getMarkerSvgHtml(isHazardActive ? 'hazard' : 'shield', isHazardActive ? '#CC9E4C' : '#8B9EA5', 12)}
                 </span>
                 <span style="line-height:1.35">${item}</span>
               </div>
@@ -1367,7 +1355,7 @@ export default function GISMap() {
               .join('')}
             ${
               isHazardActive && sector.hazardFooter
-                ? `<div style="font-size:11px;color:#fca5a5;margin-top:3px;font-weight:700;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#ef4444;flex-shrink:0"></span><span>${sector.hazardFooter}</span></div>`
+                ? `<div style="font-size:11px;color:#CC9E4C;margin-top:3px;font-weight:700;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#6B2717;border:1px solid #CC9E4C;flex-shrink:0"></span><span>${sector.hazardFooter}</span></div>`
                 : ''
             }
           </div>
@@ -1380,8 +1368,8 @@ export default function GISMap() {
 
     // ── Depot HQ ──
     const depotIconHtml = `
-      <div style="width:44px;height:44px;border-radius:50%;background:white;border:2.5px solid #6366f1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(99,102,241,0.3);cursor:pointer">
-        ${getMarkerSvgHtml(map.depot.iconType, '#4f46e5', 24)}
+      <div style="width:44px;height:44px;border-radius:50%;background:#F6EFE2;border:2.5px solid #8B9EA5;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(68,44,27,0.28);cursor:pointer">
+        ${getMarkerSvgHtml(map.depot.iconType, '#442C1B', 24)}
       </div>
     `;
     L.marker(map.depot.position, { icon: createIcon(depotIconHtml, [44, 44]) })
@@ -1389,8 +1377,8 @@ export default function GISMap() {
       .bindTooltip(
         `
         <div style="font-family:'Outfit',sans-serif;width:220px;max-width:220px;white-space:normal;word-break:break-word">
-          <div style="font-size:12px;font-weight:900;color:#a5b4fc;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.depot.tooltipTitle}</div>
-          <div style="font-size:12px;font-weight:600;color:#e2e8f0;line-height:1.35">${map.depot.tooltipDescription}</div>
+          <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.depot.tooltipTitle}</div>
+          <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${map.depot.tooltipDescription}</div>
         </div>
       `,
         { ...tooltipOpts }
@@ -1401,11 +1389,11 @@ export default function GISMap() {
       for (const haz of hazardsToRender) {
         const liveCrashHtml = `
           <div style="position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center;cursor:pointer">
-            <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#ef4444;opacity:0.6"></div>
-            <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:white;border:3px solid #dc2626;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(220,38,38,0.75);position:relative;z-index:10">
-              ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 28)}
+            <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#6B2717;opacity:0.6"></div>
+            <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:#F6EFE2;border:3px solid #6B2717;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(107,39,23,0.75);position:relative;z-index:10">
+              ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#6B2717', 28)}
             </div>
-            <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#991b1b;color:white;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(0,0,0,0.3)">
+            <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#6B2717;color:#F6EFE2;border:1px solid #CC9E4C;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(68,44,27,0.35)">
               LIVE BLOCK // ${haz.radiusM}M
             </div>
           </div>
@@ -1415,8 +1403,8 @@ export default function GISMap() {
           .bindTooltip(
             `
             <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
-              <div style="font-size:12px;font-weight:900;color:#fca5a5;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${haz.label}</div>
-              <div style="font-size:11px;font-family:monospace;color:#cbd5e1;line-height:1.35">${haz.position[0].toFixed(5)}°N, ${haz.position[1].toFixed(5)}°E · ${haz.radiusM}m exclusion</div>
+              <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${haz.label}</div>
+              <div style="font-size:11px;font-family:monospace;color:#F6EFE2;line-height:1.35">${haz.position[0].toFixed(5)}°N, ${haz.position[1].toFixed(5)}°E · ${haz.radiusM}m exclusion</div>
             </div>
           `,
             { ...tooltipOpts }
@@ -1425,11 +1413,11 @@ export default function GISMap() {
     } else if (state.step >= 3) {
       const crashIconHtml = `
         <div style="position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center;cursor:pointer">
-          <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#ef4444;opacity:0.6"></div>
-          <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:white;border:3px solid #dc2626;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(220,38,38,0.75);position:relative;z-index:10">
-            ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#dc2626', 28)}
+          <div class="animate-crash-shockwave" style="position:absolute;inset:0;border-radius:50%;background:#6B2717;opacity:0.6"></div>
+          <div class="animate-truck-crash" style="width:52px;height:52px;border-radius:50%;background:#F6EFE2;border:3px solid #6B2717;display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(107,39,23,0.75);position:relative;z-index:10">
+            ${getMarkerSvgHtml(map.blockingVehicle.crashIconType, '#6B2717', 28)}
           </div>
-          <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#991b1b;color:white;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(0,0,0,0.3)">
+          <div style="position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);background:#6B2717;color:#F6EFE2;border:1px solid #CC9E4C;font-size:9px;font-weight:900;padding:2px 7px;border-radius:4px;white-space:nowrap;letter-spacing:0.8px;font-family:monospace;box-shadow:0 2px 8px rgba(68,44,27,0.35)">
             ${map.blockingVehicle.crashTag || 'INCIDENT // SEVERED'}
           </div>
         </div>
@@ -1442,16 +1430,16 @@ export default function GISMap() {
         .bindTooltip(
           `
           <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
-            <div style="font-size:12px;font-weight:900;color:#fca5a5;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.blockingVehicle.crashTooltipTitle}</div>
-            <div style="font-size:12px;font-weight:600;color:#fecaca;line-height:1.35">${map.blockingVehicle.crashTooltipDescription}</div>
+            <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.blockingVehicle.crashTooltipTitle}</div>
+            <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${map.blockingVehicle.crashTooltipDescription}</div>
           </div>
         `,
           { ...tooltipOpts }
         );
     } else {
       const vehicleIconHtml = `
-        <div style="width:42px;height:42px;border-radius:50%;background:white;border:2px solid #a8a29e;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.18);cursor:pointer">
-          ${getMarkerSvgHtml(map.blockingVehicle.iconType, '#57534e', 24)}
+        <div style="width:42px;height:42px;border-radius:50%;background:#F6EFE2;border:2px solid #8B9EA5;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(68,44,27,0.18);cursor:pointer">
+          ${getMarkerSvgHtml(map.blockingVehicle.iconType, '#442C1B', 24)}
         </div>
       `;
 
@@ -1462,8 +1450,8 @@ export default function GISMap() {
         .bindTooltip(
           `
           <div style="font-family:'Outfit',sans-serif;width:220px;max-width:220px;white-space:normal;word-break:break-word">
-            <div style="font-size:12px;font-weight:900;color:#e2e8f0;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.blockingVehicle.tooltipTitle}</div>
-            <div style="font-size:12px;font-weight:600;color:#cbd5e1;line-height:1.35">${map.blockingVehicle.tooltipDescription}</div>
+            <div style="font-size:12px;font-weight:900;color:#E0D0B6;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.blockingVehicle.tooltipTitle}</div>
+            <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${map.blockingVehicle.tooltipDescription}</div>
           </div>
         `,
           { ...tooltipOpts }
@@ -1487,24 +1475,24 @@ export default function GISMap() {
     const haltPosition =
       primaryArc.points.length >= 2 ? haltSample.position : primaryPath[haltIdx] ?? map.depot.position;
 
-    let pBorder = '#a8a29e';
-    let pShadow = 'rgba(0,0,0,0.1)';
-    let pChevron = '#64748b';
+    let pBorder = '#8B9EA5';
+    let pShadow = 'rgba(68,44,27,0.18)';
+    let pChevron = '#442C1B';
     let pStatus = `Standby at ${map.depot.label}`;
-    let pColor = '#e2e8f0';
+    let pColor = '#E0D0B6';
 
     if (state.step === 2) {
-      pBorder = '#3b82f6';
-      pShadow = 'rgba(59,130,246,0.45)';
-      pChevron = '#2563eb';
+      pBorder = '#8B9EA5';
+      pShadow = 'rgba(139,158,165,0.45)';
+      pChevron = '#442C1B';
       pStatus = `En route via ${primaryLabelText}`;
-      pColor = '#93c5fd';
+      pColor = '#E0D0B6';
     } else if (state.step >= 3) {
-      pBorder = '#f59e0b';
-      pShadow = 'rgba(245,158,11,0.55)';
-      pChevron = '#dc2626';
+      pBorder = '#CC9E4C';
+      pShadow = 'rgba(204,158,76,0.55)';
+      pChevron = '#6B2717';
       pStatus = 'EMERGENCY BRAKE ENGAGED — Halted safely ahead of hazard';
-      pColor = '#fde68a';
+      pColor = '#CC9E4C';
     }
 
     const initialPrimaryBearing =
@@ -1625,14 +1613,14 @@ export default function GISMap() {
             : defaultBrakeStartM;
 
         const brakeGlowTrail = L.polyline([], {
-          color: '#f59e0b',
+          color: '#CC9E4C',
           weight: 10,
-          opacity: 0.28,
+          opacity: 0.32,
           lineCap: 'round',
           interactive: false,
         }).addTo(routeLayers);
         const brakeCoreTrail = L.polyline([], {
-          color: '#fbbf24',
+          color: '#E5BC6E',
           weight: 4,
           opacity: 0.9,
           lineCap: 'round',
@@ -1698,7 +1686,7 @@ export default function GISMap() {
       `
       <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
         <div style="font-size:12px;font-weight:900;color:${pColor};text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.primaryResponder.label}</div>
-        <div style="font-size:12px;font-weight:600;color:#e2e8f0;line-height:1.35">${pStatus}</div>
+        <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${pStatus}</div>
       </div>
     `,
       { ...tooltipOpts }
@@ -1716,29 +1704,25 @@ export default function GISMap() {
     const bBorder =
       state.step >= 4
         ? isAerialRoute
-          ? '#06b6d4'
+          ? '#8B9EA5'
           : isStagingExtraction
-            ? '#f59e0b'
-            : '#10b981'
-        : '#a8a29e';
+            ? '#B88A3B'
+            : '#CC9E4C'
+        : '#8B9EA5';
     const bShadow =
       state.step >= 4
         ? isAerialRoute
-          ? 'rgba(6,182,212,0.5)'
-          : isStagingExtraction
-            ? 'rgba(245,158,11,0.5)'
-            : 'rgba(16,185,129,0.45)'
-        : 'rgba(0,0,0,0.12)';
+          ? 'rgba(139,158,165,0.5)'
+          : 'rgba(204,158,76,0.48)'
+        : 'rgba(68,44,27,0.14)';
     const bTrailGlow = isAerialRoute
-      ? '#22d3ee'
+      ? '#8B9EA5'
       : isStagingExtraction
-        ? '#f59e0b'
-        : '#10b981';
+        ? '#B88A3B'
+        : '#CC9E4C';
     const bTrailCore = isAerialRoute
-      ? '#67e8f9'
-      : isStagingExtraction
-        ? '#fde68a'
-        : '#6ee7b7';
+      ? '#E0D0B6'
+      : '#E5BC6E';
     const isBackupActive = state.step >= 4;
 
     const initialBackupHeading = alternateArc.segBearings[0] ?? 0;
@@ -1867,17 +1851,15 @@ export default function GISMap() {
     const bColor =
       state.step >= 4
         ? isAerialRoute
-          ? '#67e8f9'
-          : isStagingExtraction
-            ? '#fde68a'
-            : '#6ee7b7'
-        : '#cbd5e1';
+          ? '#8B9EA5'
+          : '#CC9E4C'
+        : '#E0D0B6';
 
     backupMarker.bindTooltip(
       `
       <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
         <div style="font-size:12px;font-weight:900;color:${bColor};text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${backupTitle}</div>
-        <div style="font-size:12px;font-weight:600;color:#e2e8f0;line-height:1.35">${bStatus}</div>
+        <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${bStatus}</div>
       </div>
     `,
       { ...tooltipOpts }
@@ -1914,7 +1896,7 @@ export default function GISMap() {
     engineMode === 'live' && missionStarted && state.step < 4;
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-slate-900">
+    <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-[var(--re-dark-bg)]">
       <div
         ref={mapRef}
         className="absolute inset-0 w-full h-full z-0 rounded-2xl"
@@ -2017,23 +1999,21 @@ export default function GISMap() {
             className={`flex items-center gap-2 uppercase tracking-wider text-xs font-black shrink-0 ${
               activeGuidedTooltip.type === 'success'
                 ? 'text-[var(--re-dark-accent)]'
-                : 'text-red-400'
+                : 'text-[#F6EFE2]'
             }`}
           >
             <span
               className={`w-2 h-2 rounded-full ${
                 activeGuidedTooltip.type === 'success'
                   ? 'bg-[var(--re-dark-accent)]'
-                  : 'bg-red-500 animate-ping'
+                  : 'bg-[var(--re-danger)] ring-2 ring-[#CC9E4C] animate-ping'
               }`}
             />
             <div
               dangerouslySetInnerHTML={{
                 __html: getMarkerSvgHtml(
                   activeGuidedTooltip.iconType,
-                  activeGuidedTooltip.type === 'success'
-                    ? '#34d399'
-                    : '#f87171',
+                  '#CC9E4C',
                   16
                 ),
               }}

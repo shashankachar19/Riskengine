@@ -21,13 +21,13 @@ function EqualizerVisualizer({ active }: { active: boolean }) {
         className={`w-1 rounded-full bg-[var(--re-accent)] ${active ? 'animate-[eq-bar-1_0.8s_ease-in-out_infinite]' : 'h-1.5'}`}
       />
       <span
-        className={`w-1 rounded-full bg-[var(--re-accent-text)] ${active ? 'animate-[eq-bar-2_0.6s_ease-in-out_infinite]' : 'h-2.5'}`}
+        className={`w-1 rounded-full bg-[var(--re-accent-hover)] ${active ? 'animate-[eq-bar-2_0.6s_ease-in-out_infinite]' : 'h-2.5'}`}
       />
       <span
         className={`w-1 rounded-full bg-[var(--re-accent)] ${active ? 'animate-[eq-bar-3_0.9s_ease-in-out_infinite]' : 'h-2'}`}
       />
       <span
-        className={`w-1 rounded-full bg-[var(--re-accent-text)] ${active ? 'animate-[eq-bar-4_0.7s_ease-in-out_infinite]' : 'h-3'}`}
+        className={`w-1 rounded-full bg-[var(--re-accent-hover)] ${active ? 'animate-[eq-bar-4_0.7s_ease-in-out_infinite]' : 'h-3'}`}
       />
     </div>
   );

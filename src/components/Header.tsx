@@ -107,7 +107,7 @@ export default function Header() {
                 className={`w-1.5 h-1.5 rounded-full ${
                   engineMode === 'live'
                     ? 'bg-[var(--re-accent)] animate-pulse'
-                    : 'bg-stone-400'
+                    : 'bg-[var(--color-muted)]'
                 }`}
               />
               {engineMode === 'live' ? 'LIVE OPS' : 'OFFLINE DRILL'}
@@ -272,7 +272,7 @@ export default function Header() {
                         setIsRbacOpen(false);
                         void switchRole('OBSERVER');
                       }}
-                      className="w-full px-3 py-1.5 rounded-xl bg-[var(--re-warn-soft)] hover:bg-[var(--re-warn)] hover:text-white text-[var(--re-warn-text)] border border-[var(--re-warn-border)] text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer text-center"
+                      className="w-full px-3 py-1.5 rounded-xl bg-[var(--re-warn-soft)] hover:bg-[var(--re-warn)] hover:text-[var(--re-warn-fg)] text-[var(--re-warn-text)] border border-[var(--re-warn-border)] text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer text-center"
                     >
                       Switch to Observer (Read-Only)
                     </button>

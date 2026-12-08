@@ -2,9 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { buildAuditReportPrintHtml } from './ImpactReportModal';
 import { getRiskEngineLogoSvgHtml } from './icons/SvgIcons';
 
-const LEGACY_DUNE_HEXES = ['#cc9e4c', '#442c1b', '#6b2717', '#8b9ea5'];
+const FORBIDDEN_GREENS_AND_TEALS = [
+  '#10b981',
+  '#059669',
+  '#047857',
+  '#065f46',
+  '#064e3b',
+  '#34d399',
+  '#6ee7b7',
+  '#ecfdf5',
+  '#d1fae5',
+  '#a7f3d0',
+  '#dcfce7',
+  '#166534',
+  '#86efac',
+  '#16a34a',
+  '#22c55e',
+  '#15803d',
+  'emerald-',
+  'green-',
+  'teal-',
+];
 
-describe('ImpactReportModal print PDF & SVG Stone palette output', () => {
+describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => {
   const baseInput = {
     scenarioName: 'Alpha-4 Open-Pit Slope Instability',
     locationName: 'Open-Pit Quarry Alpha-4',
@@ -41,24 +61,27 @@ describe('ImpactReportModal print PDF & SVG Stone palette output', () => {
     metrics: [],
   };
 
-  it('generates Stone palette audit PDF HTML and SVG emblem with zero legacy Dune browns', () => {
+  it('generates 5-color Dune audit PDF HTML and SVG emblem with zero emerald/green/teal', () => {
     const html = buildAuditReportPrintHtml(baseInput);
     const lowered = html.toLowerCase();
 
-    for (const hex of LEGACY_DUNE_HEXES) {
-      expect(lowered).not.toContain(hex);
+    for (const token of FORBIDDEN_GREENS_AND_TEALS) {
+      expect(lowered).not.toContain(token);
     }
-    expect(lowered).toContain('#10b981');
-    expect(lowered).toContain('#ecfdf5');
-    expect(lowered).toContain('#047857');
+    expect(lowered).toContain('#442c1b');
+    expect(lowered).toContain('#f6efe2');
+    expect(lowered).toContain('#cc9e4c');
+    expect(lowered).toContain('#6b2717');
+    expect(lowered).toContain('#8b9ea5');
     expect(html).toContain('Ambulance 1 - Backup Trauma');
 
     const logoSvg = getRiskEngineLogoSvgHtml(38).toLowerCase();
-    for (const hex of LEGACY_DUNE_HEXES) {
-      expect(logoSvg).not.toContain(hex);
+    for (const token of FORBIDDEN_GREENS_AND_TEALS) {
+      expect(logoSvg).not.toContain(token);
     }
-    expect(logoSvg).toContain('#10b981');
-    expect(logoSvg).toContain('#34d399');
+    expect(logoSvg).toContain('#442c1b');
+    expect(logoSvg).toContain('#cc9e4c');
+    expect(logoSvg).toContain('#8b9ea5');
   });
 
   it('uses production audit heading in drill breakdown mode', () => {

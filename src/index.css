@@ -2,162 +2,125 @@
 @import "tailwindcss";
 
 @theme {
-  /* ── Premium Shipped Product Palette ── */
-  /* Sleek slate/zinc backgrounds — clean, modern, premium */
-  --color-cmd-950: #09090b; /* Zinc 950 */
-  --color-cmd-900: #18181b; /* Zinc 900 */
-  --color-cmd-850: #222225;
-  --color-cmd-800: #27272a; /* Zinc 800 */
-  --color-cmd-750: #323236;
-  --color-cmd-700: #3f3f46; /* Zinc 700 */
-  --color-cmd-600: #52525b; /* Zinc 600 */
-  --color-cmd-500: #71717a; /* Zinc 500 */
-  --color-cmd-400: #a1a1aa; /* Zinc 400 */
-  --color-cmd-300: #d4d4d8; /* Zinc 300 */
-  --color-cmd-200: #e4e4e7; /* Zinc 200 */
-  --color-cmd-100: #f4f4f5; /* Zinc 100 */
-
-  /* Safety Amber — warnings, caution, like safety vests */
-  --color-safety-amber: #f59e0b;
-  --color-safety-amber-bright: #fbbf24;
-  --color-safety-amber-dim: #d97706;
-  --color-safety-amber-glow: rgba(245, 158, 11, 0.25);
-
-  /* Alert Red — critical danger, emergencies */
-  --color-alert-red: #ef4444;
-  --color-alert-red-bright: #f87171;
-  --color-alert-red-dim: #dc2626;
-  --color-alert-red-glow: rgba(239, 68, 68, 0.25);
-
-  /* Operational Green — resolved, safe, nominal */
-  --color-ops-green: #16a34a;
-  --color-ops-green-bright: #22c55e;
-  --color-ops-green-dim: #15803d;
-  --color-ops-green-glow: rgba(22, 163, 74, 0.2);
-
-  /* Command Blue — informational, system, navigation */
-  --color-cmd-blue: #2563eb;
-  --color-cmd-blue-bright: #3b82f6;
-  --color-cmd-blue-dim: #1d4ed8;
-  --color-cmd-blue-glow: rgba(37, 99, 235, 0.2);
-
-  /* Terrain colors for 3D mine */
-  --color-terrain-red: #8b4513;
-  --color-terrain-brown: #a0522d;
-  --color-terrain-grey: #6b7280;
-
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --font-sans: 'Outfit', ui-sans-serif, system-ui, sans-serif;
 }
 
-/* ── Enterprise Stone Production Theme ── */
+/* ── Production 5-Color Dune System ── */
 :root {
-  /* Canvas & surfaces */
-  --re-canvas: #f4f1ea;
-  --re-surface: rgba(255, 255, 255, 0.95);
-  --re-surface-solid: #ffffff;
-  --re-surface-alt: #fafaf9;
-  --re-surface-card: #ffffff;
-  --re-surface-hover: #f5f5f4;
-  --re-backdrop: rgba(28, 25, 23, 0.48);
+  /* Core 5-color palette */
+  --color-ink: #442C1B;
+  --color-canvas: #E0D0B6;
+  --color-accent: #CC9E4C;
+  --color-danger: #6B2717;
+  --color-muted: #8B9EA5;
+
+  /* Canvas & frosted glass surfaces */
+  --re-canvas: var(--color-canvas);
+  --re-surface: rgba(246, 239, 226, 0.96);
+  --re-surface-solid: #F6EFE2;
+  --re-surface-alt: #EFE4D0;
+  --re-surface-card: #F6EFE2;
+  --re-surface-hover: #E8D8BC;
+  --re-backdrop: rgba(68, 44, 27, 0.56);
 
   /* Typography */
-  --re-ink: #1c1917;
-  --re-ink-strong: #1c1917;
-  --re-ink-muted: #57534e;
-  --re-ink-subtle: #78716c;
+  --re-ink: var(--color-ink);
+  --re-ink-strong: #2C1A0E;
+  --re-ink-muted: #5C422E;
+  --re-ink-subtle: #465B63;
 
-  /* Hairline borders */
-  --re-border: rgba(231, 229, 228, 0.92);
-  --re-border-subtle: #f5f5f4;
-  --re-border-strong: #d6d3d1;
-  --re-surface-ring: rgba(255, 255, 255, 0.65);
+  /* Hairline borders (Cadet gray) */
+  --re-border: rgba(139, 158, 165, 0.55);
+  --re-border-subtle: rgba(139, 158, 165, 0.28);
+  --re-border-strong: var(--color-muted);
+  --re-surface-ring: rgba(246, 239, 226, 0.92);
 
-  /* Dark authority badges / banners */
-  --re-dark-bg: #1c1917;
-  --re-dark-border: #292524;
-  --re-dark-fg: #ffffff;
-  --re-dark-accent: #34d399;
+  /* Dark authority badges / HUD / banners (Bistre) */
+  --re-dark-bg: var(--color-ink);
+  --re-dark-border: #2C1A0E;
+  --re-dark-fg: #F6EFE2;
+  --re-dark-accent: var(--color-accent);
 
-  /* Primary interactive accent */
-  --re-accent: #059669;
-  --re-accent-hover: #047857;
-  --re-accent-fg: #ffffff;
-  --re-accent-text: #047857;
-  --re-accent-soft: #ecfdf5;
-  --re-accent-soft-strong: #d1fae5;
-  --re-accent-border: #a7f3d0;
-  --re-accent-glow: rgba(16, 185, 129, 0.35);
+  /* Primary interactive accent (Satin sheen gold with Bistre ink) */
+  --re-accent: var(--color-accent);
+  --re-accent-hover: #B88A3B;
+  --re-accent-fg: var(--color-ink);
+  --re-accent-text: #7A5412;
+  --re-accent-soft: #EFE4D0;
+  --re-accent-soft-strong: rgba(204, 158, 76, 0.34);
+  --re-accent-border: rgba(204, 158, 76, 0.72);
+  --re-accent-glow: rgba(204, 158, 76, 0.36);
 
-  /* Critical / hazard / RBAC */
-  --re-danger: #dc2626;
-  --re-danger-hover: #b91c1c;
-  --re-danger-fg: #ffffff;
-  --re-danger-text: #b91c1c;
-  --re-danger-soft: #fef2f2;
-  --re-danger-border: #fecaca;
-  --re-danger-glow: rgba(220, 38, 38, 0.35);
-  --re-danger-banner-bg: rgba(69, 10, 10, 0.95);
-  --re-danger-banner-border: rgba(239, 68, 68, 0.7);
-  --re-danger-banner-sub: #fca5a5;
+  /* Critical / hazard / RBAC 403 (Seal brown) */
+  --re-danger: var(--color-danger);
+  --re-danger-hover: #551E11;
+  --re-danger-fg: #F6EFE2;
+  --re-danger-text: var(--color-danger);
+  --re-danger-soft: rgba(107, 39, 23, 0.12);
+  --re-danger-border: rgba(107, 39, 23, 0.45);
+  --re-danger-glow: rgba(107, 39, 23, 0.34);
+  --re-danger-banner-bg: var(--color-danger);
+  --re-danger-banner-border: var(--color-accent);
+  --re-danger-banner-sub: #F6EFE2;
 
-  /* Warning / caution */
-  --re-warn: #ea580c;
-  --re-warn-hover: #c2410c;
-  --re-warn-fg: #ffffff;
-  --re-warn-text: #c2410c;
-  --re-warn-soft: #fffbeb;
-  --re-warn-border: #fcd34d;
-  --re-warn-glow: rgba(234, 88, 12, 0.35);
+  /* Caution / staging / Observer role (Deeper Satin sheen gold) */
+  --re-warn: #B88A3B;
+  --re-warn-hover: #9C722B;
+  --re-warn-fg: #F6EFE2;
+  --re-warn-text: #6E4A10;
+  --re-warn-soft: rgba(204, 158, 76, 0.24);
+  --re-warn-border: rgba(184, 138, 59, 0.65);
+  --re-warn-glow: rgba(204, 158, 76, 0.34);
 
-  /* Secondary telemetry / neutral metadata */
-  --re-info-text: #1d4ed8;
-  --re-info-soft: #eff6ff;
-  --re-info-border: #bfdbfe;
+  /* Secondary telemetry / neutral metadata / primary route (Cadet gray) */
+  --re-info-text: #3E525A;
+  --re-info-soft: rgba(139, 158, 165, 0.22);
+  --re-info-border: rgba(139, 158, 165, 0.65);
 
   /* Extreme severity badge */
-  --re-extreme-bg: #f3e8ff;
-  --re-extreme-text: #6b21a8;
-  --re-extreme-border: #e9d5ff;
-  --re-extreme-dot: #9333ea;
+  --re-extreme-bg: var(--color-ink);
+  --re-extreme-text: #F6EFE2;
+  --re-extreme-border: #2C1A0E;
+  --re-extreme-dot: var(--color-accent);
 
   /* Role / connection banner specifics */
-  --re-observer-bg: #f59e0b;
-  --re-observer-fg: #ffffff;
-  --re-conn-banner-bg: rgba(69, 26, 3, 0.95);
-  --re-conn-banner-border: rgba(245, 158, 11, 0.7);
-  --re-conn-banner-sub: #fcd34d;
+  --re-observer-bg: var(--color-accent);
+  --re-observer-fg: var(--color-ink);
+  --re-conn-banner-bg: var(--color-ink);
+  --re-conn-banner-border: var(--color-accent);
+  --re-conn-banner-sub: #F6EFE2;
 
   /* Ambient & scrollbars */
-  --re-grid-dot: #a8a29e;
-  --re-glow-1: rgba(16, 185, 129, 0.1);
-  --re-glow-2: rgba(245, 158, 11, 0.1);
-  --re-topo-stroke-1: #a8a29e;
-  --re-topo-stroke-2: #78716c;
+  --re-grid-dot: var(--color-muted);
+  --re-glow-1: rgba(204, 158, 76, 0.22);
+  --re-glow-2: rgba(107, 39, 23, 0.12);
+  --re-topo-stroke-1: var(--color-muted);
+  --re-topo-stroke-2: #5C422E;
 
   /* Brand emblem & tactical vector accents */
-  --re-logo-bg-1: #1e293b;
-  --re-logo-bg-2: #090d16;
-  --re-logo-stroke: #334155;
-  --re-brand-stop-1: #34d399;
-  --re-brand-stop-2: #10b981;
-  --re-brand-stop-3: #06b6d4;
-  --re-brand-glow: #10b981;
-  --re-brand-ring: #064e3b;
-  --re-brand-tick: #34d399;
+  --re-logo-bg-1: var(--color-ink);
+  --re-logo-bg-2: #2C1A0E;
+  --re-logo-stroke: var(--color-muted);
+  --re-brand-stop-1: #E5BC6E;
+  --re-brand-stop-2: var(--color-accent);
+  --re-brand-stop-3: var(--color-muted);
+  --re-brand-glow: var(--color-accent);
+  --re-brand-ring: #6E5947;
+  --re-brand-tick: var(--color-accent);
 
-  --re-map-route: #10b981;
-  --re-map-route-bg: #ecfdf5;
-  --re-map-route-border: #047857;
-  --re-map-route-text: #047857;
-  --re-map-hud-bg: rgba(15, 23, 42, 0.92);
-  --re-map-hud-fg: #f8fafc;
-  --re-map-hud-border: rgba(148, 163, 184, 0.28);
-  --re-map-hud-hover: rgba(30, 41, 59, 0.95);
-  --re-radar-ring: rgba(214, 211, 209, 0.6);
-  --re-scrollbar-thumb: #78716c;
-  --re-scrollbar-hover: #57534e;
-  --re-shadow-panel: 0 6px 24px rgba(0, 0, 0, 0.04);
+  --re-map-route: var(--color-accent);
+  --re-map-route-bg: #F6EFE2;
+  --re-map-route-border: #B88A3B;
+  --re-map-route-text: var(--color-ink);
+  --re-map-hud-bg: rgba(68, 44, 27, 0.94);
+  --re-map-hud-fg: #F6EFE2;
+  --re-map-hud-border: rgba(204, 158, 76, 0.45);
+  --re-map-hud-hover: rgba(44, 26, 14, 0.96);
+  --re-radar-ring: rgba(139, 158, 165, 0.55);
+  --re-scrollbar-thumb: rgba(139, 158, 165, 0.72);
+  --re-scrollbar-hover: #5C422E;
+  --re-shadow-panel: 0 8px 26px rgba(68, 44, 27, 0.10);
 }
 
 /* ── Base ── */
@@ -212,17 +175,17 @@ html, body, #root {
 
 @keyframes beacon-flash {
   0%, 100% { opacity: 0.25; filter: none; }
-  50% { opacity: 1; filter: drop-shadow(0 0 6px #ef4444); }
+  50% { opacity: 1; filter: drop-shadow(0 0 6px #6B2717); }
 }
 
 @keyframes siren-red {
-  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px #ef4444); }
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px #6B2717); }
   50% { opacity: 0.25; filter: none; }
 }
 
 @keyframes siren-blue {
   0%, 100% { opacity: 0.25; filter: none; }
-  50% { opacity: 1; filter: drop-shadow(0 0 6px #3b82f6); }
+  50% { opacity: 1; filter: drop-shadow(0 0 6px #CC9E4C); }
 }
 
 @keyframes boat-rock {
@@ -388,62 +351,13 @@ html, body, #root {
 
 /* ── Modal overlay ── */
 .modal-overlay {
-  background: rgba(4, 8, 17, 0.85);
+  background: rgba(68, 44, 27, 0.85);
   backdrop-filter: blur(8px);
 }
 
-/* ── Terminal Log Entries ── */
-.log-entry {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  line-height: 1.6;
-  padding: 6px 10px;
-  border-left: 3px solid transparent;
-  border-radius: 0 6px 6px 0;
-  transition: background-color 0.2s ease;
-}
-
-.log-entry:hover {
-  background: rgba(37, 99, 235, 0.04);
-}
-
-.log-entry-system { border-left-color: var(--color-cmd-500); }
-.log-entry-perception { border-left-color: var(--color-cmd-blue); }
-.log-entry-risk { border-left-color: var(--color-alert-red); }
-.log-entry-routing { border-left-color: var(--color-safety-amber); }
-.log-entry-resource { border-left-color: var(--color-ops-green); }
-.log-entry-command { border-left-color: var(--color-safety-amber-bright); }
-
-/* ── Status badges ── */
-.badge-operational {
-  background: rgba(22, 163, 74, 0.12);
-  border: 1px solid rgba(22, 163, 74, 0.3);
-  color: var(--color-ops-green-bright);
-}
-
-.badge-alert {
-  background: rgba(220, 38, 38, 0.12);
-  border: 1px solid rgba(220, 38, 38, 0.3);
-  color: var(--color-alert-red-bright);
-}
-
-.badge-warning {
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.3);
-  color: var(--color-safety-amber-bright);
-}
-
-.badge-info {
-  background: rgba(37, 99, 235, 0.12);
-  border: 1px solid rgba(37, 99, 235, 0.3);
-  color: var(--color-cmd-blue-bright);
-}
-
-/* Hover Dock CSS removed */
-
-/* ── Leaflet Map Typography & Dark Obsidian Theme ── */
+/* ── Leaflet Map Typography & Dark Bistre Theme ── */
 .leaflet-container {
-  background: #0f172a !important;
+  background: #2C1A0E !important;
   font-family: 'Outfit', var(--font-sans), sans-serif !important;
   border-radius: 1.5rem;
 }
@@ -530,18 +444,45 @@ html, body, #root {
   }
 
   .re-gauge-nominal {
-    background: var(--re-accent);
+    background: var(--color-accent);
   }
   .re-gauge-nominal-text {
     color: var(--re-accent-text);
   }
+  .re-gauge-caution {
+    background: var(--color-muted);
+  }
+  .re-gauge-caution-text {
+    color: var(--re-info-text);
+  }
+  .re-gauge-elevated {
+    background: var(--re-warn);
+  }
+  .re-gauge-elevated-text {
+    color: var(--re-warn-text);
+  }
+  .re-gauge-critical {
+    background: var(--color-danger);
+  }
+  .re-gauge-critical-text {
+    color: var(--re-danger-text);
+  }
+
   .re-resource-badge-ok {
-    background: var(--re-accent);
-    color: var(--re-accent-fg);
+    background: var(--color-accent);
+    color: var(--color-ink);
+  }
+  .re-resource-badge-danger {
+    background: var(--color-danger);
+    color: #F6EFE2;
+  }
+  .re-resource-badge-muted {
+    background: var(--color-muted);
+    color: var(--color-ink);
   }
   .re-resource-badge-neutral {
-    background: var(--re-dark-bg);
-    color: var(--re-dark-fg);
+    background: var(--color-ink);
+    color: #F6EFE2;
   }
 
   .re-log-system {
@@ -556,58 +497,58 @@ html, body, #root {
   }
 
   .re-log-perception {
-    background: rgba(236, 254, 255, 0.25);
-    border-color: rgba(165, 243, 252, 0.8);
-    color: #083344;
+    background: var(--re-info-soft);
+    border-color: var(--re-info-border);
+    color: var(--re-ink);
   }
   .re-log-perception .re-log-tag {
-    background: #ecfeff;
-    color: #155e75;
-    border-color: #a5f3fc;
+    background: var(--re-surface-card);
+    color: var(--re-info-text);
+    border-color: var(--re-info-border);
   }
 
   .re-log-risk {
-    background: rgba(254, 242, 242, 0.3);
-    border-color: rgba(254, 202, 202, 0.85);
-    color: #450a0a;
+    background: var(--re-danger-soft);
+    border-color: var(--re-danger-border);
+    color: var(--re-danger-text);
   }
   .re-log-risk .re-log-tag {
-    background: #fef2f2;
-    color: #991b1b;
-    border-color: #fecaca;
+    background: var(--re-surface-card);
+    color: var(--re-danger-text);
+    border-color: var(--re-danger-border);
   }
 
   .re-log-routing {
-    background: rgba(239, 246, 255, 0.25);
-    border-color: rgba(191, 219, 254, 0.85);
-    color: #172554;
+    background: var(--re-warn-soft);
+    border-color: var(--re-warn-border);
+    color: var(--re-ink);
   }
   .re-log-routing .re-log-tag {
-    background: #eff6ff;
-    color: #1e40af;
-    border-color: #bfdbfe;
+    background: var(--re-surface-card);
+    color: var(--re-warn-text);
+    border-color: var(--re-warn-border);
   }
 
   .re-log-resource {
-    background: rgba(236, 253, 245, 0.25);
-    border-color: rgba(167, 243, 208, 0.85);
-    color: #022c22;
+    background: rgba(204, 158, 76, 0.16);
+    border-color: var(--re-accent-border);
+    color: var(--re-ink);
   }
   .re-log-resource .re-log-tag {
-    background: #ecfdf5;
-    color: #065f46;
-    border-color: #a7f3d0;
+    background: var(--color-ink);
+    color: var(--color-accent);
+    border-color: #2C1A0E;
   }
 
   .re-log-command {
-    background: rgba(250, 245, 255, 0.25);
-    border-color: rgba(233, 213, 255, 0.85);
-    color: #3b0764;
+    background: rgba(68, 44, 27, 0.08);
+    border-color: var(--re-border-strong);
+    color: var(--re-ink);
   }
   .re-log-command .re-log-tag {
-    background: #faf5ff;
-    color: #6b21a8;
-    border-color: #e9d5ff;
+    background: var(--re-surface-card);
+    color: var(--re-ink-strong);
+    border-color: var(--re-border-strong);
   }
 }
 
@@ -733,10 +674,10 @@ html, body, #root {
 
 /* ── Tactical GIS Map Incident & Simulation Animations ── */
 @keyframes incident-impact-pop {
-  0% { transform: scale(0.5); opacity: 0; filter: drop-shadow(0 0 0 rgba(220, 38, 38, 0)); }
-  40% { transform: scale(1.22); opacity: 1; filter: drop-shadow(0 0 25px rgba(239, 68, 68, 0.9)); }
+  0% { transform: scale(0.5); opacity: 0; filter: drop-shadow(0 0 0 rgba(107, 39, 23, 0)); }
+  40% { transform: scale(1.22); opacity: 1; filter: drop-shadow(0 0 25px rgba(107, 39, 23, 0.9)); }
   70% { transform: scale(0.95); }
-  100% { transform: scale(1); filter: drop-shadow(0 0 16px rgba(220, 38, 38, 0.6)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 16px rgba(107, 39, 23, 0.6)); }
 }
 
 @keyframes crash-shockwave {
@@ -747,9 +688,9 @@ html, body, #root {
 
 @keyframes hazard-beacon-strobe {
   0%, 100% { opacity: 0.2; transform: scale(0.9); }
-  25% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #f59e0b); }
+  25% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #CC9E4C); }
   50% { opacity: 0.3; transform: scale(0.95); }
-  75% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #ef4444); }
+  75% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #6B2717); }
 }
 
 @keyframes dash-flow {
