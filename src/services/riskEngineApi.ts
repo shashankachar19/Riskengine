@@ -72,14 +72,57 @@ function normalizeBaseUrl(rawUrl: string): string {
   return rawUrl.replace(/\/+$/, '');
 }
 
-/** Resolve HTTP API base URL from `VITE_API_BASE_URL` or local default. */
-export function getApiBaseUrl(override?: string): string {
-  return normalizeBaseUrl(override || readEnvVar('VITE_API_BASE_URL') || DEFAULT_API_BASE_URL);
+function isLocalLoopbackHost(hostname: string): boolean {
+  const lowered = hostname.trim().toLowerCase();
+  return (
+    lowered === '' ||
+    lowered === 'localhost' ||
+    lowered === '127.0.0.1' ||
+    lowered === '0.0.0.0' ||
+    lowered === '::1' ||
+    lowered === '[::1]'
+  );
 }
 
-/** Resolve WebSocket base URL from `VITE_WS_BASE_URL` or local default. */
+function shouldUseSameOriginRuntime(): boolean {
+  if (typeof window === 'undefined' || !window.location?.host) {
+    return false;
+  }
+  return (
+    !isLocalLoopbackHost(window.location.hostname) ||
+    window.location.port === '8000'
+  );
+}
+
+/** Resolve HTTP API base URL from override, env var, remote/same-origin host, or local default. */
+export function getApiBaseUrl(override?: string): string {
+  const envUrl = readEnvVar('VITE_API_BASE_URL');
+  if (override) {
+    return normalizeBaseUrl(override);
+  }
+  if (envUrl) {
+    return normalizeBaseUrl(envUrl);
+  }
+  if (shouldUseSameOriginRuntime()) {
+    return normalizeBaseUrl(window.location.origin);
+  }
+  return DEFAULT_API_BASE_URL;
+}
+
+/** Resolve WebSocket base URL from override, env var, remote/same-origin host, or local default. */
 export function getWsBaseUrl(override?: string): string {
-  return normalizeBaseUrl(override || readEnvVar('VITE_WS_BASE_URL') || DEFAULT_WS_BASE_URL);
+  const envUrl = readEnvVar('VITE_WS_BASE_URL');
+  if (override) {
+    return normalizeBaseUrl(override);
+  }
+  if (envUrl) {
+    return normalizeBaseUrl(envUrl);
+  }
+  if (shouldUseSameOriginRuntime()) {
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${window.location.host}`;
+  }
+  return DEFAULT_WS_BASE_URL;
 }
 
 function extractErrorDetail(payload: unknown, fallbackStatus: number): string {

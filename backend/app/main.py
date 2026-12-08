@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import json
+from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from backend.app.agents.graph import close_checkpointer, open_checkpointer
@@ -208,6 +211,27 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
             return
         finally:
             orchestrator.ws_manager.disconnect(incident_id, websocket)
+
+    # Serve built Vite SPA when present so one single ngrok tunnel (port 8000)
+    # serves the UI, REST /api/*, and WebSocket /ws/* on the same origin.
+    dist_dir = Path(__file__).resolve().parents[2] / "dist"
+    index_file = dist_dir / "index.html"
+    assets_dir = dist_dir / "assets"
+    favicon_file = dist_dir / "favicon.svg"
+    if assets_dir.is_dir():
+        fastapi_app.mount(
+            "/assets",
+            StaticFiles(directory=str(assets_dir)),
+            name="frontend-assets",
+        )
+    if favicon_file.is_file():
+        @fastapi_app.get("/favicon.svg", include_in_schema=False)
+        async def serve_favicon() -> FileResponse:
+            return FileResponse(favicon_file)
+    if index_file.is_file():
+        @fastapi_app.get("/", include_in_schema=False)
+        async def serve_spa_root() -> FileResponse:
+            return FileResponse(index_file)
 
     return fastapi_app
 

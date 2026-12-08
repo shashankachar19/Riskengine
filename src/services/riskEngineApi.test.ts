@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   RiskEngineApiError,
   checkHealth,
@@ -6,11 +6,17 @@ import {
   createIncident,
   fetchAuditReport,
   fetchDemoToken,
+  getApiBaseUrl,
+  getWsBaseUrl,
   injectBlockage,
   submitHitlDecision,
   triggerIncident,
 } from './riskEngineApi';
 import type { RiskEngineEvent } from '../types/protocol';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function createJsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -445,5 +451,36 @@ describe('riskEngineApi WebSocket adapter', () => {
     });
     expect(updated.alternate_route?.contingency_type).toBe('staging_extraction');
     expect(updated.alternate_route?.mode).toBe('ground');
+  });
+
+  it('auto-selects same-origin HTTP/WSS URLs for remote share links (ngrok) while preserving localhost defaults', () => {
+    expect(getApiBaseUrl()).toBe('http://localhost:8000');
+    expect(getWsBaseUrl()).toBe('ws://localhost:8000');
+
+    vi.stubGlobal('window', {
+      location: {
+        protocol: 'https:',
+        hostname: 'riskengine-demo.ngrok-free.app',
+        host: 'riskengine-demo.ngrok-free.app',
+        origin: 'https://riskengine-demo.ngrok-free.app',
+        port: '',
+      },
+    });
+
+    expect(getApiBaseUrl()).toBe('https://riskengine-demo.ngrok-free.app');
+    expect(getWsBaseUrl()).toBe('wss://riskengine-demo.ngrok-free.app');
+
+    vi.stubGlobal('window', {
+      location: {
+        protocol: 'http:',
+        hostname: 'localhost',
+        host: 'localhost:8000',
+        origin: 'http://localhost:8000',
+        port: '8000',
+      },
+    });
+
+    expect(getApiBaseUrl()).toBe('http://localhost:8000');
+    expect(getWsBaseUrl()).toBe('ws://localhost:8000');
   });
 });
