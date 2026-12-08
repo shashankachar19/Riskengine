@@ -676,32 +676,9 @@ export default function GISMap() {
   const [mapReady, setMapReady] = useState(false);
   const [hasNonZeroSize, setHasNonZeroSize] = useState(false);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>('satellite');
-  const [activeTheme, setActiveTheme] = useState<'dune' | 'stone'>(() =>
-    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'stone'
-      ? 'stone'
-      : 'dune'
-  );
   const [isNarrowMap, setIsNarrowMap] = useState(false);
   const isNarrowMapRef = useRef(false);
   isNarrowMapRef.current = isNarrowMap;
-
-  useEffect(() => {
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
-      return undefined;
-    }
-    const syncTheme = () => {
-      setActiveTheme(document.documentElement.dataset.theme === 'stone' ? 'stone' : 'dune');
-    };
-    syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
-    return () => observer.disconnect();
-  }, []);
-
-  const isDune = activeTheme === 'dune';
 
   // Initialize Leaflet Map cleanly (StrictMode-safe cleanup)
   useEffect(() => {
@@ -1140,16 +1117,12 @@ export default function GISMap() {
         ? '#06b6d4'
         : isStagingExtraction
           ? '#f59e0b'
-          : isDune
-            ? '#cc9e4c'
-            : '#10b981';
+          : '#10b981';
       const altUnderlayColor = isAerialRoute
         ? '#164e63'
         : isStagingExtraction
           ? '#451a03'
-          : isDune
-            ? '#2c1a0e'
-            : '#064e3b';
+          : '#064e3b';
       const altDash = isAerialRoute
         ? '8 10'
         : isStagingExtraction
@@ -1159,16 +1132,12 @@ export default function GISMap() {
         ? '#ecfeff'
         : isStagingExtraction
           ? '#fffbeb'
-          : isDune
-            ? '#f8f2e6'
-            : '#ecfdf5';
+          : '#ecfdf5';
       const altPillFg = isAerialRoute
         ? '#0e7490'
         : isStagingExtraction
           ? '#b45309'
-          : isDune
-            ? '#7b5412'
-            : '#047857';
+          : '#047857';
       const altLabelFull = isAerialRoute
         ? `AIR CORRIDOR // 180 KM/H · ${alternateLabelText}`
         : isStagingExtraction
@@ -1351,18 +1320,18 @@ export default function GISMap() {
             </div>
           </div>`;
       } else if (sector.isHazardZone) {
-        const neutralBg = isDune ? '#f8f2e6' : 'white';
-        const neutralBorder = isDune ? '#8b9ea5' : '#a8a29e';
-        const neutralIcon = isDune ? '#5c4635' : '#78716c';
+        const neutralBg = 'white';
+        const neutralBorder = '#a8a29e';
+        const neutralIcon = '#78716c';
         sectorHtml = `
           <div style="width:42px;height:42px;border-radius:50%;background:${neutralBg};border:2.5px solid ${neutralBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(44,26,14,0.14);cursor:pointer">
             ${getMarkerSvgHtml(sector.iconType || 'shield', neutralIcon, 22)}
           </div>`;
       } else {
-        const safeBg = isDune ? '#f8f2e6' : 'white';
-        const safeBorder = isDune ? '#cc9e4c' : '#10b981';
-        const safeShadow = isDune ? 'rgba(204,158,76,0.28)' : 'rgba(16,185,129,0.25)';
-        const safeIcon = isDune ? '#7b5412' : '#059669';
+        const safeBg = 'white';
+        const safeBorder = '#10b981';
+        const safeShadow = 'rgba(16,185,129,0.25)';
+        const safeIcon = '#059669';
         sectorHtml = `
           <div style="width:42px;height:42px;border-radius:50%;background:${safeBg};border:2.5px solid ${safeBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${safeShadow};cursor:pointer">
             ${getMarkerSvgHtml(sector.iconType || 'shield', safeIcon, 22)}
@@ -1750,36 +1719,26 @@ export default function GISMap() {
           ? '#06b6d4'
           : isStagingExtraction
             ? '#f59e0b'
-            : isDune
-              ? '#cc9e4c'
-              : '#10b981'
-        : isDune
-          ? '#8b9ea5'
-          : '#a8a29e';
+            : '#10b981'
+        : '#a8a29e';
     const bShadow =
       state.step >= 4
         ? isAerialRoute
           ? 'rgba(6,182,212,0.5)'
           : isStagingExtraction
             ? 'rgba(245,158,11,0.5)'
-            : isDune
-              ? 'rgba(204,158,76,0.48)'
-              : 'rgba(16,185,129,0.45)'
+            : 'rgba(16,185,129,0.45)'
         : 'rgba(0,0,0,0.12)';
     const bTrailGlow = isAerialRoute
       ? '#22d3ee'
       : isStagingExtraction
         ? '#f59e0b'
-        : isDune
-          ? '#cc9e4c'
-          : '#10b981';
+        : '#10b981';
     const bTrailCore = isAerialRoute
       ? '#67e8f9'
       : isStagingExtraction
         ? '#fde68a'
-        : isDune
-          ? '#e5bc6e'
-          : '#6ee7b7';
+        : '#6ee7b7';
     const isBackupActive = state.step >= 4;
 
     const initialBackupHeading = alternateArc.segBearings[0] ?? 0;
@@ -1911,9 +1870,7 @@ export default function GISMap() {
           ? '#67e8f9'
           : isStagingExtraction
             ? '#fde68a'
-            : isDune
-              ? '#e5bc6e'
-              : '#6ee7b7'
+            : '#6ee7b7'
         : '#cbd5e1';
 
     backupMarker.bindTooltip(
@@ -1950,7 +1907,6 @@ export default function GISMap() {
     liveSession.liveContingencyType,
     liveSession.liveResponderUnitLabel,
     liveSession.injectedHazards,
-    activeTheme,
   ]);
 
   const activeGuidedTooltip = activeScenario.map.guidedTooltips[state.step];
@@ -1958,7 +1914,7 @@ export default function GISMap() {
     engineMode === 'live' && missionStarted && state.step < 4;
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-[var(--re-bistre-deep)]">
+    <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-slate-900">
       <div
         ref={mapRef}
         className="absolute inset-0 w-full h-full z-0 rounded-2xl"
@@ -2026,7 +1982,7 @@ export default function GISMap() {
                 ? 're-btn-danger border-[var(--re-danger-banner-border)] ring-4 ring-[var(--re-danger-glow)] animate-pulse'
                 : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-danger)] text-[var(--re-danger-banner-sub)] border-[var(--re-danger-border)] backdrop-blur-md'
             }`}
-            title="Click button, then click any road coordinate on the map to inject a live blockage"
+            title="Click button, then click any road coordinate on the map to mark a corridor blockage"
           >
             {liveSession.isHazardInjectMode ? (
               <>
@@ -2036,7 +1992,7 @@ export default function GISMap() {
             ) : (
               <>
                 <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                <span>INJECT LIVE HAZARD</span>
+                <span>MARK CORRIDOR HAZARD</span>
               </>
             )}
           </button>
@@ -2076,9 +2032,7 @@ export default function GISMap() {
                 __html: getMarkerSvgHtml(
                   activeGuidedTooltip.iconType,
                   activeGuidedTooltip.type === 'success'
-                    ? isDune
-                      ? '#e5bc6e'
-                      : '#34d399'
+                    ? '#34d399'
                     : '#f87171',
                   16
                 ),

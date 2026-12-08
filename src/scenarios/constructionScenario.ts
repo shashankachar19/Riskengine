@@ -634,9 +634,9 @@ export const constructionScenario: ScenarioConfig = {
   steps: [
     {
       navText: 'SYSTEM NOMINAL. TBM VARADA TUNNELING SECURE.',
-      navButton: '[ INJECT HAZARD: GROUNDWATER INGRESS ]',
+      navButton: '[ TRIGGER ALERT: GROUNDWATER INGRESS ]',
       explainerTitle: 'Phase 1: Ingress Anomaly',
-      explainerText: 'Simulates high-pressure groundwater breach into the TBM cutterhead at -28m depth under Dairy Circle.',
+      explainerText: 'Triggers a high-pressure groundwater breach alert at the TBM cutterhead (-28m depth) under Dairy Circle.',
       siteStatus: 'OPERATIONAL',
       statusLabel: 'SITE OPERATIONAL',
       processingPhases: [
@@ -662,9 +662,9 @@ export const constructionScenario: ScenarioConfig = {
     },
     {
       navText: 'EVACUATION IN PROGRESS. Trauma Unit 1 dispatched via Hosur Road.',
-      navButton: '[ INJECT FAULT: SURFACE SINKHOLE ]',
+      navButton: '[ REPORT OBSTRUCTION: SURFACE SINKHOLE ]',
       explainerTitle: 'Phase 3: Urban Cavitation',
-      explainerText: 'Injects secondary crisis: a 6-meter road collapse on Hosur Road halts Trauma Unit 1 and severs Route Pink-1.',
+      explainerText: 'Reports a 6-meter road collapse on Hosur Road halting Trauma Unit 1 and severing Route Pink-1.',
       siteStatus: 'INCIDENT',
       statusLabel: 'EVACUATION ACTIVE',
       processingPhases: [

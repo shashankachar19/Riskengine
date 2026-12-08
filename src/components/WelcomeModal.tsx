@@ -127,10 +127,10 @@ export default function WelcomeModal() {
   if (missionStarted) return null;
 
   const bootMessages = [
-    'CALIBRATING GEOLOGICAL TELEMETRY...',
-    'SYNCING AUTONOMOUS AGENT SWARM...',
-    'CACHING HIGH-RESOLUTION SATELLITE TILES...',
-    'INITIALIZING CRISIS COMMAND MATRIX...',
+    'CALIBRATING GEOSPATIAL TELEMETRY...',
+    'SYNCING AUTONOMOUS AGENT ORCHESTRATOR...',
+    'LOADING HIGH-RESOLUTION CORRIDOR TILES...',
+    'INITIALIZING DIGITAL TWIN OPERATIONS CONSOLE...',
   ];
 
   const handleLaunch = () => {
@@ -237,7 +237,7 @@ export default function WelcomeModal() {
                 </span>
               </div>
               <p className="text-[11px] font-medium text-[var(--re-ink-muted)] max-w-2xl leading-tight">
-                Autonomous multi-agent crisis orchestration. Select an operational scenario below to initialize.
+                Autonomous multi-agent crisis orchestration. Select an operational theatre below.
               </p>
             </div>
 
@@ -358,7 +358,7 @@ export default function WelcomeModal() {
                 <div className="absolute inset-0 w-1/2 h-full bg-white/20 skew-x-12 -translate-x-full group-hover:animate-[shimmer-sweep_1.5s_infinite]" />
 
                 <Play className="w-3.5 h-3.5 fill-currentColor" />
-                <span>[ INITIALIZE SIMULATION SESSION ]</span>
+                <span>[ LAUNCH COMMAND CENTER ]</span>
                 <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

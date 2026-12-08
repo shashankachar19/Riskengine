@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import Header, { readStoredTheme, type ThemeMode } from './Header';
+import Header from './Header';
 import GISMap from './GISMap';
 import WelcomeModal from './WelcomeModal';
 import HoverBottomNav from './HoverBottomNav';
@@ -19,14 +19,7 @@ export default function CommandCenter() {
     connectionErrorBanner,
     clearConnectionErrorBanner,
   } = useSimulation();
-  const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
   const [isLogsCollapsed, setIsLogsCollapsed] = useState(false);
-
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.theme = theme;
-    }
-  }, [theme]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -34,7 +27,7 @@ export default function CommandCenter() {
 
   return (
     <div className="h-screen w-screen max-h-screen bg-[var(--re-canvas)] overflow-hidden font-sans text-[var(--re-ink)] flex flex-col p-2.5 relative box-border transition-colors duration-200">
-      {/* Warm Geological Ambient Accents */}
+      {/* Topographic Ambient Accents */}
       <div
         className="absolute inset-0 pointer-events-none opacity-30"
         style={{
@@ -114,7 +107,7 @@ export default function CommandCenter() {
         <div className="relative z-10 w-full h-full flex flex-col gap-2.5 min-h-0 flex-1">
           {/* Header (Top Banner - spans full width) */}
           <div className="h-14 flex-none re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl overflow-visible border z-30">
-            <Header theme={theme} onThemeChange={setTheme} />
+            <Header />
           </div>
 
           {/* 3-Column Work Area - Maximizes Map Canvas on 1280x580+ */}

@@ -108,28 +108,15 @@ export function RiskEngineLogo({
 }
 
 // Generates standalone SVG string for HTML document export (Audit PDF)
-export function getRiskEngineLogoSvgHtml(
-  size = 36,
-  theme: 'dune' | 'stone' = 'dune'
-): string {
-  const palette =
-    theme === 'stone'
-      ? {
-          bgTop: '#1e293b',
-          bgBottom: '#090d16',
-          border: '#334155',
-          ring: '#064e3b',
-          primary: '#10b981',
-          bright: '#34d399',
-        }
-      : {
-          bgTop: '#442c1b',
-          bgBottom: '#2c1a0e',
-          border: '#8b9ea5',
-          ring: '#6e5947',
-          primary: '#cc9e4c',
-          bright: '#e5bc6e',
-        };
+export function getRiskEngineLogoSvgHtml(size = 36): string {
+  const palette = {
+    bgTop: '#1e293b',
+    bgBottom: '#090d16',
+    border: '#334155',
+    ring: '#064e3b',
+    primary: '#10b981',
+    bright: '#34d399',
+  };
   return `
     <svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:inline-block;vertical-align:middle">
       <defs>

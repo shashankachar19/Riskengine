@@ -1104,7 +1104,7 @@ export const dubaiScenario: ScenarioConfig = {
   steps: [
     {
       navText: 'SYSTEM NOMINAL. DUBAI METRO BLUE LINE TUNNELING SECURE.',
-      navButton: '[ INJECT HAZARD: SALINE INGRESS ]',
+      navButton: '[ TRIGGER ALERT: SALINE INGRESS ]',
       explainerTitle: 'Phase 1: Hydrostatic Breach',
       explainerText:
         'Triggers PIEZO-DUBAI-07 hydrostatic pressure surge (16.2 bar) beneath Dubai Creek Sector 4.',
@@ -1140,10 +1140,10 @@ export const dubaiScenario: ScenarioConfig = {
     {
       navText:
         'DISPATCH IN PROGRESS. DCD Rescue Unit 1 en route via Ras Al Khor E44.',
-      navButton: '[ INJECT FAULT: E44 SUBSIDENCE ]',
+      navButton: '[ REPORT OBSTRUCTION: E44 SUBSIDENCE ]',
       explainerTitle: 'Phase 3: Arterial Failure',
       explainerText:
-        'Injects sabkha settlement along E44 corridor, severing direct ambulance route to Sector 4.',
+        'Reports sabkha settlement along the E44 corridor, severing the direct rescue route to Sector 4.',
       siteStatus: 'INCIDENT',
       statusLabel: 'EVACUATION ACTIVE',
       processingPhases: [

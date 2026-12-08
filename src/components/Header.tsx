@@ -11,39 +11,6 @@ import { ALL_SCENARIOS } from '../scenarios';
 import { useSimulation } from '../store/SimContext';
 import { RiskEngineLogo } from './icons/SvgIcons';
 
-export type ThemeMode = 'dune' | 'stone';
-export const THEME_STORAGE_KEY = 'riskengine_theme';
-
-export function readStoredTheme(): ThemeMode {
-  if (typeof window === 'undefined') {
-    return 'dune';
-  }
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === 'stone' ? 'stone' : 'dune';
-  } catch {
-    return 'dune';
-  }
-}
-
-export function applyThemeToDocument(theme: ThemeMode): void {
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = theme;
-  }
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors in restricted contexts.
-    }
-  }
-}
-
-interface HeaderProps {
-  theme?: ThemeMode;
-  onThemeChange?: (theme: ThemeMode) => void;
-}
-
 function LiveClock() {
   const [time, setTime] = useState(() =>
     new Date().toLocaleTimeString('en-GB', { hour12: false })
@@ -68,7 +35,7 @@ function LiveClock() {
   );
 }
 
-export default function Header({ theme: controlledTheme, onThemeChange }: HeaderProps = {}) {
+export default function Header() {
   const {
     state,
     activeScenario,
@@ -76,30 +43,14 @@ export default function Header({ theme: controlledTheme, onThemeChange }: Header
     resetSimulation,
     returnToHome,
     engineMode,
-    llmProvider,
     authRole,
+    liveSession,
     switchRole,
   } = useSimulation();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [internalTheme, setInternalTheme] = useState<ThemeMode>(readStoredTheme);
+  const [isRbacOpen, setIsRbacOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  const activeTheme = controlledTheme ?? internalTheme;
-
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.theme = activeTheme;
-    }
-  }, [activeTheme]);
-
-  const handleSelectTheme = (nextTheme: ThemeMode) => {
-    if (onThemeChange) {
-      onThemeChange(nextTheme);
-    } else {
-      setInternalTheme(nextTheme);
-    }
-    applyThemeToDocument(nextTheme);
-  };
+  const rbacMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -108,6 +59,12 @@ export default function Header({ theme: controlledTheme, onThemeChange }: Header
         !dropdownRef.current.contains(e.target as Node)
       ) {
         setIsDropdownOpen(false);
+      }
+      if (
+        rbacMenuRef.current &&
+        !rbacMenuRef.current.contains(e.target as Node)
+      ) {
+        setIsRbacOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -150,12 +107,10 @@ export default function Header({ theme: controlledTheme, onThemeChange }: Header
                 className={`w-1.5 h-1.5 rounded-full ${
                   engineMode === 'live'
                     ? 'bg-[var(--re-accent)] animate-pulse'
-                    : 'bg-[var(--re-cadet)]'
+                    : 'bg-stone-400'
                 }`}
               />
-              {engineMode === 'live'
-                ? `LIVE AGENT${llmProvider ? ` // ${llmProvider.toUpperCase()}` : ''}`
-                : 'OFFLINE SIM'}
+              {engineMode === 'live' ? 'LIVE OPS' : 'OFFLINE DRILL'}
             </span>
           </div>
 
@@ -247,76 +202,98 @@ export default function Header({ theme: controlledTheme, onThemeChange }: Header
         )}
       </div>
 
-      {/* Right: RBAC Role Switcher + Theme Toggle + Coords + Clock + Actions */}
+      {/* Right: RBAC Session Menu + Coords + Clock + Actions */}
       <div className="flex items-center gap-1.5 xl:gap-2 text-[var(--re-ink-muted)] shrink-0">
         {engineMode === 'live' && (
-          <div
-            className="flex items-center bg-[var(--re-canvas)] p-0.5 rounded-xl border border-[var(--re-border)] shadow-inner"
-            title="Switch active JWT authorization role"
-          >
-            <Shield className="w-3.5 h-3.5 text-[var(--re-ink-subtle)] ml-1.5 mr-1 shrink-0 hidden 2xl:block" />
+          <div className="relative shrink-0" ref={rbacMenuRef}>
             <button
               type="button"
-              data-testid="role-toggle-commander"
-              onClick={() => void switchRole('COMMANDER')}
-              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+              data-testid="rbac-session-btn"
+              aria-expanded={isRbacOpen}
+              onClick={() => setIsRbacOpen((prev) => !prev)}
+              title="Inspect JWT RBAC session and authorization scope"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-mono font-black uppercase tracking-wider border transition-all cursor-pointer whitespace-nowrap shadow-xs ${
                 authRole === 'COMMANDER'
-                  ? 'bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] shadow-xs'
-                  : 'text-[var(--re-ink-muted)] hover:text-[var(--re-ink)]'
+                  ? 'bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border-[var(--re-dark-border)] hover:opacity-95'
+                  : 'bg-[var(--re-observer-bg)] text-[var(--re-observer-fg)] border-[var(--re-warn-border)] hover:opacity-95'
               }`}
             >
-              COMMANDER
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              <span>{authRole}</span>
+              <ChevronDown
+                className={`w-3 h-3 shrink-0 transition-transform ${isRbacOpen ? 'rotate-180' : ''}`}
+              />
             </button>
-            <button
-              type="button"
-              data-testid="role-toggle-observer"
-              onClick={() => void switchRole('OBSERVER')}
-              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
-                authRole === 'OBSERVER'
-                  ? 'bg-[var(--re-observer-bg)] text-[var(--re-observer-fg)] shadow-xs'
-                  : 'text-[var(--re-ink-muted)] hover:text-[var(--re-ink)]'
-              }`}
-            >
-              OBSERVER
-            </button>
+
+            {isRbacOpen && (
+              <div
+                data-testid="rbac-session-popover"
+                className="absolute right-0 top-full mt-2 w-72 bg-[var(--re-surface-card)]/95 backdrop-blur-xl border border-[var(--re-border)] rounded-2xl shadow-[0_20px_40px_rgba(15,23,42,0.16)] p-3 z-50 animate-in fade-in zoom-in-95 duration-150 text-left"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--re-border-subtle)]">
+                  <div className="flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-[var(--re-accent-text)] shrink-0" />
+                    <span className="text-[10px] font-mono font-black tracking-widest uppercase text-[var(--re-ink-subtle)]">
+                      JWT Session Scope
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[9px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-md border ${
+                      authRole === 'COMMANDER' ? 're-pill-accent' : 're-pill-warn'
+                    }`}
+                  >
+                    {authRole}
+                  </span>
+                </div>
+
+                <div className="mt-2.5 rounded-xl bg-[var(--re-surface-alt)] border border-[var(--re-border)] p-2.5 space-y-1.5 text-[11px] font-mono">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--re-ink-subtle)] uppercase">Tenant</span>
+                    <span className="font-bold text-[var(--re-ink)] truncate">
+                      {liveSession.tenantId}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--re-ink-subtle)] uppercase">Access</span>
+                    <span className="font-bold text-[var(--re-ink-strong)] text-right">
+                      {authRole === 'COMMANDER'
+                        ? 'Dispatch & HITL Override'
+                        : 'Read-Only Audit'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 pt-2 border-t border-[var(--re-border-subtle)]">
+                  {authRole === 'COMMANDER' ? (
+                    <button
+                      type="button"
+                      data-testid="role-toggle-observer"
+                      onClick={() => {
+                        setIsRbacOpen(false);
+                        void switchRole('OBSERVER');
+                      }}
+                      className="w-full px-3 py-1.5 rounded-xl bg-[var(--re-warn-soft)] hover:bg-[var(--re-warn)] hover:text-white text-[var(--re-warn-text)] border border-[var(--re-warn-border)] text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer text-center"
+                    >
+                      Switch to Observer (Read-Only)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="role-toggle-commander"
+                      onClick={() => {
+                        setIsRbacOpen(false);
+                        void switchRole('COMMANDER');
+                      }}
+                      className="w-full px-3 py-1.5 rounded-xl re-btn-accent text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer text-center"
+                    >
+                      Switch to Commander
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
-
-        {/* Dual Theme Switcher (DUNE / STONE) */}
-        <div
-          role="group"
-          aria-label="Theme palette"
-          data-testid="theme-toggle-pill"
-          className="flex items-center bg-[var(--re-canvas)] p-0.5 rounded-xl border border-[var(--re-border)] shadow-inner shrink-0"
-          title="Switch UI palette between Dune and Stone"
-        >
-          <button
-            type="button"
-            data-testid="theme-toggle-dune"
-            aria-pressed={activeTheme === 'dune'}
-            onClick={() => handleSelectTheme('dune')}
-            className={`px-1.5 xl:px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
-              activeTheme === 'dune'
-                ? 'bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] shadow-xs'
-                : 'text-[var(--re-ink-muted)] hover:text-[var(--re-ink)]'
-            }`}
-          >
-            DUNE
-          </button>
-          <button
-            type="button"
-            data-testid="theme-toggle-stone"
-            aria-pressed={activeTheme === 'stone'}
-            onClick={() => handleSelectTheme('stone')}
-            className={`px-1.5 xl:px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
-              activeTheme === 'stone'
-                ? 'bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] shadow-xs'
-                : 'text-[var(--re-ink-muted)] hover:text-[var(--re-ink)]'
-            }`}
-          >
-            STONE
-          </button>
-        </div>
 
         <div className="hidden 2xl:flex items-center gap-1.5">
           <MapPin className="w-4 h-4 text-[var(--re-ink-subtle)]" />
@@ -334,11 +311,11 @@ export default function Header({ theme: controlledTheme, onThemeChange }: Header
         <button
           type="button"
           onClick={resetSimulation}
-          title="Restart Current Scenario"
+          title="Start New Command Session"
           className="flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl bg-[var(--re-surface-alt)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink-strong)] text-[11px] font-mono font-black tracking-wider transition-all border border-[var(--re-border)] active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="w-3.5 h-3.5 text-[var(--re-ink-subtle)]" />
-          <span>RESET</span>
+          <span>NEW SESSION</span>
         </button>
 
         <button

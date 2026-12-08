@@ -568,9 +568,9 @@ export const mineScenario: ScenarioConfig = {
   steps: [
     {
       navText: 'SYSTEM NOMINAL. ALL SECTORS SECURE.',
-      navButton: '[ INJECT HAZARD: BENCH DISPLACEMENT ]',
-      explainerTitle: 'Phase 1: Hazard Induction',
-      explainerText: 'This will simulate a critical slope displacement in Sector 4 to demonstrate real-time geo-sensor anomaly detection.',
+      navButton: '[ TRIGGER ALERT: BENCH DISPLACEMENT ]',
+      explainerTitle: 'Phase 1: Hazard Detection',
+      explainerText: 'Triggers a Sector 4 slope displacement telemetry alert to initiate real-time geo-sensor anomaly detection.',
       siteStatus: 'OPERATIONAL',
       statusLabel: 'SITE OPERATIONAL',
       processingPhases: [
@@ -596,9 +596,9 @@ export const mineScenario: ScenarioConfig = {
     },
     {
       navText: 'EVACUATION IN PROGRESS. Ambulance 1 and Rescue Team 1 deployed via Alpha-4.',
-      navButton: '[ INJECT FAULT: HAUL TRUCK COLLISION ]',
+      navButton: '[ REPORT OBSTRUCTION: HAUL TRUCK COLLISION ]',
       explainerTitle: 'Phase 3: Cascading Failure',
-      explainerText: 'Inject a secondary failure (crashed 150t haul truck) blocking Route Alpha-4 to test dynamic replanning.',
+      explainerText: 'Reports a secondary corridor obstruction (disabled 150t haul truck) on Route Alpha-4 to validate dynamic replanning.',
       siteStatus: 'INCIDENT',
       statusLabel: 'EVACUATION ACTIVE',
       processingPhases: [

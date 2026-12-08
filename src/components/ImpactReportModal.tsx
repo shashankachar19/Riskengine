@@ -19,7 +19,6 @@ function escapeHtml(raw: string): string {
 }
 
 export interface AuditPrintHtmlInput {
-  theme: 'dune' | 'stone';
   scenarioName: string;
   locationName: string;
   lat: number;
@@ -56,7 +55,6 @@ export interface AuditPrintHtmlInput {
 
 export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
   const {
-    theme,
     scenarioName,
     locationName,
     lat,
@@ -81,80 +79,43 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
     metrics,
   } = input;
 
-  const isDune = theme === 'dune';
-  const c = isDune
-    ? {
-        bodyBg: '#fdfaf4',
-        bodyFg: '#2c1a0e',
-        headerBorder: '#cc9e4c',
-        logoSpan: '#6b2717',
-        metaFg: '#5c4635',
-        bannerBg: '#f8f2e6',
-        bannerBorder: '#cc9e4c',
-        bannerTitle: '#442c1b',
-        bannerSub: '#6b2717',
-        stampBg: '#442c1b',
-        stampFg: '#f3ebdc',
-        statBorder: '#8b9ea5',
-        statBg: '#f8f2e6',
-        statLabel: '#5c4635',
-        statAccent: '#7b5412',
-        statSecondary: '#3a4f57',
-        statDark: '#2c1a0e',
-        secTitle: '#442c1b',
-        secBar: '#cc9e4c',
-        tableBorder: '#8b9ea5',
-        thFg: '#442c1b',
-        thBg: '#eae0cc',
-        thBorder: '#8b9ea5',
-        tdBorder: '#e0d0b6',
-        strongFg: '#2c1a0e',
-        manualFg: '#5c4635',
-        aiFg: '#7b5412',
-        pillApproveBg: '#f8f2e6',
-        pillApproveFg: '#442c1b',
-        pillApproveBorder: '#cc9e4c',
-        pillRejectBg: '#f5e6e1',
-        pillRejectFg: '#6b2717',
-        pillRejectBorder: '#8b9ea5',
-      }
-    : {
-        bodyBg: '#ffffff',
-        bodyFg: '#1c1917',
-        headerBorder: '#10b981',
-        logoSpan: '#047857',
-        metaFg: '#78716c',
-        bannerBg: '#ecfdf5',
-        bannerBorder: '#10b981',
-        bannerTitle: '#047857',
-        bannerSub: '#065f46',
-        stampBg: '#047857',
-        stampFg: '#ffffff',
-        statBorder: '#e7e5e4',
-        statBg: '#fafaf9',
-        statLabel: '#78716c',
-        statAccent: '#047857',
-        statSecondary: '#0369a1',
-        statDark: '#1c1917',
-        secTitle: '#44403c',
-        secBar: '#10b981',
-        tableBorder: '#e7e5e4',
-        thFg: '#57534e',
-        thBg: '#f5f5f4',
-        thBorder: '#d6d3d1',
-        tdBorder: '#e7e5e4',
-        strongFg: '#1c1917',
-        manualFg: '#57534e',
-        aiFg: '#047857',
-        pillApproveBg: '#dcfce7',
-        pillApproveFg: '#166534',
-        pillApproveBorder: '#86efac',
-        pillRejectBg: '#fef3c7',
-        pillRejectFg: '#92400e',
-        pillRejectBorder: '#fcd34d',
-      };
+  const c = {
+    bodyBg: '#ffffff',
+    bodyFg: '#1c1917',
+    headerBorder: '#10b981',
+    logoSpan: '#047857',
+    metaFg: '#78716c',
+    bannerBg: '#ecfdf5',
+    bannerBorder: '#10b981',
+    bannerTitle: '#047857',
+    bannerSub: '#065f46',
+    stampBg: '#047857',
+    stampFg: '#ffffff',
+    statBorder: '#e7e5e4',
+    statBg: '#fafaf9',
+    statLabel: '#78716c',
+    statAccent: '#047857',
+    statSecondary: '#0369a1',
+    statDark: '#1c1917',
+    secTitle: '#44403c',
+    secBar: '#10b981',
+    tableBorder: '#e7e5e4',
+    thFg: '#57534e',
+    thBg: '#f5f5f4',
+    thBorder: '#d6d3d1',
+    tdBorder: '#e7e5e4',
+    strongFg: '#1c1917',
+    manualFg: '#57534e',
+    aiFg: '#047857',
+    pillApproveBg: '#dcfce7',
+    pillApproveFg: '#166534',
+    pillApproveBorder: '#86efac',
+    pillRejectBg: '#fef3c7',
+    pillRejectFg: '#92400e',
+    pillRejectBorder: '#fcd34d',
+  };
 
-  const logoSvg = getRiskEngineLogoSvgHtml(38, theme);
+  const logoSvg = getRiskEngineLogoSvgHtml(38);
 
   const toolTracesHtml =
     toolTraces.length > 0
@@ -312,7 +273,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
         ${
           !isLive
             ? `
-        <div class="sec-title">Operational Telemetry &amp; Simulation Parameters</div>
+        <div class="sec-title">Operational Telemetry &amp; Performance Audit</div>
         <table class="audit-table">
           <colgroup>
             <col style="width: 34%" />
@@ -447,13 +408,8 @@ export default function ImpactReportModal() {
       year: 'numeric',
     });
     const timeStr = now.toLocaleTimeString('en-GB', { hour12: false });
-    const activeTheme: 'dune' | 'stone' =
-      typeof document !== 'undefined' && document.documentElement.dataset.theme === 'stone'
-        ? 'stone'
-        : 'dune';
 
     const printHtml = buildAuditReportPrintHtml({
-      theme: activeTheme,
       scenarioName: activeScenario.name,
       locationName: activeScenario.location.name,
       lat: activeScenario.location.lat,
@@ -610,7 +566,7 @@ export default function ImpactReportModal() {
           {isLive && toolTraces.length > 0 && (
             <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
               <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
-                <span>Agent Tool Execution Traces (PostgreSQL / SQLite Audit)</span>
+                <span>Verified Agent Execution Log</span>
                 <span>{toolTraces.length} TRACES</span>
               </div>
               <div className="divide-y divide-[var(--re-border-subtle)] max-h-44 overflow-y-auto custom-scrollbar">
@@ -781,7 +737,7 @@ export default function ImpactReportModal() {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap transition-colors hover:bg-[var(--re-surface-hover)] cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Restart Scenario</span>
+              <span>New Session</span>
             </button>
           </div>
 

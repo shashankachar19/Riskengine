@@ -538,9 +538,9 @@ export const floodScenario: ScenarioConfig = {
   steps: [
     {
       navText: 'SYSTEM NOMINAL. TEESTA BASIN FLOW STABLE.',
-      navButton: '[ INJECT HAZARD: GLACIAL LAKE BURST ]',
+      navButton: '[ TRIGGER ALERT: GLACIAL LAKE BURST ]',
       explainerTitle: 'Phase 1: GLOF Inundation',
-      explainerText: 'Simulates a glacial lake outburst surge upstream of Teesta III to test radar surge detection and warning dissemination.',
+      explainerText: 'Triggers a glacial lake outburst telemetry surge upstream of Teesta III for radar validation and emergency warning dispatch.',
       siteStatus: 'OPERATIONAL',
       statusLabel: 'SITE OPERATIONAL',
       processingPhases: [
@@ -566,9 +566,9 @@ export const floodScenario: ScenarioConfig = {
     },
     {
       navText: 'EVACUATION IN PROGRESS. Ground Medical 1 en route via Hydro-1 Bridge road.',
-      navButton: '[ INJECT FAULT: BRIDGE WASHOUT ]',
+      navButton: '[ REPORT OBSTRUCTION: BRIDGE WASHOUT ]',
       explainerTitle: 'Phase 3: Road Severance',
-      explainerText: 'Injects secondary disaster: flash torrent washes out the Chungthang bridge, completely cutting off the ground corridor.',
+      explainerText: 'Reports secondary flash torrent washout of the Chungthang bridge span, completely severing the primary ground corridor.',
       siteStatus: 'INCIDENT',
       statusLabel: 'EVACUATION ACTIVE',
       processingPhases: [

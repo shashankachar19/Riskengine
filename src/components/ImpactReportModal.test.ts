@@ -2,21 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { buildAuditReportPrintHtml } from './ImpactReportModal';
 import { getRiskEngineLogoSvgHtml } from './icons/SvgIcons';
 
-const FORBIDDEN_DUNE_GREENS = [
-  '#10b981',
-  '#059669',
-  '#047857',
-  '#065f46',
-  '#ecfdf5',
-  '#a7f3d0',
-  '#34d399',
-  '#6ee7b7',
-  '#dcfce7',
-  '#166534',
-  '#064e3b',
-];
+const LEGACY_DUNE_HEXES = ['#cc9e4c', '#442c1b', '#6b2717', '#8b9ea5'];
 
-describe('ImpactReportModal print PDF & SVG theme outputs', () => {
+describe('ImpactReportModal print PDF & SVG Stone palette output', () => {
   const baseInput = {
     scenarioName: 'Alpha-4 Open-Pit Slope Instability',
     locationName: 'Open-Pit Quarry Alpha-4',
@@ -53,34 +41,32 @@ describe('ImpactReportModal print PDF & SVG theme outputs', () => {
     metrics: [],
   };
 
-  it('generates Dune audit PDF HTML and logo SVG using strictly the 5-color Dune palette with zero emerald greens', () => {
-    const html = buildAuditReportPrintHtml({
-      ...baseInput,
-      theme: 'dune',
-    });
+  it('generates Stone palette audit PDF HTML and SVG emblem with zero legacy Dune browns', () => {
+    const html = buildAuditReportPrintHtml(baseInput);
     const lowered = html.toLowerCase();
 
-    for (const hex of FORBIDDEN_DUNE_GREENS) {
+    for (const hex of LEGACY_DUNE_HEXES) {
       expect(lowered).not.toContain(hex);
     }
-    expect(lowered).toContain('#cc9e4c');
-    expect(lowered).toContain('#442c1b');
-    expect(lowered).toContain('#6b2717');
-    expect(lowered).toContain('#8b9ea5');
+    expect(lowered).toContain('#10b981');
+    expect(lowered).toContain('#ecfdf5');
+    expect(lowered).toContain('#047857');
     expect(html).toContain('Ambulance 1 - Backup Trauma');
 
-    const logoSvg = getRiskEngineLogoSvgHtml(38, 'dune').toLowerCase();
-    for (const hex of FORBIDDEN_DUNE_GREENS) {
+    const logoSvg = getRiskEngineLogoSvgHtml(38).toLowerCase();
+    for (const hex of LEGACY_DUNE_HEXES) {
       expect(logoSvg).not.toContain(hex);
     }
+    expect(logoSvg).toContain('#10b981');
+    expect(logoSvg).toContain('#34d399');
   });
 
-  it('preserves Stone palette emerald styling when Stone theme is active', () => {
+  it('uses production audit heading in drill breakdown mode', () => {
     const html = buildAuditReportPrintHtml({
       ...baseInput,
-      theme: 'stone',
+      isLive: false,
     });
-    expect(html.toLowerCase()).toContain('#10b981');
-    expect(html.toLowerCase()).toContain('#ecfdf5');
+    expect(html).toContain('Operational Telemetry &amp; Performance Audit');
+    expect(html).not.toContain('Simulation Parameters');
   });
 });
