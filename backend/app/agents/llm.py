@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import re
 from typing import Any, Generic, TypeVar
 
@@ -12,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.config import Settings, get_settings
 from backend.app.schemas.protocol import TelemetrySeverity
+
+logger = logging.getLogger(__name__)
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 
@@ -98,12 +102,35 @@ _AVOID_CLAUSE_PATTERN = re.compile(
 )
 
 
+_GENERIC_REPLAN_NOTES = {
+    "commander requested alternate corridor replanning",
+    "commander rejected route — compute an alternate safe bypass corridor",
+    "commander rejected route - compute an alternate safe bypass corridor",
+    "commander rejected route",
+    "commander authorized emergency override",
+    "commander authorized hitl-409 override",
+    "commander directive logged",
+}
+
+
+def is_generic_replan_note(commander_note: str) -> bool:
+    """Return True if note is empty or standard UI/inject boilerplate with no tactical rule."""
+    normalized = " ".join(commander_note.strip().lower().split()).rstrip(".!?")
+    if not normalized:
+        return True
+    if normalized in _GENERIC_REPLAN_NOTES:
+        return True
+    if normalized.startswith("live hazard injected at ["):
+        return True
+    return False
+
+
 def extract_deterministic_constraints(
     commander_note: str,
 ) -> CommanderConstraints:
     """Deterministically parse aerial permissions and road exclusions from note."""
     clean_note = commander_note.strip()
-    if not clean_note:
+    if not clean_note or is_generic_replan_note(clean_note):
         return CommanderConstraints()
 
     note_lower = clean_note.lower()
@@ -374,7 +401,9 @@ def get_chat_model(
             base_url=ensure_openai_v1_base_url(settings.ollama_base_url),
             api_key="ollama",
             temperature=0.0,
-            timeout=60.0,
+            timeout=settings.llm_timeout_s,
+            max_tokens=settings.llm_max_tokens,
+            max_retries=0,
         )
 
     if settings.llm_provider == "cloud":
@@ -391,7 +420,9 @@ def get_chat_model(
             base_url=base_url,
             api_key=api_key,
             temperature=0.0,
-            timeout=60.0,
+            timeout=settings.llm_timeout_s,
+            max_tokens=settings.llm_max_tokens,
+            max_retries=0,
         )
 
     raise LlmConfigurationError(
@@ -399,13 +430,22 @@ def get_chat_model(
     )
 
 
+def build_deterministic_fallback(
+    schema: type[SchemaT],
+    user_prompt: str,
+) -> SchemaT:
+    """Expose deterministic structured fallback publicly for agent resilience."""
+    return _build_mock_structured_instance(schema, user_prompt)
+
+
 async def invoke_structured_assessment(
     schema: type[SchemaT],
     system_prompt: str,
     user_prompt: str,
     settings: Settings | None = None,
+    timeout_s: float | None = None,
 ) -> SchemaT:
-    """Invoke the configured LLM cleanly with JSON/Ollama compatibility fallback."""
+    """Invoke the configured LLM with strict timeout and deterministic fallback."""
     cfg = settings or get_settings()
     model = get_chat_model(cfg)
     messages = [
@@ -422,6 +462,10 @@ async def invoke_structured_assessment(
     if isinstance(model, MockCrisisChatModel):
         return await model.with_structured_output(schema).ainvoke(messages)
 
+    budget_s = max(0.25, float(timeout_s if timeout_s is not None else cfg.llm_timeout_s))
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + budget_s
+
     structured_method = (
         "json_mode" if cfg.llm_provider == "ollama" else "json_schema"
     )
@@ -431,16 +475,43 @@ async def invoke_structured_assessment(
         include_raw=True,
     )
     try:
-        response: Any = await runnable.ainvoke(messages)
+        response: Any = await asyncio.wait_for(
+            runnable.ainvoke(messages),
+            timeout=budget_s,
+        )
         parsed = response.get("parsed") if isinstance(response, dict) else None
         if isinstance(parsed, schema):
             return parsed
         raw_msg = response.get("raw") if isinstance(response, dict) else response
         return parse_structured_model_output(raw_msg, schema)
+    except asyncio.TimeoutError:
+        logger.warning(
+            "LLM structured call timed out after %.1fs for %s; using deterministic fallback.",
+            budget_s,
+            schema.__name__,
+        )
+        return _build_mock_structured_instance(schema, user_prompt)
     except Exception:
-        # Final fallback: plain text completion parsed for fenced/raw JSON block.
-        raw_fallback = await model.ainvoke(messages)
-        return parse_structured_model_output(raw_fallback, schema)
+        remaining = deadline - loop.time()
+        if remaining <= 0.25:
+            logger.warning(
+                "LLM fallback skipped (budget exhausted) for %s; using deterministic fallback.",
+                schema.__name__,
+            )
+            return _build_mock_structured_instance(schema, user_prompt)
+        try:
+            raw_fallback = await asyncio.wait_for(
+                model.ainvoke(messages),
+                timeout=remaining,
+            )
+            return parse_structured_model_output(raw_fallback, schema)
+        except Exception as exc:
+            logger.warning(
+                "LLM raw fallback failed (%s) for %s; using deterministic fallback.",
+                type(exc).__name__,
+                schema.__name__,
+            )
+            return _build_mock_structured_instance(schema, user_prompt)
 
 
 async def parse_commander_constraints(
@@ -450,7 +521,7 @@ async def parse_commander_constraints(
     """Parse natural-language commander note into validated tactical constraints."""
     det = extract_deterministic_constraints(commander_note)
     cfg = settings or get_settings()
-    if cfg.llm_provider == "mock" or not commander_note.strip():
+    if cfg.llm_provider == "mock" or is_generic_replan_note(commander_note):
         return det
 
     try:

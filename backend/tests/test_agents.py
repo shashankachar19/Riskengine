@@ -894,4 +894,203 @@ def test_perception_and_risk_analyst_skip_sequential_llm_and_dubai_audit_complia
         assert audit["compliance_authority"] == "RTA / Dubai Civil Defence (DCD)"
 
 
+def test_dubai_reject_replan_produces_distinct_corridors_and_deduplicates_invalidations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rejecting active bypass forces distinct alternate corridors without duplicate invalidations."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from langgraph.types import Command
+
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+
+    reset_checkpointer()
+    graph = build_incident_graph()
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    baseline, _ = run_compute_route(
+        site_id="dubai-metro-blue",
+        origin=dubai.default_origin,
+        destination=dubai.default_destination,
+        blocked_points=[],
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+
+    async def _run_diverse_replans() -> None:
+        thread_id = "inc-dubai-diverse-01"
+        state = build_initial_incident_state(
+            incident_id=thread_id,
+            site_id="dubai-metro-blue",
+            origin=dubai.default_origin,
+            destination=dubai.default_destination,
+            blocked_points=[
+                {"lng": mid_lng, "lat": mid_lat, "radius_m": 120.0},
+                # Near-duplicate within 15m -> must deduplicate to 1 invalidation call
+                {"lng": mid_lng + 0.00005, "lat": mid_lat + 0.00004, "radius_m": 150.0},
+            ],
+            primary_route=baseline,
+        )
+
+        ev1, int1 = await _drive_graph_stream(graph, state, thread_id)
+        assert len(int1) == 1
+        inv_calls_1 = [
+            e
+            for e in ev1
+            if e["type"] == "TOOL_CALL" and e["tool_name"] == "invalidate_edges_near"
+        ]
+        assert len(inv_calls_1) == 1
+        assert "radius_m=150.0" in inv_calls_1[0]["args_summary"]
+
+        snap1 = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+        route1_edges = list(snap1.values["alternate_route_edge_keys"])
+        route1_coords = list(snap1.values["alternate_route"]["coordinates"])
+
+        # Replan #1 -> penalized edges of route1 force genuinely distinct corridor
+        ev2, int2 = await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "reject_replan",
+                    "commander_note": "Commander rejected route — compute an alternate safe bypass corridor.",
+                }
+            ),
+            thread_id,
+        )
+        assert len(int2) == 1
+        inv_calls_2 = [
+            e
+            for e in ev2
+            if e["type"] == "TOOL_CALL" and e["tool_name"] == "invalidate_edges_near"
+        ]
+        assert len(inv_calls_2) == 1
+        snap2 = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+        route2_edges = list(snap2.values["alternate_route_edge_keys"])
+        route2_coords = list(snap2.values["alternate_route"]["coordinates"])
+        assert route2_edges != route1_edges
+        assert route2_coords != route1_coords
+
+        # Replan #2 -> cumulative penalized routes keep pushing onto a different path
+        _ev3, int3 = await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "reject_replan",
+                    "commander_note": "",
+                }
+            ),
+            thread_id,
+        )
+        assert len(int3) == 1
+        snap3 = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+        route3_edges = list(snap3.values["alternate_route_edge_keys"])
+        assert route3_edges != route2_edges
+        assert route3_edges != route1_edges
+
+    asyncio.run(_run_diverse_replans())
+
+
+def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Slow/malformed Ollama falls back deterministically within timeout; generic replan skips LLM."""
+    from langgraph.types import Command
+
+    from backend.app.agents import graph as graph_mod
+    from backend.app.agents import llm as llm_mod
+
+    class _SlowBrokenModel:
+        class _Structured:
+            async def ainvoke(self, messages: object) -> object:
+                await asyncio.sleep(2.0)
+                return {"raw": "not-json"}
+
+        def with_structured_output(self, schema: object, **kwargs: object) -> object:
+            return self._Structured()
+
+        async def ainvoke(self, messages: object) -> object:
+            await asyncio.sleep(2.0)
+            return "not-json"
+
+    ollama_cfg = Settings(
+        _env_file=None,
+        llm_provider="ollama",
+        llm_timeout_s=0.3,
+        llm_max_tokens=160,
+        ollama_base_url="http://127.0.0.1:11434",
+        ollama_model="hermes3:8b",
+    )
+    monkeypatch.setattr(llm_mod, "get_chat_model", lambda cfg=None: _SlowBrokenModel())
+
+    async def _run_timeout_test() -> None:
+        rationale = await invoke_structured_assessment(
+            schema=llm_mod.RoutePlanRationale,
+            system_prompt="Explain corridor.",
+            user_prompt="site=dubai-metro-blue mode=ground blocked_edges=4",
+            settings=ollama_cfg,
+            timeout_s=0.3,
+        )
+        assert isinstance(rationale, llm_mod.RoutePlanRationale)
+        assert "dubai-metro-blue" in rationale.summary
+
+    asyncio.run(_run_timeout_test())
+
+    # Verify generic reject_replan skips invoke_structured_assessment entirely
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    llm_mod_orig_parse = llm_mod.parse_commander_constraints
+    llm_calls: list[str] = []
+
+    async def _spying_llm(**kwargs: object) -> object:
+        llm_calls.append("structured")
+        return llm_mod.build_deterministic_fallback(
+            kwargs["schema"],  # type: ignore[arg-type]
+            str(kwargs["user_prompt"]),
+        )
+
+    async def _spying_parse(note: str, settings: object = None) -> object:
+        # Must not raise or sleep even with ollama config when note is generic
+        return await llm_mod_orig_parse(note, settings=ollama_cfg)
+
+    monkeypatch.setattr(graph_mod, "invoke_structured_assessment", _spying_llm)
+    monkeypatch.setattr(graph_mod, "parse_commander_constraints", _spying_parse)
+
+    graph_mod.reset_checkpointer()
+    graph = graph_mod.build_incident_graph()
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    baseline, _ = run_compute_route(
+        site_id="dubai-metro-blue",
+        origin=dubai.default_origin,
+        destination=dubai.default_destination,
+        blocked_points=[],
+    )
+
+    async def _run_fast_generic_replan() -> None:
+        tid = "inc-generic-fast-01"
+        state = graph_mod.build_initial_incident_state(
+            incident_id=tid,
+            site_id="dubai-metro-blue",
+            origin=dubai.default_origin,
+            destination=dubai.default_destination,
+            blocked_points=[],
+            primary_route=baseline,
+        )
+        await _drive_graph_stream(graph, state, tid)
+        llm_calls.clear()
+        await _drive_graph_stream(
+            graph,
+            Command(
+                resume={
+                    "decision": "reject_replan",
+                    "commander_note": "Commander rejected route — compute an alternate safe bypass corridor.",
+                }
+            ),
+            tid,
+        )
+        assert llm_calls == []
+
+    asyncio.run(_run_fast_generic_replan())
+
+
 

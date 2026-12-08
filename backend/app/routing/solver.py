@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import math
 import threading
+from typing import Any
 
 import networkx as nx
 
@@ -16,6 +18,8 @@ MIN_HEURISTIC_UPPER_SPEED_KPH: float = 120.0
 AERIAL_CRUISE_SPEED_KPH: float = 180.0
 DEFAULT_EDGE_SPEED_KPH: float = 30.0
 DEFAULT_AERIAL_STEPS: int = 10
+DEDUP_DISTANCE_M: float = 30.0
+REJECTED_EDGE_PENALTY: float = 8.0
 
 
 class UnknownSiteError(KeyError):
@@ -75,6 +79,7 @@ class ComputedRouteResult:
     blocked_edges_count: int
     ground_reachable: bool
     contingency_type: ContingencyType = "none"
+    edge_keys: tuple[tuple[int, int, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -447,6 +452,85 @@ def _match_edge_avoid_keywords(
     return any(kw in normalized for kw in keywords)
 
 
+def deduplicate_blocked_points(
+    points: Sequence[BlockedPoint],
+    merge_distance_m: float = DEDUP_DISTANCE_M,
+) -> list[BlockedPoint]:
+    """Merge hazard points within merge_distance_m keeping the larger radius."""
+    merged: list[BlockedPoint] = []
+    for pt in points:
+        if pt.radius_m < 0.0:
+            raise ValueError("BlockedPoint radius_m must be non-negative.")
+        matched_idx: int | None = None
+        for idx, existing in enumerate(merged):
+            if haversine_m(existing.lng, existing.lat, pt.lng, pt.lat) <= merge_distance_m:
+                matched_idx = idx
+                break
+        if matched_idx is not None:
+            existing = merged[matched_idx]
+            if pt.radius_m > existing.radius_m:
+                merged[matched_idx] = BlockedPoint(
+                    lng=existing.lng,
+                    lat=existing.lat,
+                    radius_m=pt.radius_m,
+                )
+        else:
+            merged.append(pt)
+    return merged
+
+
+def select_middle_edges(
+    edges: Sequence[tuple[int, int, int]],
+    middle_fraction: float = 0.60,
+) -> tuple[tuple[int, int, int], ...]:
+    """Extract the middle 60% segment of edges so A* can pivot corridors."""
+    n = len(edges)
+    if n == 0:
+        return ()
+    if n <= 2:
+        return tuple(edges)
+    margin = int((n * (1.0 - middle_fraction)) / 2.0)
+    if margin == 0:
+        margin = 1
+    if (n - 2 * margin) < 1:
+        mid = n // 2
+        return (edges[mid],)
+    return tuple(edges[margin : n - margin])
+
+
+def _expand_penalized_edges(
+    penalized_edges: (
+        Sequence[tuple[int, int, int]]
+        | Sequence[Sequence[tuple[int, int, int]]]
+        | None
+    ),
+) -> set[tuple[int, int, int]]:
+    """Expand one or more rejected routes' edge lists to middle-60% penalty set."""
+    if not penalized_edges:
+        return set()
+    first = penalized_edges[0]
+    penalized: set[tuple[int, int, int]] = set()
+    # Flat sequence of (u, v, key) tuples where first[0] is int
+    if isinstance(first, (tuple, list)) and first and isinstance(first[0], int):
+        flat = [
+            (int(item[0]), int(item[1]), int(item[2]))
+            for item in penalized_edges  # type: ignore[union-attr]
+        ]
+        penalized.update(select_middle_edges(flat))
+        return penalized
+
+    # Sequence of rejected route edge sequences
+    for route_seq in penalized_edges:
+        if not route_seq:
+            continue
+        edges = [
+            (int(item[0]), int(item[1]), int(item[2]))
+            for item in route_seq  # type: ignore[union-attr]
+        ]
+        penalized.update(select_middle_edges(edges))
+    return penalized
+
+
 def _reconstruct_route_from_nodes(
     index: _SiteGraphIndex,
     node_path: list[int],
@@ -457,16 +541,19 @@ def _reconstruct_route_from_nodes(
     route_label: str,
     ground_reachable: bool,
     contingency_type: ContingencyType,
+    penalized_keys: set[tuple[int, int, int]] | None = None,
 ) -> ComputedRouteResult:
     """Build road polyline geometries, length, and ETA from ordered graph nodes."""
     base_graph = index.graph
     if not node_path:
         raise RouteNotFoundError(f"Empty path computed for '{site_id}'.")
 
+    penalized = penalized_keys or set()
     total_length_m = 0.0
     total_eta_s = 0.0
     first_node = base_graph.nodes[node_path[0]]
     coords: list[GeoJsonLngLat] = [(first_node["x"], first_node["y"])]
+    chosen_edges: list[tuple[int, int, int]] = []
 
     for idx in range(len(node_path) - 1):
         u = node_path[idx]
@@ -478,8 +565,10 @@ def _reconstruct_route_from_nodes(
         ]
         best_key, best_data = min(
             active_edges,
-            key=lambda item: float(item[1]["travel_time"]),
+            key=lambda item: float(item[1]["travel_time"])
+            * (REJECTED_EDGE_PENALTY if (u, v, item[0]) in penalized else 1.0),
         )
+        chosen_edges.append((u, v, best_key))
         total_length_m += float(best_data["length"])
         total_eta_s += float(best_data["travel_time"])
 
@@ -498,6 +587,7 @@ def _reconstruct_route_from_nodes(
         blocked_edges_count=len(blocked_keys),
         ground_reachable=ground_reachable,
         contingency_type=contingency_type,
+        edge_keys=tuple(chosen_edges),
     )
 
 
@@ -693,19 +783,27 @@ def compute_route(
     allow_aerial_fallback: bool = True,
     avoid_keywords: list[str] | None = None,
     allow_staging_contingency: bool = False,
+    penalized_edges: (
+        Sequence[tuple[int, int, int]]
+        | Sequence[Sequence[tuple[int, int, int]]]
+        | None
+    ) = None,
 ) -> ComputedRouteResult:
     """Solve stateless weighted A* path from origin to destination [lng, lat].
 
     Uses an admissible Haversine straight-line travel-time heuristic matching
     edge ``travel_time`` weights in seconds without mutating the cached base graph.
+    Applies an 8x travel-time penalty to middle-60% edges of previously rejected
+    routes so successive replans pivot onto physically distinct road corridors.
     """
     index = _get_site_index(site_id)
     base_graph = index.graph
 
+    deduped_blocks = deduplicate_blocked_points(
+        blocked_points or [], merge_distance_m=DEDUP_DISTANCE_M
+    )
     blocked_keys: set[tuple[int, int, int]] = set()
-    for pt in blocked_points or []:
-        if pt.radius_m < 0.0:
-            raise ValueError("BlockedPoint radius_m must be non-negative.")
+    for pt in deduped_blocks:
         matched, _ = _find_edges_within_radius(
             index, pt.lng, pt.lat, pt.radius_m
         )
@@ -721,6 +819,8 @@ def compute_route(
         for u, v, key, data in base_graph.edges(keys=True, data=True):
             if _match_edge_avoid_keywords(data, normalized_keywords):
                 blocked_keys.add((u, v, key))
+
+    penalized_set = _expand_penalized_edges(penalized_edges)
 
     orig_node = _snap_to_main_component(
         index, origin_lnglat[0], origin_lnglat[1]
@@ -747,13 +847,24 @@ def compute_route(
             haversine_m(na["x"], na["y"], nb["x"], nb["y"]) / upper_speed_mps
         )
 
+    def _penalized_weight(
+        u: int, v: int, edge_dict: dict[int, dict[str, Any]]
+    ) -> float:
+        return min(
+            float(attr.get("travel_time", 1.0))
+            * (REJECTED_EDGE_PENALTY if (u, v, k) in penalized_set else 1.0)
+            for k, attr in edge_dict.items()
+        )
+
+    weight_arg: Any = _penalized_weight if penalized_set else "travel_time"
+
     try:
         node_path = nx.astar_path(
             routable_view,
             orig_node,
             dest_node,
             heuristic=_travel_time_heuristic,
-            weight="travel_time",
+            weight=weight_arg,
         )
     except nx.NetworkXNoPath as exc:
         if allow_aerial_fallback:
@@ -769,7 +880,7 @@ def compute_route(
                 routable_view,
                 orig_node,
                 dest_node,
-                blocked_points or [],
+                deduped_blocks,
                 normalized_keywords,
                 blocked_keys,
                 site_id,
@@ -779,12 +890,22 @@ def compute_route(
             f"{len(blocked_keys)} blocked edges."
         ) from exc
 
-    mode_tag = "ground-bypass" if blocked_keys else "ground-primary"
-    label = (
-        f"{site_id.upper()} DYNAMIC BYPASS ({len(blocked_keys)} EDGES AVOIDED)"
-        if blocked_keys
-        else f"{site_id.upper()} PRIMARY VECTOR"
+    mode_tag = (
+        "ground-bypass"
+        if (blocked_keys or penalized_set)
+        else "ground-primary"
     )
+    if blocked_keys:
+        label = (
+            f"{site_id.upper()} DYNAMIC BYPASS ({len(blocked_keys)} EDGES AVOIDED)"
+        )
+    elif penalized_set:
+        label = (
+            f"{site_id.upper()} ALTERNATE CORRIDOR ({len(penalized_set)} PENALIZED)"
+        )
+    else:
+        label = f"{site_id.upper()} PRIMARY VECTOR"
+
     return _reconstruct_route_from_nodes(
         index,
         list(node_path),
@@ -794,4 +915,5 @@ def compute_route(
         route_label=label,
         ground_reachable=True,
         contingency_type="none",
+        penalized_keys=penalized_set,
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import time
 from typing import Any
@@ -278,6 +279,11 @@ def run_compute_route(
     allow_aerial_fallback: bool = True,
     avoid_keywords: list[str] | None = None,
     allow_staging_contingency: bool = False,
+    penalized_edges: (
+        Sequence[tuple[int, int, int]]
+        | Sequence[Sequence[tuple[int, int, int]]]
+        | None
+    ) = None,
 ) -> tuple[ComputedRouteResult, ToolTraceRecord]:
     """Run Module 1 weighted A* solver cleanly with measured latency trace."""
     t0 = time.perf_counter()
@@ -291,6 +297,7 @@ def run_compute_route(
         allow_aerial_fallback=allow_aerial_fallback,
         avoid_keywords=keywords,
         allow_staging_contingency=allow_staging_contingency,
+        penalized_edges=penalized_edges,
     )
     latency_ms = _measured_latency_ms(t0)
     trace = _sanitized_trace(
@@ -299,7 +306,8 @@ def run_compute_route(
             f"site_id={site_id}, blocked_points={len(points)}, "
             f"aerial_fallback={allow_aerial_fallback}, "
             f"staging_contingency={allow_staging_contingency}, "
-            f"avoid_keywords={len(keywords)}"
+            f"avoid_keywords={len(keywords)}, "
+            f"penalized_routes={len(penalized_edges) if penalized_edges else 0}"
         ),
         result_summary=(
             f"mode={result.mode}, contingency={result.contingency_type}, "

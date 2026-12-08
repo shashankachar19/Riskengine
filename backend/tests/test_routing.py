@@ -436,3 +436,56 @@ def test_resolve_responder_for_route_never_mislabels_ground_as_helicopter() -> N
     assert unit_air == "AIR-1"
 
 
+def test_deduplicate_blocked_points_merges_within_30m_keeping_larger_radius() -> None:
+    """Points within 30m collapse into one point retaining the largest radius_m."""
+    from backend.app.routing.solver import deduplicate_blocked_points
+
+    pts = [
+        BlockedPoint(lng=55.38500, lat=25.19900, radius_m=120.0),
+        # ~11m northeast with smaller radius -> merged, keeps 120m
+        BlockedPoint(lng=55.38508, lat=25.19906, radius_m=75.0),
+        # ~14m southwest with larger radius -> merged, upgrades to 180m
+        BlockedPoint(lng=55.38492, lat=25.19894, radius_m=180.0),
+        # ~1.5km away -> kept distinct
+        BlockedPoint(lng=55.40000, lat=25.20500, radius_m=95.0),
+    ]
+    deduped = deduplicate_blocked_points(pts, merge_distance_m=30.0)
+    assert len(deduped) == 2
+    assert deduped[0].radius_m == 180.0
+    assert deduped[1].radius_m == 95.0
+
+
+def test_penalized_edges_forces_distinct_corridors_on_dubai_metro() -> None:
+    """Applying 8x middle-60% edge penalty forces distinct corridors across replans."""
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    route1 = compute_route(
+        site_id="dubai-metro-blue",
+        origin_lnglat=dubai.default_origin,
+        dest_lnglat=dubai.default_destination,
+        blocked_points=[],
+    )
+    assert len(route1.edge_keys) >= 5
+
+    route2 = compute_route(
+        site_id="dubai-metro-blue",
+        origin_lnglat=dubai.default_origin,
+        dest_lnglat=dubai.default_destination,
+        blocked_points=[],
+        penalized_edges=route1.edge_keys,
+    )
+    assert route2.mode == "ground"
+    assert route2.edge_keys != route1.edge_keys
+    assert route2.coordinates != route1.coordinates
+
+    route3 = compute_route(
+        site_id="dubai-metro-blue",
+        origin_lnglat=dubai.default_origin,
+        dest_lnglat=dubai.default_destination,
+        blocked_points=[],
+        penalized_edges=[route1.edge_keys, route2.edge_keys],
+    )
+    assert route3.mode == "ground"
+    assert route3.edge_keys != route2.edge_keys
+    assert route3.edge_keys != route1.edge_keys
+
+

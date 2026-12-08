@@ -19,7 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from backend.app.agents.llm import (
     CommanderConstraints,
     RoutePlanRationale,
+    build_deterministic_fallback,
     invoke_structured_assessment,
+    is_generic_replan_note,
     parse_commander_constraints,
 )
 from backend.app.config import Settings, get_settings
@@ -31,7 +33,12 @@ from backend.app.agents.tools import (
     run_invalidate_edges_near,
     run_query_exposed_personnel,
 )
-from backend.app.routing.solver import BlockedPoint, ComputedRouteResult
+from backend.app.routing.solver import (
+    BlockedPoint,
+    ComputedRouteResult,
+    DEDUP_DISTANCE_M,
+    haversine_m,
+)
 from backend.app.schemas.protocol import (
     AgentThoughtEvent,
     DispatchConfirmedEvent,
@@ -85,6 +92,8 @@ class IncidentState(TypedDict):
     exposed_crew_count: int
     primary_route: dict[str, Any] | None
     alternate_route: dict[str, Any] | None
+    alternate_route_edge_keys: list[list[int]]
+    rejected_routes_edges: list[list[list[int]]]
     proposal: dict[str, Any] | None
     commander_note: str
     replan_count: int
@@ -212,17 +221,22 @@ def _classify_severity(
 
 def _normalize_blocked_points(
     raw_points: list[dict[str, Any]],
+    merge_distance_m: float = DEDUP_DISTANCE_M,
 ) -> list[dict[str, float]]:
-    """Coerce hazard exclusion points into bounded float dicts."""
+    """Coerce and spatially deduplicate hazard points within merge_distance_m."""
     normalized: list[dict[str, float]] = []
-    seen: set[tuple[float, float, float]] = set()
     for pt in raw_points:
         lng = round(float(pt["lng"]), 6)
         lat = round(float(pt["lat"]), 6)
         radius = float(pt.get("radius_m", 75.0))
-        sig = (lng, lat, round(radius, 2))
-        if sig not in seen:
-            seen.add(sig)
+        merged = False
+        for existing in normalized:
+            if haversine_m(existing["lng"], existing["lat"], lng, lat) <= merge_distance_m:
+                if radius > existing["radius_m"]:
+                    existing["radius_m"] = radius
+                merged = True
+                break
+        if not merged:
             normalized.append({"lng": lng, "lat": lat, "radius_m": radius})
     return normalized
 
@@ -233,8 +247,9 @@ def _apply_commander_constraints_to_blocks(
     prior_alternate: dict[str, Any] | None,
     replan_count: int,
     constraints: CommanderConstraints,
+    has_penalized_routes: bool = False,
 ) -> list[dict[str, float]]:
-    """Expand road exclusions from commander coordinates, radius widening, or midpoint."""
+    """Expand road exclusions from commander coordinates or radius widening."""
     blocks = _normalize_blocked_points(prior_blocks)
 
     coord_matches = re.findall(
@@ -259,11 +274,11 @@ def _apply_commander_constraints_to_blocks(
             for pt in blocks
         ]
 
-    # When rejecting a prior ground alternate without supplying explicit coordinates
-    # or switching out of aerial, also exclude prior midpoint so A* chooses a fresh path.
+    # Fallback midpoint bubble only if prior edge keys were not captured.
     prior_mode = prior_alternate.get("mode") if prior_alternate else None
     if (
-        constraints.allow_aerial
+        not has_penalized_routes
+        and constraints.allow_aerial
         and not constraints.force_aerial
         and not added_explicit
         and prior_alternate is not None
@@ -322,6 +337,8 @@ def build_initial_incident_state(
         "exposed_crew_count": profile.sector_crew[profile.default_sector],
         "primary_route": serialized_primary,
         "alternate_route": None,
+        "alternate_route_edge_keys": [],
+        "rejected_routes_edges": [],
         "proposal": None,
         "commander_note": "",
         "replan_count": 0,
@@ -491,6 +508,11 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     effective_blocks = _normalize_blocked_points(state.get("blocked_points", []))
     safe_commander_note = sanitize_commander_note(state.get("commander_note", ""))
     clean_note = safe_commander_note.text
+    rejected_route_batches: list[tuple[tuple[int, int, int], ...]] = [
+        tuple((int(e[0]), int(e[1]), int(e[2])) for e in route_edges)
+        for route_edges in (state.get("rejected_routes_edges") or [])
+        if route_edges
+    ]
     constraints = CommanderConstraints()
     if state.get("status") == "REPLANNING" and clean_note:
         constraints = await parse_commander_constraints(clean_note)
@@ -500,6 +522,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             prior_alternate=state.get("alternate_route"),
             replan_count=state.get("replan_count", 0),
             constraints=constraints,
+            has_penalized_routes=bool(rejected_route_batches),
         )
 
     blocked_objs: list[BlockedPoint] = []
@@ -550,6 +573,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         allow_aerial_fallback=constraints.allow_aerial,
         avoid_keywords=constraints.avoid_keywords,
         allow_staging_contingency=not constraints.allow_aerial,
+        penalized_edges=rejected_route_batches or None,
     )
     new_traces.append(alt_trace.to_dict())
     _emit_stream_event(
@@ -563,19 +587,23 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         )
     )
 
-    rationale = await invoke_structured_assessment(
-        schema=RoutePlanRationale,
-        system_prompt=(
-            "You are RouteNavigator. Explain the computed ground bypass, "
-            "staging corridor, or aerial fallback concisely."
-        ),
-        user_prompt=(
-            f"site={site_id} mode={alt_res.mode} "
-            f"contingency={alt_res.contingency_type} "
-            f"blocked_edges={alt_res.blocked_edges_count} "
-            f"distance_km={alt_res.distance_km} eta_s={alt_res.eta_seconds}"
-        ),
+    rationale_prompt = (
+        f"site={site_id} mode={alt_res.mode} "
+        f"contingency={alt_res.contingency_type} "
+        f"blocked_edges={alt_res.blocked_edges_count} "
+        f"distance_km={alt_res.distance_km} eta_s={alt_res.eta_seconds}"
     )
+    if state.get("status") == "REPLANNING" and is_generic_replan_note(clean_note):
+        rationale = build_deterministic_fallback(RoutePlanRationale, rationale_prompt)
+    else:
+        rationale = await invoke_structured_assessment(
+            schema=RoutePlanRationale,
+            system_prompt=(
+                "You are RouteNavigator. Explain the computed ground bypass, "
+                "staging corridor, or aerial fallback concisely."
+            ),
+            user_prompt=rationale_prompt,
+        )
 
     _emit_stream_event(
         AgentThoughtEvent(
@@ -681,6 +709,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "blocked_points": effective_blocks,
         "primary_route": primary_dict,
         "alternate_route": _route_result_to_dict(alt_res),
+        "alternate_route_edge_keys": [list(edge) for edge in alt_res.edge_keys],
         "proposal": proposal_payload,
         "commander_note": clean_note,
         "status": "AWAITING_APPROVAL",
@@ -777,6 +806,11 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
             "status": "FAILED",
         }
 
+    prior_edges = state.get("alternate_route_edge_keys") or []
+    updated_rejected_routes = list(state.get("rejected_routes_edges") or [])
+    if prior_edges:
+        updated_rejected_routes.append([list(edge) for edge in prior_edges])
+
     _emit_stream_event(
         AgentThoughtEvent(
             incident_id=incident_id,
@@ -792,6 +826,7 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
         "hitl_decision": "reject_replan",
         "commander_note": note,
         "blocked_points": merged_blocks,
+        "rejected_routes_edges": updated_rejected_routes,
         "replan_count": next_replans,
         "replan_started_at": time.perf_counter(),
         "pii_redactions_count": note_redactions,

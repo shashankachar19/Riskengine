@@ -13,9 +13,15 @@ import {
   XCircle,
 } from 'lucide-react';
 
-function SlopeDisplacementPanel() {
+function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: boolean }) {
   const { activeScenario, state, engineMode, liveSession } = useSimulation();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(defaultCompact);
+
+  useEffect(() => {
+    if (defaultCompact) {
+      setIsCollapsed(true);
+    }
+  }, [defaultCompact]);
 
   const panel = activeScenario.map.sensorPanel;
   const liveTelemetry =
@@ -90,34 +96,36 @@ function SlopeDisplacementPanel() {
 
   if (isCollapsed) {
     return (
-      <div className="absolute bottom-28 left-3 z-[1000] pointer-events-auto select-none animate-in fade-in zoom-in-95 duration-200">
+      <div className="absolute bottom-[78px] left-3 z-[1000] pointer-events-auto select-none animate-in fade-in zoom-in-95 duration-200">
         <div
+          data-testid="slope-displacement-collapsed"
           onClick={() => setIsCollapsed(false)}
-          className="flex items-center gap-3 px-3.5 py-2.5 bg-white/95 backdrop-blur-xl rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.22)] border border-stone-200/90 hover:border-red-300 hover:shadow-[0_20px_50px_rgba(239,68,68,0.2)] transition-all cursor-pointer group"
+          className="flex items-center gap-2 px-2.5 py-1.5 bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_12px_30px_rgba(0,0,0,0.22)] border border-stone-200/90 hover:border-red-300 transition-all cursor-pointer group"
           title="Click to expand telemetry panel"
         >
-          <div className="flex items-center gap-2">
-            <Radio className="w-3.5 h-3.5 text-red-600 shrink-0" />
-            <span className="text-xs font-black tracking-wider text-red-700 uppercase">
+          <div className="flex items-center gap-1.5">
+            <Radio className="w-3 h-3 text-red-600 shrink-0" />
+            <span className="text-[10px] font-black tracking-wider text-red-700 uppercase truncate max-w-[110px]">
               {title}
             </span>
-            <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.6)]" />
+            <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
           </div>
 
-          <div className="flex items-center gap-1.5 bg-red-50 px-2 py-0.5 rounded-lg border border-red-200 text-xs font-mono font-black text-red-700 shadow-sm">
+          <div className="flex items-center bg-red-50 px-1.5 py-0.5 rounded border border-red-200 text-[10px] font-mono font-black text-red-700">
             <span>{latestReading}</span>
           </div>
 
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               setIsCollapsed(false);
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-mono font-black tracking-wider uppercase transition-all duration-200 shadow-sm active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[9px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer"
             title="Expand full telemetry panel"
           >
-            <Maximize2 className="w-3 h-3 text-white" />
-            <span>EXPAND</span>
+            <Maximize2 className="w-2.5 h-2.5 text-white" />
+            <span>OPEN</span>
           </button>
         </div>
       </div>
@@ -125,42 +133,46 @@ function SlopeDisplacementPanel() {
   }
 
   return (
-    <div className="absolute bottom-28 left-3 w-[19.5rem] bg-white/95 backdrop-blur-xl rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.22)] border border-stone-200/90 z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-300 overflow-hidden font-mono select-none">
+    <div
+      data-testid="slope-displacement-panel"
+      className="absolute bottom-[78px] left-3 w-[220px] bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_16px_38px_rgba(0,0,0,0.24)] border border-stone-200/90 z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-300 overflow-hidden font-mono select-none"
+    >
       <div
         onClick={() => setIsCollapsed(true)}
-        className="px-4 py-3 bg-red-50/90 border-b border-red-100 flex items-center justify-between cursor-pointer hover:bg-red-100/60 transition-colors"
+        className="px-3 py-2 bg-red-50/90 border-b border-red-100 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-red-100/60 transition-colors"
         title="Click to shrink panel"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <Radio className="w-3.5 h-3.5 text-red-600 shrink-0" />
-          <span className="text-xs font-black tracking-widest text-red-700 uppercase truncate">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Radio className="w-3 h-3 text-red-600 shrink-0" />
+          <span className="text-[10px] font-black tracking-wider text-red-700 uppercase truncate">
             {title}
           </span>
-          <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse shrink-0 shadow-[0_0_8px_rgba(239,68,68,0.6)]" />
+          <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shrink-0" />
         </div>
 
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             setIsCollapsed(true);
           }}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 hover:bg-white text-red-700 border border-red-200 shadow-sm text-[10px] font-mono font-black tracking-wider uppercase transition-all duration-200 active:scale-95 shrink-0 cursor-pointer"
+          className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/90 hover:bg-white text-red-700 border border-red-200 text-[9px] font-mono font-black tracking-wider uppercase transition-all shrink-0 cursor-pointer"
           title="Shrink panel to view map and rerouting"
         >
-          <Minimize2 className="w-3 h-3 text-red-600" />
-          <span>SHRINK</span>
+          <Minimize2 className="w-2.5 h-2.5 text-red-600" />
+          <span>HIDE</span>
         </button>
       </div>
 
-      <div className="px-4 py-3.5 font-sans">
-        <div className="text-xs font-bold text-stone-500 uppercase tracking-widest mb-3 flex items-center justify-between">
+      <div className="px-3 py-2 font-sans">
+        <div className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1.5 flex items-center justify-between gap-1">
           <span className="truncate">{sensorId.toUpperCase()}</span>
-          <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-black">
+          <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-black shrink-0">
             SYNCED
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-1.5">
           {readings.map((r, i) => {
             const isFinal = i === readings.length - 1;
             const displayVal =
@@ -168,13 +180,13 @@ function SlopeDisplacementPanel() {
                 ? `${liveTelemetry.readingValue} ${liveTelemetry.unit}`
                 : r.value;
             return (
-              <div key={i} className="flex items-center justify-between text-xs">
-                <span className="font-mono font-bold text-stone-600 tracking-tight text-xs">
+              <div key={i} className="flex items-center justify-between text-[11px] gap-1.5">
+                <span className="font-mono font-bold text-stone-600 tracking-tight text-[10px] shrink-0">
                   {getRealisticTime(r.offsetMin ?? 0, i)}
                 </span>
 
-                <div className="flex items-center gap-2.5">
-                  <div className="w-24 bg-stone-100 rounded-full h-2.5 overflow-hidden border border-stone-200/60 p-[1px]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="w-12 bg-stone-100 rounded-full h-1.5 overflow-hidden border border-stone-200/60 shrink-0">
                     <div
                       className={`${r.color} h-full rounded-full transition-all duration-500`}
                       style={{ width: r.pct }}
@@ -182,7 +194,7 @@ function SlopeDisplacementPanel() {
                   </div>
 
                   <span
-                    className={`font-mono font-black ${r.textColor} w-20 text-right text-sm`}
+                    className={`font-mono font-black ${r.textColor} w-14 text-right text-[11px] truncate`}
                   >
                     {displayVal}
                   </span>
@@ -192,9 +204,9 @@ function SlopeDisplacementPanel() {
           })}
         </div>
 
-        <div className="mt-3.5 pt-2.5 border-t border-stone-100 text-xs font-black text-red-600 uppercase tracking-wider flex items-start gap-2 leading-snug">
-          <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse shrink-0 mt-0.5" />
-          <span>{footer.toUpperCase()}</span>
+        <div className="mt-2 pt-1.5 border-t border-stone-100 text-[10px] font-black text-red-600 uppercase tracking-wider flex items-start gap-1.5 leading-tight">
+          <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shrink-0 mt-1" />
+          <span className="line-clamp-2">{footer.toUpperCase()}</span>
         </div>
       </div>
     </div>
@@ -266,6 +278,22 @@ export default function GISMap() {
   const autoOpenedIncidentRef = useRef<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>('satellite');
+  const [isNarrowMap, setIsNarrowMap] = useState(false);
+
+  // Monitor map canvas width so SlopeDisplacementPanel defaults compact on narrow viewports
+  useEffect(() => {
+    const container = mapRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const checkWidth = () => {
+      setIsNarrowMap(container.clientWidth > 0 && container.clientWidth < 680);
+    };
+    checkWidth();
+    const ro = new ResizeObserver(checkWidth);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, []);
 
   // Initialize Leaflet Map cleanly (StrictMode-safe cleanup)
   useEffect(() => {
@@ -301,7 +329,7 @@ export default function GISMap() {
     };
   }, []);
 
-  // Sync Satellite (Esri World Imagery + Dark Labels) vs Dark Tactical CartoDB basemap
+  // Sync Satellite (Esri World Imagery + Esri Reference Labels) vs Dark Tactical CartoDB basemap
   useEffect(() => {
     const basemapGroup = basemapLayerRef.current;
     if (!mapReady || !basemapGroup) {
@@ -315,8 +343,8 @@ export default function GISMap() {
         { maxZoom: 19 }
       ).addTo(basemapGroup);
       L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
-        { subdomains: 'abcd', maxZoom: 19 }
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19 }
       ).addTo(basemapGroup);
     } else {
       L.tileLayer(
@@ -1044,7 +1072,7 @@ export default function GISMap() {
       {/* Live Map Click-to-Block Hazard Injector Control (right stack above zoom control) */}
       {showInjectButton && (
         <div
-          className="absolute bottom-[188px] right-3.5 z-[1000] flex items-center gap-2 pointer-events-auto"
+          className="absolute bottom-[168px] right-3 z-[1000] flex items-center gap-2 pointer-events-auto"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -1078,16 +1106,16 @@ export default function GISMap() {
         </div>
       )}
 
-      {state.step >= 1 && <SlopeDisplacementPanel />}
+      {state.step >= 1 && <SlopeDisplacementPanel defaultCompact={isNarrowMap} />}
 
-      <div className="absolute top-3 right-3 text-xs sm:text-sm font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3.5 py-2 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[42%] truncate">
+      <div className="absolute top-3 right-3 text-xs font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[44%] truncate">
         {activeScenario.badge} // {activeScenario.location.district.toUpperCase()}
       </div>
 
       {activeGuidedTooltip && !state.isProcessing && (
         <div
           data-testid="guided-status-banner"
-          className="absolute top-[94px] left-1/2 -translate-x-1/2 w-max max-w-[min(560px,calc(100%-24px))] bg-slate-900/92 text-slate-100 backdrop-blur-md px-4 py-2 rounded-xl shadow-[0_12px_36px_rgba(0,0,0,0.38)] border border-slate-700/80 animate-in slide-in-from-top-3 fade-in duration-300 z-[990] select-none pointer-events-none flex items-center gap-3"
+          className="absolute top-[86px] left-1/2 -translate-x-1/2 w-max max-w-[min(540px,calc(100%-24px))] bg-slate-900/92 text-slate-100 backdrop-blur-md px-3.5 py-1.5 rounded-xl shadow-[0_12px_36px_rgba(0,0,0,0.38)] border border-slate-700/80 animate-in slide-in-from-top-3 fade-in duration-300 z-[990] select-none pointer-events-none flex items-center gap-2.5"
         >
           <div
             className={`flex items-center gap-2 uppercase tracking-wider text-xs font-black shrink-0 ${

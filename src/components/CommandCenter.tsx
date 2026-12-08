@@ -8,10 +8,16 @@ import RightSidebarResizable from './RightSidebarResizable';
 import ImpactReportModal from './ImpactReportModal';
 import ApprovalModal from './ApprovalModal';
 import { useSimulation } from '../store/SimContext';
-import { ShieldAlert, X } from 'lucide-react';
+import { ShieldAlert, WifiOff, X } from 'lucide-react';
 
 export default function CommandCenter() {
-  const { missionStarted, rbacBanner, clearRbacBanner } = useSimulation();
+  const {
+    missionStarted,
+    rbacBanner,
+    clearRbacBanner,
+    connectionErrorBanner,
+    clearConnectionErrorBanner,
+  } = useSimulation();
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -24,12 +30,12 @@ export default function CommandCenter() {
       <div className="absolute -top-24 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
-      {/* RBAC / Security Enforcement Toast (Always Visible Above Modals) */}
+      {/* RBAC / Security Enforcement Toast (Strictly HTTP 401/403 & FORBIDDEN_ROLE) */}
       {rbacBanner && (
         <div
           role="alert"
           data-testid="rbac-error-banner"
-          className="fixed top-20 right-6 z-[300] max-w-md bg-red-950/95 text-white border border-red-500/70 rounded-2xl px-4 py-3 shadow-[0_20px_50px_rgba(127,29,29,0.4)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
+          className="fixed top-[82px] left-1/2 -translate-x-1/2 z-[300] max-w-md w-[90vw] bg-red-950/95 text-white border border-red-500/70 rounded-2xl px-4 py-3 shadow-[0_20px_50px_rgba(127,29,29,0.4)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
         >
           <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
@@ -51,6 +57,33 @@ export default function CommandCenter() {
         </div>
       )}
 
+      {/* Backend / Network Connection Error Banner (Top-Center below Header, zero log header overlap) */}
+      {connectionErrorBanner && !rbacBanner && (
+        <div
+          role="alert"
+          data-testid="connection-error-banner"
+          className="fixed top-[82px] left-1/2 -translate-x-1/2 z-[300] max-w-md w-[90vw] bg-amber-950/95 text-white border border-amber-500/70 rounded-2xl px-4 py-3 shadow-[0_20px_50px_rgba(120,53,15,0.4)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
+        >
+          <WifiOff className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] font-mono font-black tracking-widest uppercase text-amber-300 mb-0.5">
+              Backend Connection Error
+            </div>
+            <div className="text-xs font-mono font-semibold text-white break-words">
+              {connectionErrorBanner}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={clearConnectionErrorBanner}
+            className="text-amber-300 hover:text-white p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+            title="Dismiss connection notice"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Cinematic Start Screen */}
       <WelcomeModal />
 
@@ -62,8 +95,8 @@ export default function CommandCenter() {
             <Header />
           </div>
 
-          {/* 3-Column Work Area - Fills Remaining Vertical Space Down to Bottom */}
-          <div className="flex-1 min-h-0 h-[calc(100%-76px)] grid grid-cols-[72px_1fr_520px] gap-3">
+          {/* 3-Column Work Area - Responsive widths preserving generous map canvas on 1280x640+ */}
+          <div className="flex-1 min-h-0 h-[calc(100%-76px)] grid grid-cols-[64px_minmax(0,1fr)_clamp(330px,30vw,430px)] gap-3">
             <div className="h-full bg-white/95 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-shadow duration-300 backdrop-blur-xl rounded-2xl border border-white/60 z-20 overflow-visible">
               <ResourcePanel />
             </div>

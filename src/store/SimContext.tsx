@@ -60,6 +60,8 @@ interface SimContextType {
   liveSession: LiveSessionState;
   rbacBanner: string | null;
   clearRbacBanner: () => void;
+  connectionErrorBanner: string | null;
+  clearConnectionErrorBanner: () => void;
   switchRole: (role: AuthRole) => Promise<void>;
   toggleHazardInjectMode: (nextValue?: boolean) => void;
   injectLiveBlockage: (
@@ -258,6 +260,9 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const [missionStarted, setMissionStarted] = useState(false);
   const [pendingStep, setPendingStep] = useState<number | null>(null);
   const [rbacBanner, setRbacBanner] = useState<string | null>(null);
+  const [connectionErrorBanner, setConnectionErrorBanner] = useState<string | null>(
+    null
+  );
   const [sessionNonce, setSessionNonce] = useState(0);
 
   const socketRef = useRef<IncidentSocketHandle | null>(null);
@@ -268,6 +273,10 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const liveInitPromiseRef = useRef<Promise<void> | null>(null);
 
   const clearRbacBanner = useCallback(() => setRbacBanner(null), []);
+  const clearConnectionErrorBanner = useCallback(
+    () => setConnectionErrorBanner(null),
+    []
+  );
 
   const appendLiveLog = useCallback((entry: LogEntry) => {
     setState((prev) => ({
@@ -612,6 +621,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
           const isForbidden = event.code === 'FORBIDDEN_ROLE';
           if (isForbidden) {
             setRbacBanner(`Access Denied (${event.code}): ${event.message}`);
+          } else {
+            setConnectionErrorBanner(`Backend Fault (${event.code}): ${event.message}`);
           }
           setLiveSession((prev) => ({
             ...prev,
@@ -754,6 +765,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
     setState(createInitialState(scenario, true));
     setLiveSession(createInitialLiveSession(scenario.id));
     setRbacBanner(null);
+    setConnectionErrorBanner(null);
 
     const initLiveIncident = async () => {
       try {
@@ -821,7 +833,9 @@ export function SimProvider({ children }: { children: ReactNode }) {
           setState(createInitialState(scenario, false));
           return;
         }
-        setRbacBanner(`Live session init failed (${err.status}): ${err.detail}`);
+        setConnectionErrorBanner(
+          `Live session init failed (${err.status}): ${err.detail}`
+        );
       }
     };
 
@@ -852,13 +866,13 @@ export function SimProvider({ children }: { children: ReactNode }) {
         if (err.status === 403 || err.status === 401) {
           setRbacBanner(`Permission Denied (HTTP ${err.status}): ${err.detail}`);
         } else {
-          setRbacBanner(`${contextLabel} (HTTP ${err.status}): ${err.detail}`);
+          setConnectionErrorBanner(`${contextLabel} (HTTP ${err.status}): ${err.detail}`);
         }
         appendLiveLog({
           id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           timestamp: timeStr,
           level: 'risk',
-          source: `HTTP ${err.status} // RBAC_OR_POLICY`,
+          source: `HTTP ${err.status} // ${err.status === 403 || err.status === 401 ? 'RBAC_POLICY' : 'BACKEND_ERROR'}`,
           message: err.detail,
           step: stateRef.current.step,
           kind: 'system',
@@ -866,7 +880,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       } else {
         const message =
           err instanceof Error ? err.message : 'Network connection interrupted.';
-        setRbacBanner(`${contextLabel}: ${message}`);
+        setConnectionErrorBanner(`${contextLabel}: ${message}`);
         appendLiveLog({
           id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           timestamp: timeStr,
@@ -895,6 +909,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setAuthRole(role);
       authRoleRef.current = role;
       setRbacBanner(null);
+      setConnectionErrorBanner(null);
 
       if (engineModeRef.current !== 'live') {
         return;
@@ -1133,6 +1148,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
     setState(createInitialState(nextScenario, engineModeRef.current === 'live'));
     setLiveSession(createInitialLiveSession(nextScenario.id));
     setRbacBanner(null);
+    setConnectionErrorBanner(null);
   };
 
   const startMission = () => {
@@ -1147,11 +1163,13 @@ export function SimProvider({ children }: { children: ReactNode }) {
     setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
     setPendingStep(null);
     setRbacBanner(null);
+    setConnectionErrorBanner(null);
   };
 
   const resetSimulation = () => {
     setPendingStep(null);
     setRbacBanner(null);
+    setConnectionErrorBanner(null);
     setState(createInitialState(activeScenarioRef.current, engineModeRef.current === 'live'));
     setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
     if (engineModeRef.current === 'live') {
@@ -1398,6 +1416,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
         liveSession,
         rbacBanner,
         clearRbacBanner,
+        connectionErrorBanner,
+        clearConnectionErrorBanner,
         switchRole,
         toggleHazardInjectMode,
         injectLiveBlockage,

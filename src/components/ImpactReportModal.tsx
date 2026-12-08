@@ -84,7 +84,13 @@ export default function ImpactReportModal() {
       toolTraces.length > 0
         ? `
         <div class="sec-title">Chronological Agent Tool Execution Traces</div>
-        <table>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 17%" />
+            <col style="width: 22%" />
+            <col style="width: 47%" />
+            <col style="width: 14%" />
+          </colgroup>
           <thead>
             <tr>
               <th>Agent</th>
@@ -98,7 +104,7 @@ export default function ImpactReportModal() {
               .map(
                 (tr) => `
               <tr>
-                <td style="font-weight:700">${escapeHtml(tr.agent_name)}</td>
+                <td class="cell-strong">${escapeHtml(tr.agent_name)}</td>
                 <td class="manual">${escapeHtml(tr.tool_name)}</td>
                 <td class="manual">${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</td>
                 <td class="ai">${tr.latency_ms.toFixed(2)} ms</td>
@@ -115,7 +121,12 @@ export default function ImpactReportModal() {
       hitlDecisions.length > 0
         ? `
         <div class="sec-title">HITL-409 Commander Authorization Audit Trail</div>
-        <table>
+        <table class="audit-table hitl-table">
+          <colgroup>
+            <col style="width: 22%" />
+            <col style="width: 18%" />
+            <col style="width: 60%" />
+          </colgroup>
           <thead>
             <tr>
               <th>Commander ID</th>
@@ -128,8 +139,8 @@ export default function ImpactReportModal() {
               .map(
                 (dec) => `
               <tr>
-                <td style="font-weight:700">${escapeHtml(dec.commander_id)}</td>
-                <td class="ai">${escapeHtml(dec.decision.toUpperCase())}</td>
+                <td class="cell-strong">${escapeHtml(dec.commander_id)}</td>
+                <td><span class="decision-pill ${dec.decision === 'approve' ? 'pill-approve' : 'pill-reject'}">${escapeHtml(dec.decision.toUpperCase())}</span></td>
                 <td class="manual">${escapeHtml(dec.commander_note)}</td>
               </tr>
             `
@@ -145,39 +156,45 @@ export default function ImpactReportModal() {
       <html>
       <head>
         <title>RiskEngine Incident Impact Report — ${escapeHtml(activeScenario.name)}</title>
-        <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { font-family: 'Outfit', sans-serif; background: #fff; color: #1c1917; padding: 48px; line-height: 1.5; }
-          .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #10b981; padding-bottom: 24px; margin-bottom: 28px; }
+          body { font-family: 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif; background: #fff; color: #1c1917; padding: 36px; line-height: 1.5; }
+          .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #10b981; padding-bottom: 20px; margin-bottom: 22px; }
           .brand { display: flex; align-items: center; gap: 14px; }
-          .logo-text { font-size: 26px; font-weight: 900; letter-spacing: -0.5px; }
+          .logo-text { font-size: 24px; font-weight: 900; letter-spacing: -0.5px; }
           .logo-text span { color: #047857; }
-          .tagline { font-size: 10px; font-family: 'JetBrains Mono', monospace; font-weight: 700; color: #78716c; letter-spacing: 2px; text-transform: uppercase; margin-top: 2px; }
-          .meta { font-size: 11px; color: #78716c; font-family: 'JetBrains Mono', monospace; text-align: right; line-height: 1.6; }
-          .banner { background: #ecfdf5; border: 2px solid #10b981; border-radius: 14px; padding: 18px 24px; margin-bottom: 28px; display: flex; align-items: center; justify-content: space-between; }
-          .banner h2 { color: #047857; font-size: 18px; font-weight: 900; }
-          .banner p { color: #065f46; font-size: 13px; font-weight: 600; margin-top: 3px; }
-          .stamp { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; background: #047857; color: #fff; padding: 6px 12px; border-radius: 8px; letter-spacing: 1.5px; }
-          .stats { display: flex; gap: 16px; margin-bottom: 28px; }
-          .stat { flex: 1; text-align: center; padding: 18px 12px; border-radius: 12px; border: 2px solid #e7e5e4; background: #fafaf9; }
-          .stat .num { font-size: 28px; font-weight: 900; font-family: 'JetBrains Mono', monospace; }
-          .stat .label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px; color: #78716c; margin-top: 4px; }
+          .tagline { font-size: 10px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-weight: 700; color: #78716c; letter-spacing: 1.8px; text-transform: uppercase; margin-top: 2px; }
+          .meta { font-size: 11px; color: #78716c; font-family: 'JetBrains Mono', 'Consolas', monospace; text-align: right; line-height: 1.55; }
+          .banner { background: #ecfdf5; border: 2px solid #10b981; border-radius: 12px; padding: 16px 20px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; }
+          .banner h2 { color: #047857; font-size: 17px; font-weight: 900; }
+          .banner p { color: #065f46; font-size: 12px; font-weight: 600; margin-top: 3px; }
+          .stamp { font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; font-weight: 700; background: #047857; color: #fff; padding: 6px 12px; border-radius: 8px; letter-spacing: 1.5px; white-space: nowrap; }
+          .stats { display: flex; gap: 14px; margin-bottom: 24px; }
+          .stat { flex: 1; text-align: center; padding: 14px 10px; border-radius: 12px; border: 2px solid #e7e5e4; background: #fafaf9; }
+          .stat .num { font-size: 24px; font-weight: 900; font-family: 'JetBrains Mono', 'Consolas', monospace; }
+          .stat .label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px; color: #78716c; margin-top: 4px; }
           .stat.emerald .num { color: #047857; }
           .stat.blue .num { color: #0369a1; }
           .stat.dark .num { color: #1c1917; }
-          .sec-title { font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 2px; color: #44403c; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+          .sec-title { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.8px; color: #44403c; margin: 18px 0 10px 0; display: flex; align-items: center; gap: 8px; break-after: avoid; page-break-after: avoid; }
           .sec-title::before { content: ""; display: inline-block; width: 4px; height: 14px; background: #10b981; border-radius: 2px; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
-          th { text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.5px; color: #78716c; background: #f5f5f4; border-bottom: 2px solid #e7e5e4; }
-          td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid #f5f5f4; }
-          .manual { color: #78716c; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
-          .ai { color: #047857; font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
-          .footer { border-top: 2px solid #e7e5e4; padding-top: 18px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', monospace; }
+          table.audit-table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 22px; border: 1px solid #e7e5e4; }
+          table.audit-table thead { display: table-header-group; }
+          table.audit-table tbody { display: table-row-group; }
+          table.audit-table tr { display: table-row; break-inside: avoid; page-break-inside: avoid; }
+          table.audit-table th { display: table-cell; text-align: left; vertical-align: middle; padding: 9px 12px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.2px; color: #57534e; background: #f5f5f4; border-bottom: 2px solid #d6d3d1; }
+          table.audit-table td { display: table-cell; vertical-align: top; padding: 10px 12px; font-size: 12px; line-height: 1.45; border-bottom: 1px solid #e7e5e4; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+          .cell-strong { font-weight: 800; color: #1c1917; }
+          .manual { color: #57534e; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 11px; }
+          .ai { color: #047857; font-weight: 700; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 11px; }
+          .decision-pill { display: inline-block; padding: 3px 8px; border-radius: 5px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; }
+          .pill-approve { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+          .pill-reject { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+          .footer { border-top: 2px solid #e7e5e4; padding-top: 14px; margin-top: 8px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', 'Consolas', monospace; }
           @media print {
             @page { size: A4; margin: 14mm; }
             body { padding: 0; }
-            .header, .banner, .stats, tr, .footer { break-inside: avoid; page-break-inside: avoid; }
+            .header, .banner, .stats, table.audit-table tr, .footer { break-inside: avoid; page-break-inside: avoid; }
           }
         </style>
       </head>
@@ -220,7 +237,12 @@ export default function ImpactReportModal() {
           !isLive
             ? `
         <div class="sec-title">Operational Telemetry &amp; Simulation Parameters</div>
-        <table>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 34%" />
+            <col style="width: 36%" />
+            <col style="width: 30%" />
+          </colgroup>
           <thead>
             <tr>
               <th>Evaluation Parameter</th>
@@ -233,7 +255,7 @@ export default function ImpactReportModal() {
               .map(
                 (m) => `
               <tr>
-                <td style="font-weight:700">${escapeHtml(m.label)}</td>
+                <td class="cell-strong">${escapeHtml(m.label)}</td>
                 <td class="manual">${escapeHtml(m.simType)}</td>
                 <td class="ai">${escapeHtml(m.result)}</td>
               </tr>
@@ -245,7 +267,11 @@ export default function ImpactReportModal() {
         `
             : `
         <div class="sec-title">Verified Dispatch &amp; Route Summary</div>
-        <table>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 34%" />
+            <col style="width: 66%" />
+          </colgroup>
           <thead>
             <tr>
               <th>Telemetry Dimension</th>
@@ -254,19 +280,19 @@ export default function ImpactReportModal() {
           </thead>
           <tbody>
             <tr>
-              <td style="font-weight:700">Assigned Emergency Responder</td>
+              <td class="cell-strong">Assigned Emergency Responder</td>
               <td class="ai">${escapeHtml(liveSession.liveResponderUnitLabel || activeScenario.map.backupResponder.label)}</td>
             </tr>
             <tr>
-              <td style="font-weight:700">Active Bypass Route</td>
+              <td class="cell-strong">Active Bypass Route</td>
               <td class="manual">${escapeHtml(liveSession.liveAlternateRouteLabel || activeScenario.map.alternateRoute.label)}</td>
             </tr>
             <tr>
-              <td style="font-weight:700">Route Distance / ETA / Edges Avoided</td>
+              <td class="cell-strong">Route Distance / ETA / Edges Avoided</td>
               <td class="ai">${liveSession.liveAlternateDistanceKm !== null ? `${liveSession.liveAlternateDistanceKm.toFixed(2)} km` : 'Verified'} · ${liveSession.liveAlternateEtaSeconds !== null ? `${liveSession.liveAlternateEtaSeconds.toFixed(1)}s` : 'Active'} · ${liveSession.blockedEdgesCount} edge(s) avoided</td>
             </tr>
             <tr>
-              <td style="font-weight:700">Compliance Governance Authority</td>
+              <td class="cell-strong">Compliance Governance Authority</td>
               <td class="manual">${escapeHtml(authority)}</td>
             </tr>
           </tbody>
