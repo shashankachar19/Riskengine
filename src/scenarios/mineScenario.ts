@@ -275,7 +275,7 @@ export const mineScenario: ScenarioConfig = {
       title: 'Slope Displacement',
       sensorId: 'GEO-SENSOR 402 — Live Feed',
       readings: [
-        { offsetMin: 6, value: '2 mm', pct: '15%', color: 'bg-emerald-500', textColor: 'text-emerald-600' },
+        { offsetMin: 6, value: '2 mm', pct: '15%', color: 're-gauge-nominal', textColor: 're-gauge-nominal-text' },
         { offsetMin: 4, value: '4 mm', pct: '30%', color: 'bg-amber-500', textColor: 'text-amber-600' },
         { offsetMin: 2, value: '7 mm', pct: '55%', color: 'bg-orange-500', textColor: 'text-orange-600' },
         { offsetMin: 0, value: '12 mm', pct: '85%', color: 'bg-red-500 animate-pulse', textColor: 'text-red-600' },
@@ -405,8 +405,8 @@ export const mineScenario: ScenarioConfig = {
       label: 'Ambulances',
       iconType: 'ambulance',
       count: 2,
-      badgeColor: 'bg-emerald-500',
-      iconColor: 'text-emerald-500',
+      badgeColor: 're-resource-badge-ok',
+      iconColor: 're-gauge-nominal-text',
       tooltipTitle: 'Medical Ambulances',
       tooltipDescription: 'AMB-1 and AMB-2 rapid medical transport units',
       role: 'primary_responder',
@@ -427,8 +427,8 @@ export const mineScenario: ScenarioConfig = {
       label: 'Personnel',
       iconType: 'personnel',
       count: 42,
-      badgeColor: 'bg-stone-700',
-      iconColor: 'text-stone-500',
+      badgeColor: 're-resource-badge-neutral',
+      iconColor: 'text-[var(--re-ink-subtle)]',
       tooltipTitle: 'Site Personnel',
       tooltipDescription: '17 in Sector 4 — 25 in safe extraction zones',
       role: 'static',
@@ -645,7 +645,7 @@ export const mineScenario: ScenarioConfig = {
       {
         title: '2. Personnel Extraction',
         description: 'Evacuate 17 drill workers via Route Alpha-4 ramp.',
-        color: 'emerald',
+        color: 'accent',
       },
       {
         title: '3. Asset Protection',
@@ -669,7 +669,7 @@ export const mineScenario: ScenarioConfig = {
         label: 'Incident Assessment',
         simType: 'Multi-agent analysis',
         result: '~45.5s coordination cycle',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Personnel Exposure',
@@ -681,7 +681,7 @@ export const mineScenario: ScenarioConfig = {
         label: 'Personnel Accountability',
         simType: 'Active RFID / RTLS tracking',
         result: '42/42 workers secured',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Route Replanning',
@@ -699,7 +699,7 @@ export const mineScenario: ScenarioConfig = {
         label: 'Resource Reallocation',
         simType: 'Automated fleet dispatch',
         result: 'Ambulance 2 diverted to Bravo-2',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Human Authorization',

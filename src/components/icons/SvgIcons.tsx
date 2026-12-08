@@ -44,24 +44,24 @@ export function RiskEngineLogo({
       >
         <defs>
           <linearGradient id="re-chassis-dark" x1="18" y1="2" x2="18" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#1e293b" />
-            <stop offset="100%" stopColor="#090d16" />
+            <stop offset="0%" style={{ stopColor: 'var(--re-logo-bg-1)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--re-logo-bg-2)' }} />
           </linearGradient>
           <linearGradient id="re-neon-vector" x1="9" y1="9" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#34d399" />
-            <stop offset="50%" stopColor="#10b981" />
-            <stop offset="100%" stopColor="#06b6d4" />
+            <stop offset="0%" style={{ stopColor: 'var(--re-brand-stop-1)' }} />
+            <stop offset="50%" style={{ stopColor: 'var(--re-brand-stop-2)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--re-brand-stop-3)' }} />
           </linearGradient>
           <filter id="re-glow-core" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor="#10b981" floodOpacity="0.6" />
+            <feDropShadow dx="0" dy="1" stdDeviation="2" style={{ floodColor: 'var(--re-brand-glow)' }} floodOpacity="0.6" />
           </filter>
         </defs>
 
-        {/* Tactical Octagonal Obsidian Plate */}
+        {/* Tactical Octagonal Chassis Plate */}
         <polygon
           points="18,2 32,8 32,24 18,34 4,24 4,8"
           fill="url(#re-chassis-dark)"
-          stroke="#334155"
+          style={{ stroke: 'var(--re-logo-stroke)' }}
           strokeWidth="1.5"
         />
 
@@ -69,7 +69,7 @@ export function RiskEngineLogo({
         <polygon
           points="18,5 29,10 29,22 18,31 7,22 7,10"
           fill="none"
-          stroke="#064e3b"
+          style={{ stroke: 'var(--re-brand-ring)' }}
           strokeWidth="1"
           strokeDasharray="3 3"
         />
@@ -96,42 +96,63 @@ export function RiskEngineLogo({
         />
 
         {/* Core Telemetry Crisis Pulse Beacon */}
-        <circle cx="19" cy="14.5" r="2.8" fill="#10b981" filter="url(#re-glow-core)" />
+        <circle cx="19" cy="14.5" r="2.8" style={{ fill: 'var(--re-brand-glow)' }} filter="url(#re-glow-core)" />
         <circle cx="19" cy="14.5" r="1.2" fill="white" />
 
         {/* Horizon Reticle Ticks */}
-        <line x1="5" y1="16" x2="7.5" y2="16" stroke="#34d399" strokeWidth="1.2" strokeLinecap="round" />
-        <line x1="28.5" y1="16" x2="31" y2="16" stroke="#34d399" strokeWidth="1.2" strokeLinecap="round" />
+        <line x1="5" y1="16" x2="7.5" y2="16" style={{ stroke: 'var(--re-brand-tick)' }} strokeWidth="1.2" strokeLinecap="round" />
+        <line x1="28.5" y1="16" x2="31" y2="16" style={{ stroke: 'var(--re-brand-tick)' }} strokeWidth="1.2" strokeLinecap="round" />
       </svg>
     </div>
   );
 }
 
 // Generates standalone SVG string for HTML document export (Audit PDF)
-export function getRiskEngineLogoSvgHtml(size = 36): string {
+export function getRiskEngineLogoSvgHtml(
+  size = 36,
+  theme: 'dune' | 'stone' = 'dune'
+): string {
+  const palette =
+    theme === 'stone'
+      ? {
+          bgTop: '#1e293b',
+          bgBottom: '#090d16',
+          border: '#334155',
+          ring: '#064e3b',
+          primary: '#10b981',
+          bright: '#34d399',
+        }
+      : {
+          bgTop: '#442c1b',
+          bgBottom: '#2c1a0e',
+          border: '#8b9ea5',
+          ring: '#6e5947',
+          primary: '#cc9e4c',
+          bright: '#e5bc6e',
+        };
   return `
     <svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:inline-block;vertical-align:middle">
       <defs>
         <linearGradient id="re-pdf-plate" x1="18" y1="2" x2="18" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#1e293b" />
-          <stop offset="100%" stop-color="#090d16" />
+          <stop offset="0%" stop-color="${palette.bgTop}" />
+          <stop offset="100%" stop-color="${palette.bgBottom}" />
         </linearGradient>
       </defs>
-      <polygon points="18,2 32,8 32,24 18,34 4,24 4,8" fill="url(#re-pdf-plate)" stroke="#334155" stroke-width="1.5" />
-      <polygon points="18,5 29,10 29,22 18,31 7,22 7,10" fill="none" stroke="#064e3b" stroke-width="1" stroke-dasharray="3 3" />
-      <rect x="9.5" y="9.5" width="4.5" height="17" rx="1.5" fill="#10b981" />
+      <polygon points="18,2 32,8 32,24 18,34 4,24 4,8" fill="url(#re-pdf-plate)" stroke="${palette.border}" stroke-width="1.5" />
+      <polygon points="18,5 29,10 29,22 18,31 7,22 7,10" fill="none" stroke="${palette.ring}" stroke-width="1" stroke-dasharray="3 3" />
+      <rect x="9.5" y="9.5" width="4.5" height="17" rx="1.5" fill="${palette.primary}" />
       <rect x="10.8" y="12" width="1.8" height="5" rx="0.9" fill="#ffffff" opacity="0.8" />
-      <path d="M13.5 9.5 H21.5 C25 9.5 27 11.5 27 14.5 C27 17.5 25 19.5 21.5 19.5 H13.5 V9.5 Z" fill="none" stroke="#10b981" stroke-width="3.2" stroke-linejoin="round" />
-      <path d="M17 18 L25.5 26.5 H20.5 L13.5 19.5" fill="#10b981" stroke="#10b981" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
-      <circle cx="19" cy="14.5" r="2.8" fill="#34d399" />
+      <path d="M13.5 9.5 H21.5 C25 9.5 27 11.5 27 14.5 C27 17.5 25 19.5 21.5 19.5 H13.5 V9.5 Z" fill="none" stroke="${palette.primary}" stroke-width="3.2" stroke-linejoin="round" />
+      <path d="M17 18 L25.5 26.5 H20.5 L13.5 19.5" fill="${palette.primary}" stroke="${palette.primary}" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
+      <circle cx="19" cy="14.5" r="2.8" fill="${palette.bright}" />
       <circle cx="19" cy="14.5" r="1.2" fill="#ffffff" />
-      <line x1="5" y1="16" x2="7.5" y2="16" stroke="#34d399" stroke-width="1.2" stroke-linecap="round" />
-      <line x1="28.5" y1="16" x2="31" y2="16" stroke="#34d399" stroke-width="1.2" stroke-linecap="round" />
+      <line x1="5" y1="16" x2="7.5" y2="16" stroke="${palette.bright}" stroke-width="1.2" stroke-linecap="round" />
+      <line x1="28.5" y1="16" x2="31" y2="16" stroke="${palette.bright}" stroke-width="1.2" stroke-linecap="round" />
     </svg>
   `;
 }
 
-function sanitizeSvgColor(color: string, fallback = '#10b981'): string {
+function sanitizeSvgColor(color: string, fallback = 'var(--re-accent)'): string {
   const trimmed = color.trim();
   return /^#[0-9a-fA-F]{3,8}$|^rgba?\([\d\s,.%]+\)$|^var\(--[\w-]+\)$|^[a-zA-Z]+$/.test(trimmed)
     ? trimmed
@@ -238,7 +259,7 @@ function buildDirectionalVehicleSvg(
 // ── Master HTML String Generator for Leaflet GIS Markers & React Tactical Icons ──
 export function getMarkerSvgHtml(
   type: MarkerIconType,
-  color = '#10b981',
+  color = 'var(--re-accent)',
   size = 26,
   options?: MarkerSvgOptions
 ): string {
@@ -385,7 +406,7 @@ export function getMarkerSvgHtml(
       return `
         <svg width="${safeSize}" height="${safeSize}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
           <line x1="16" y1="3.2" x2="16" y2="7" stroke="${safeColor}" stroke-width="1.8" stroke-linecap="round" />
-          <circle cx="16" cy="3.2" r="1.8" fill="#10b981" style="animation:beacon-pulse 1.3s ease-in-out infinite" />
+          <circle cx="16" cy="3.2" r="1.8" fill="var(--re-accent)" style="animation:beacon-pulse 1.3s ease-in-out infinite" />
           <path d="M4 27 V14 H9 V9.8 L16 6.5 L23 9.8 V14 H28 V27 H4 Z" fill="white" stroke="${safeColor}" stroke-width="2" stroke-linejoin="round" />
           <line x1="2.5" y1="27" x2="29.5" y2="27" stroke="${safeColor}" stroke-width="2.2" stroke-linecap="round" />
           <path d="M16 12.2 V20.8 M11.7 16.5 H20.3" stroke="#dc2626" stroke-width="2.8" stroke-linecap="round" />
@@ -493,7 +514,7 @@ export function getMarkerSvgHtml(
             <circle cx="25" cy="25" r="1.7" fill="#581c87" />
             <rect x="11" y="11" width="10" height="10" rx="2.5" fill="white" stroke="${safeColor}" stroke-width="2" stroke-linejoin="round" />
             <circle cx="16" cy="16" r="2.2" fill="#7e22ce" />
-            <circle cx="16" cy="13.5" r="1.2" fill="#10b981" style="animation:beacon-pulse 1.2s ease-in-out infinite" />
+            <circle cx="16" cy="13.5" r="1.2" fill="var(--re-accent)" style="animation:beacon-pulse 1.2s ease-in-out infinite" />
           </svg>
         </div>
       `;
@@ -525,24 +546,24 @@ export function TacticalMarkerIcon({
   directional?: boolean;
 }) {
   const defaultColor: Record<MarkerIconType, string> = {
-    helicopter: '#059669',
-    ambulance: '#059669',
-    boat: '#2563eb',
-    excavator: '#d97706',
-    drone: '#9333ea',
-    shield: '#2563eb',
-    personnel: '#44403c',
-    pump: '#0284c7',
-    hospital: '#4f46e5',
-    drill: '#0d9488',
-    crane: '#d97706',
-    hazard: '#dc2626',
-    crash: '#dc2626',
-    flood: '#0284c7',
-    sinkhole: '#dc2626',
-    truck: '#44403c',
+    helicopter: 'var(--re-accent-text)',
+    ambulance: 'var(--re-accent-text)',
+    boat: 'var(--re-info-text)',
+    excavator: 'var(--re-warn-text)',
+    drone: 'var(--re-ink-strong)',
+    shield: 'var(--re-info-text)',
+    personnel: 'var(--re-ink-strong)',
+    pump: 'var(--re-info-text)',
+    hospital: 'var(--re-danger-text)',
+    drill: 'var(--re-accent-text)',
+    crane: 'var(--re-warn-text)',
+    hazard: 'var(--re-danger-text)',
+    crash: 'var(--re-danger-text)',
+    flood: 'var(--re-info-text)',
+    sinkhole: 'var(--re-danger-text)',
+    truck: 'var(--re-ink-strong)',
   };
-  const resolvedColor = color ?? defaultColor[type] ?? '#10b981';
+  const resolvedColor = color ?? defaultColor[type] ?? 'var(--re-accent-text)';
 
   return (
     <div
@@ -558,7 +579,7 @@ export function TacticalMarkerIcon({
 // ── Backward-Compatible Animated Tactical React Components ──
 export function AnimatedMedicalHelicopter({
   size = 28,
-  color = '#10b981',
+  color = 'var(--re-accent-text)',
   className = '',
 }: {
   size?: number;
@@ -570,7 +591,7 @@ export function AnimatedMedicalHelicopter({
 
 export function AnimatedAmbulance({
   size = 28,
-  color = '#10b981',
+  color = 'var(--re-accent-text)',
   className = '',
 }: {
   size?: number;

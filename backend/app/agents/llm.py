@@ -72,6 +72,8 @@ class CommanderConstraints(BaseModel):
     avoid_keywords: list[str] = Field(default_factory=list)
     contingency_preference: str = "default"
     widen_perimeter: bool = False
+    excluded_units: list[str] = Field(default_factory=list)
+    switch_resource: bool = False
 
 
 _AERIAL_TERM_PATTERN = re.compile(
@@ -109,6 +111,69 @@ _AVOID_CLAUSE_PATTERN = re.compile(
     flags=re.IGNORECASE,
 )
 
+_UNIT_MENTION_PATTERN = re.compile(
+    r"\b(?:"
+    r"(?:(?:dcd|rta|sdrf|ndrf|bmrcl|bbmp|pwd)\s+)?"
+    r"(?:tunnel\s+rescue\s+unit|rapid\s+response\s+(?:unit|team)|"
+    r"rescue\s+(?:unit|squad|convoy)|recovery\s+unit|extraction\s+(?:bus|team|squad)|"
+    r"trauma\s+van|ground\s+rescue\s+convoy|ambulance|unit|team|squad|convoy|van|bus|truck)"
+    r"\s+(?:alpha|bravo|[0-9]+)"
+    r"|(?:amb|tru|dcd[-\s]*tru|dcd[-\s]*rru|dcd[-\s]*air|dcd[-\s]*stg|rta[-\s]*bus|"
+    r"flood[-\s]*res|ndrf[-\s]*rr|ndrf[-\s]*stg|pwd[-\s]*res|bbmp[-\s]*hr|etv|mrs|hur|"
+    r"air[-\s]*extract|stg[-\s]*res|sdrf[-\s]*stg|air)[-\s]*(?:alpha|[0-9]+)"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+_UNIT_UNAVAILABLE_SIGNAL_PATTERN = re.compile(
+    r"\b(?:stuck|traffic|blocked|delayed|unavailable|not\s+available|busy|"
+    r"broken|broke|down|offline|disabled|damaged|unable|exclude|skip|"
+    r"reassign|replace|swap|switch)\b",
+    flags=re.IGNORECASE,
+)
+
+_UNIT_SWAP_PHRASE_PATTERN = re.compile(
+    r"\b(?:"
+    r"(?:other|another|different|alternate|alternative|spare|backup)\s+"
+    r"(?:resources?|units?|teams?|vehicles?|responders?|ambulances?|crews?|squads?|vans?|buses?)"
+    r"|(?:swap|switch|change|replace|reallocate|reassign)\s+"
+    r"(?:the\s+)?(?:responder|unit|team|vehicle|ambulance|resource|squad)"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+_GENERIC_UNIT_LABEL_PATTERN = re.compile(
+    r"^(?:unit|team|squad|vehicle|responder)\s+(?:alpha|bravo|[0-9]+)$",
+    flags=re.IGNORECASE,
+)
+
+
+def _format_unit_mention(raw_text: str) -> str:
+    """Format an extracted unit mention cleanly for display and deduplication."""
+    cleaned = " ".join(raw_text.split()).strip()
+    if "-" in cleaned and " " not in cleaned:
+        return cleaned.upper()
+    words: list[str] = []
+    for word in cleaned.split(" "):
+        upper_word = word.upper()
+        if upper_word in {"DCD", "RTA", "SDRF", "NDRF", "BMRCL", "BBMP", "PWD", "AMB", "TRU", "ETV", "MRS", "HUR", "AIR"}:
+            words.append(upper_word)
+        else:
+            words.append(word.capitalize())
+    return " ".join(words)
+
+
+def _unit_matches_existing(candidate: str, existing: list[str]) -> bool:
+    """Return True if candidate is already represented in existing unit list."""
+    cand_norm = re.sub(r"[^a-z0-9]+", " ", candidate.lower()).strip()
+    if not cand_norm:
+        return True
+    for item in existing:
+        item_norm = re.sub(r"[^a-z0-9]+", " ", item.lower()).strip()
+        if item_norm == cand_norm or item_norm in cand_norm or cand_norm in item_norm:
+            return True
+    return False
+
 
 _GENERIC_REPLAN_NOTES = {
     "commander requested alternate corridor replanning",
@@ -135,8 +200,9 @@ def is_generic_replan_note(commander_note: str) -> bool:
 
 def extract_deterministic_constraints(
     commander_note: str,
+    current_unit_label: str | None = None,
 ) -> CommanderConstraints:
-    """Deterministically parse aerial permissions and road exclusions from note."""
+    """Deterministically parse aerial, road, and responder-unit exclusions from note."""
     clean_note = commander_note.strip()
     if not clean_note or is_generic_replan_note(clean_note):
         return CommanderConstraints()
@@ -158,6 +224,38 @@ def extract_deterministic_constraints(
         token in note_lower for token in ("widen", "expand", "larger")
     )
 
+    excluded_units: list[str] = []
+    has_swap_phrase = bool(_UNIT_SWAP_PHRASE_PATTERN.search(clean_note))
+    has_unavail_signal = bool(_UNIT_UNAVAILABLE_SIGNAL_PATTERN.search(clean_note))
+    unit_mentions = [
+        _format_unit_mention(m.group(0))
+        for m in _UNIT_MENTION_PATTERN.finditer(clean_note)
+    ]
+
+    if unit_mentions and (has_unavail_signal or has_negation_signal or has_swap_phrase):
+        for mention in unit_mentions:
+            # Skip pure aerial aircraft mentions when commander is only toggling air/ground mode.
+            if _AERIAL_TERM_PATTERN.fullmatch(mention) and not has_swap_phrase:
+                continue
+            if not _unit_matches_existing(mention, excluded_units):
+                excluded_units.append(mention)
+
+    if current_unit_label:
+        cur_clean = " ".join(current_unit_label.split()).strip()
+        cur_mentioned = bool(cur_clean and cur_clean.lower() in note_lower)
+        has_generic_unit_ref = any(
+            _GENERIC_UNIT_LABEL_PATTERN.match(u) for u in excluded_units
+        )
+        if cur_clean and (
+            (cur_mentioned and (has_unavail_signal or has_negation_signal or has_swap_phrase))
+            or has_swap_phrase
+            or has_generic_unit_ref
+        ):
+            if not _unit_matches_existing(cur_clean, excluded_units):
+                excluded_units.append(cur_clean)
+
+    switch_resource = bool(has_swap_phrase or excluded_units)
+
     avoid_keywords: list[str] = []
     seen_kw: set[str] = set()
     for match in _AVOID_CLAUSE_PATTERN.finditer(clean_note):
@@ -173,6 +271,8 @@ def extract_deterministic_constraints(
             len(lowered) >= 3
             and lowered not in seen_kw
             and not _POSITIVE_AERIAL_PATTERN.search(lowered)
+            and not _UNIT_MENTION_PATTERN.search(lowered)
+            and not _UNIT_SWAP_PHRASE_PATTERN.search(lowered)
         ):
             seen_kw.add(lowered)
             avoid_keywords.append(lowered)
@@ -181,7 +281,7 @@ def extract_deterministic_constraints(
         preference = "staging_extraction"
     elif force_aerial:
         preference = "aerial_extraction"
-    elif avoid_keywords or widen_perimeter:
+    elif avoid_keywords or widen_perimeter or switch_resource:
         preference = "ground_detour"
     else:
         preference = "default"
@@ -192,6 +292,8 @@ def extract_deterministic_constraints(
         avoid_keywords=avoid_keywords,
         contingency_preference=preference,
         widen_perimeter=widen_perimeter,
+        excluded_units=excluded_units,
+        switch_resource=switch_resource,
     )
 
 
@@ -526,12 +628,58 @@ async def invoke_structured_assessment(
             return _build_mock_structured_instance(schema, user_prompt)
 
 
+def bind_current_unit_exclusions(
+    commander_note: str,
+    constraints: CommanderConstraints,
+    current_unit_label: str | None = None,
+) -> CommanderConstraints:
+    """Resolve generic unit swap/unavailability phrases against the active responder."""
+    if not current_unit_label:
+        return constraints
+    cur_clean = " ".join(current_unit_label.split()).strip()
+    if not cur_clean:
+        return constraints
+
+    clean_note = commander_note.strip()
+    note_lower = clean_note.lower()
+    has_swap_phrase = bool(_UNIT_SWAP_PHRASE_PATTERN.search(clean_note))
+    has_unavail_signal = bool(
+        _UNIT_UNAVAILABLE_SIGNAL_PATTERN.search(clean_note)
+        or _NEGATION_SIGNAL_PATTERN.search(clean_note)
+    )
+    cur_mentioned = cur_clean.lower() in note_lower
+    has_generic_unit_ref = any(
+        _GENERIC_UNIT_LABEL_PATTERN.match(u) for u in constraints.excluded_units
+    )
+    should_exclude_current = (
+        constraints.switch_resource
+        or has_swap_phrase
+        or has_generic_unit_ref
+        or (cur_mentioned and has_unavail_signal)
+    )
+    if not should_exclude_current:
+        return constraints
+
+    updated_excluded = list(constraints.excluded_units)
+    if not _unit_matches_existing(cur_clean, updated_excluded):
+        updated_excluded.append(cur_clean)
+    return constraints.model_copy(
+        update={
+            "excluded_units": updated_excluded,
+            "switch_resource": True,
+        }
+    )
+
+
 async def parse_commander_constraints(
     commander_note: str,
     settings: Settings | None = None,
+    current_unit_label: str | None = None,
 ) -> CommanderConstraints:
     """Parse natural-language commander note into validated tactical constraints."""
-    det = extract_deterministic_constraints(commander_note)
+    det = extract_deterministic_constraints(
+        commander_note, current_unit_label=current_unit_label
+    )
     cfg = settings or get_settings()
     if cfg.llm_provider == "mock" or is_generic_replan_note(commander_note):
         return det
@@ -542,10 +690,14 @@ async def parse_commander_constraints(
             system_prompt=(
                 "Extract emergency commander routing constraints cleanly into "
                 "allow_aerial, force_aerial, avoid_keywords, contingency_preference, "
-                "and widen_perimeter. Set allow_aerial=false if aircraft/helicopters "
-                "are unavailable or forbidden."
+                "widen_perimeter, excluded_units, and switch_resource. Set "
+                "allow_aerial=false if aircraft/helicopters are unavailable or forbidden; "
+                "set switch_resource=true and add blocked/stuck unit names into excluded_units."
             ),
-            user_prompt=f"commander_note={commander_note}",
+            user_prompt=(
+                f"current_unit={current_unit_label or 'unknown'}\n"
+                f"commander_note={commander_note}"
+            ),
             settings=cfg,
         )
     except Exception:
@@ -563,8 +715,20 @@ async def parse_commander_constraints(
     merged_keywords: list[str] = []
     for kw in [*det.avoid_keywords, *llm_parsed.avoid_keywords]:
         cleaned = kw.strip().lower()
-        if len(cleaned) >= 3 and cleaned not in merged_keywords:
+        if (
+            len(cleaned) >= 3
+            and cleaned not in merged_keywords
+            and not _UNIT_MENTION_PATTERN.search(cleaned)
+        ):
             merged_keywords.append(cleaned)
+
+    merged_excluded: list[str] = []
+    for raw_u in [*det.excluded_units, *llm_parsed.excluded_units]:
+        formatted = _format_unit_mention(raw_u)
+        if formatted and not _unit_matches_existing(formatted, merged_excluded):
+            merged_excluded.append(formatted)
+
+    merged_switch = bool(det.switch_resource or llm_parsed.switch_resource or merged_excluded)
 
     if not merged_allow_aerial:
         merged_pref = "staging_extraction"
@@ -575,10 +739,15 @@ async def parse_commander_constraints(
     else:
         merged_pref = det.contingency_preference
 
-    return CommanderConstraints(
+    merged = CommanderConstraints(
         allow_aerial=merged_allow_aerial,
         force_aerial=merged_force_aerial,
         avoid_keywords=merged_keywords,
         contingency_preference=merged_pref,
         widen_perimeter=det.widen_perimeter or llm_parsed.widen_perimeter,
+        excluded_units=merged_excluded,
+        switch_resource=merged_switch,
+    )
+    return bind_current_unit_exclusions(
+        commander_note, merged, current_unit_label=current_unit_label
     )

@@ -245,7 +245,7 @@ export const floodScenario: ScenarioConfig = {
       title: 'River Surge Telemetry',
       sensorId: 'RADAR-GAUGE 09 — Teesta Hydro',
       readings: [
-        { offsetMin: 6, value: '850 m³/s', pct: '20%', color: 'bg-emerald-500', textColor: 'text-emerald-600' },
+        { offsetMin: 6, value: '850 m³/s', pct: '20%', color: 're-gauge-nominal', textColor: 're-gauge-nominal-text' },
         { offsetMin: 4, value: '1,920 m³/s', pct: '45%', color: 'bg-amber-500', textColor: 'text-amber-600' },
         { offsetMin: 2, value: '3,400 m³/s', pct: '75%', color: 'bg-orange-500', textColor: 'text-orange-600' },
         { offsetMin: 0, value: '4,820 m³/s', pct: '98%', color: 'bg-red-500 animate-pulse', textColor: 'text-red-600' },
@@ -375,8 +375,8 @@ export const floodScenario: ScenarioConfig = {
       label: 'Medical Units',
       iconType: 'helicopter',
       count: 2,
-      badgeColor: 'bg-emerald-500',
-      iconColor: 'text-emerald-500',
+      badgeColor: 're-resource-badge-ok',
+      iconColor: 're-gauge-nominal-text',
       tooltipTitle: 'Medical & Aerial Units',
       tooltipDescription: 'Ground Ambulance 1 & Rescue Helicopter Air-1',
       role: 'primary_responder',
@@ -397,8 +397,8 @@ export const floodScenario: ScenarioConfig = {
       label: 'Dam Personnel',
       iconType: 'personnel',
       count: 58,
-      badgeColor: 'bg-stone-700',
-      iconColor: 'text-stone-500',
+      badgeColor: 're-resource-badge-neutral',
+      iconColor: 'text-[var(--re-ink-subtle)]',
       tooltipTitle: 'Dam Personnel (58 Total)',
       tooltipDescription: '24 in low-lying powerhouse — 34 on upper crest safe zone',
       role: 'static',
@@ -615,7 +615,7 @@ export const floodScenario: ScenarioConfig = {
       {
         title: '2. Personnel Extraction',
         description: 'Evacuate 24 engineers via Route Hydro-1 bridge access road.',
-        color: 'emerald',
+        color: 'accent',
       },
       {
         title: '3. Spillway Shedding',
@@ -639,7 +639,7 @@ export const floodScenario: ScenarioConfig = {
         label: 'Surge Inundation Assessment',
         simType: 'Hydrodynamic model',
         result: '~38.2s coordination cycle',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Personnel Exposure',
@@ -651,7 +651,7 @@ export const floodScenario: ScenarioConfig = {
         label: 'Personnel Accountability',
         simType: 'Biometric dam turnstiles',
         result: '58/58 personnel accounted',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Modal Switch (Ground → Air)',
@@ -669,7 +669,7 @@ export const floodScenario: ScenarioConfig = {
         label: 'Resource Reallocation',
         simType: 'Automated air asset scramble',
         result: 'Helicopter Air-1 winched all personnel',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Human Authorization',

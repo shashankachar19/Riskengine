@@ -1212,4 +1212,136 @@ def test_inverted_aerial_negation_and_context_aware_rejection(
     asyncio.run(_run_teesta_inverted_negation())
 
 
+def test_site_telemetry_crew_totals_match_scenarios() -> None:
+    """Verify backend anonymized crew totals align exactly with frontend scenarios."""
+    assert SITE_TELEMETRY_PROFILES["mine-crisis"].total_site_crew == 42
+    assert SITE_TELEMETRY_PROFILES["mine-crisis"].sector_crew["S4"] == 17
+    assert SITE_TELEMETRY_PROFILES["flood-response"].total_site_crew == 58
+    assert SITE_TELEMETRY_PROFILES["metro-collapse"].total_site_crew == 64
+    assert SITE_TELEMETRY_PROFILES["dubai-metro-blue"].total_site_crew == 52
+
+
+def test_unit_exclusion_reassignment_and_mine_replan_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rejecting Ambulance 2 as stuck assigns backup unit and computes alternate corridor."""
+    from langgraph.types import Command
+    from backend.app.agents import llm as llm_mod
+    from backend.app.agents.graph import (
+        build_incident_graph,
+        build_initial_incident_state,
+        reset_checkpointer,
+    )
+    from backend.app.agents.tools import resolve_responder_for_route
+
+    directive = (
+        "Ambulance 2 is stuck in traffic, make use of other resources which is available"
+    )
+    parsed = llm_mod.extract_deterministic_constraints(
+        directive,
+        current_unit_label="Ambulance 2",
+    )
+    assert parsed.switch_resource is True
+    assert "Ambulance 2" in parsed.excluded_units
+    assert parsed.avoid_keywords == []
+
+    # Generic phrases also resolve exclusions against the current proposed responder
+    parsed_unit_2 = llm_mod.extract_deterministic_constraints(
+        "Unit 2 unavailable",
+        current_unit_label="Ambulance 2",
+    )
+    assert parsed_unit_2.switch_resource is True
+    assert "Ambulance 2" in parsed_unit_2.excluded_units
+
+    parsed_swap = llm_mod.extract_deterministic_constraints(
+        "use another team; swap responder",
+        current_unit_label="DCD Tunnel Rescue Unit 2",
+    )
+    assert parsed_swap.switch_resource is True
+    assert "DCD Tunnel Rescue Unit 2" in parsed_swap.excluded_units
+
+    # Pool fallback order verification
+    assert resolve_responder_for_route("mine-crisis", "ground") == ("AMB-2", "Ambulance 2")
+    assert resolve_responder_for_route(
+        "mine-crisis", "ground", excluded_units=["Ambulance 2"]
+    ) == ("AMB-1", "Ambulance 1 (Backup Trauma)")
+    assert resolve_responder_for_route(
+        "mine-crisis",
+        "ground",
+        excluded_units=["Ambulance 2", "Ambulance 1 (Backup Trauma)"],
+    ) == ("MRS-ALPHA", "Mine Rescue Squad Alpha")
+
+    # End-to-end LangGraph regression on mine-crisis Cycle #1 -> Cycle #2 -> Approve
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    reset_checkpointer()
+    graph = build_incident_graph()
+    mine = SITE_CONFIGS["mine-crisis"]
+    baseline, _ = run_compute_route(
+        site_id="mine-crisis",
+        origin=mine.default_origin,
+        destination=mine.default_destination,
+        blocked_points=[],
+    )
+    mid_lng, mid_lat = baseline.coordinates[len(baseline.coordinates) // 2]
+
+    async def _run_mine_reassignment() -> None:
+        tid = "inc-mine-reassign-01"
+        state = build_initial_incident_state(
+            incident_id=tid,
+            site_id="mine-crisis",
+            origin=mine.default_origin,
+            destination=mine.default_destination,
+            blocked_points=[{"lng": mid_lng, "lat": mid_lat, "radius_m": 75.0}],
+            primary_route=baseline,
+        )
+        _ev1, int1 = await _drive_graph_stream(graph, state, tid)
+        assert len(int1) == 1
+        snap1 = await graph.aget_state({"configurable": {"thread_id": tid}})
+        proposal1 = snap1.values["proposal"]
+        route1 = snap1.values["alternate_route"]
+        assert proposal1["responder_unit_id"] == "AMB-2"
+        assert proposal1["responder_unit_label"] == "Ambulance 2"
+
+        ev2, int2 = await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "reject_replan", "commander_note": directive}),
+            tid,
+        )
+        assert len(int2) == 1
+        snap2 = await graph.aget_state({"configurable": {"thread_id": tid}})
+        proposal2 = snap2.values["proposal"]
+        route2 = snap2.values["alternate_route"]
+
+        assert proposal2["replan_count"] == 1
+        assert proposal2["responder_unit_id"] == "AMB-1"
+        assert proposal2["responder_unit_label"] == "Ambulance 1 (Backup Trauma)"
+        assert (
+            proposal2["primary_vs_alternate_delta"]["responder_unit_label"]
+            == "Ambulance 1 (Backup Trauma)"
+        )
+        assert "Ambulance 2" in proposal2["applied_constraints"]["excluded_units"]
+        assert proposal2["applied_constraints"]["switch_resource"] is True
+        assert "Reassigned from Ambulance 2 to Ambulance 1" in proposal2["proposal_summary"]
+        assert route2["mode"] == "ground"
+        assert (
+            snap2.values["alternate_route_edge_keys"]
+            != snap1.values["alternate_route_edge_keys"]
+            or route2["coordinates"] != route1["coordinates"]
+        )
+        assert any(e["type"] == "HITL_DECISION" for e in ev2)
+
+        ev3, int3 = await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "approve", "commander_note": "Approved backup unit"}),
+            tid,
+        )
+        assert int3 == []
+        dispatch_ev = next(e for e in ev3 if e["type"] == "DISPATCH_CONFIRMED")
+        assert dispatch_ev["unit_id"] == "AMB-1"
+        assert dispatch_ev["unit_label"] == "Ambulance 1 (Backup Trauma)"
+
+    asyncio.run(_run_mine_reassignment())
+
+
+
 

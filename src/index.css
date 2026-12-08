@@ -147,6 +147,26 @@
   --re-scrollbar-thumb: rgba(139, 158, 165, 0.68);
   --re-scrollbar-hover: #6e5947;
   --re-shadow-panel: 0 8px 26px rgba(68, 44, 27, 0.09);
+
+  /* Brand emblem & tactical vector accents (5-color Dune palette) */
+  --re-logo-bg-1: #442c1b;
+  --re-logo-bg-2: #2c1a0e;
+  --re-logo-stroke: #8b9ea5;
+  --re-brand-stop-1: #e5bc6e;
+  --re-brand-stop-2: #cc9e4c;
+  --re-brand-stop-3: #8b9ea5;
+  --re-brand-glow: #cc9e4c;
+  --re-brand-ring: #6e5947;
+  --re-brand-tick: #e5bc6e;
+
+  --re-map-route: #cc9e4c;
+  --re-map-route-bg: #f8f2e6;
+  --re-map-route-border: #b88a39;
+  --re-map-route-text: #7b5412;
+  --re-map-hud-bg: rgba(44, 26, 14, 0.92);
+  --re-map-hud-fg: #f3ebdc;
+  --re-map-hud-border: rgba(204, 158, 76, 0.45);
+  --re-map-hud-hover: rgba(68, 44, 27, 0.96);
 }
 
 [data-theme='stone'] {
@@ -228,6 +248,25 @@
   --re-glow-2: rgba(245, 158, 11, 0.1);
   --re-topo-stroke-1: #a8a29e;
   --re-topo-stroke-2: #78716c;
+
+  --re-logo-bg-1: #1e293b;
+  --re-logo-bg-2: #090d16;
+  --re-logo-stroke: #334155;
+  --re-brand-stop-1: #34d399;
+  --re-brand-stop-2: #10b981;
+  --re-brand-stop-3: #06b6d4;
+  --re-brand-glow: #10b981;
+  --re-brand-ring: #064e3b;
+  --re-brand-tick: #34d399;
+
+  --re-map-route: #10b981;
+  --re-map-route-bg: #ecfdf5;
+  --re-map-route-border: #047857;
+  --re-map-route-text: #047857;
+  --re-map-hud-bg: rgba(15, 23, 42, 0.92);
+  --re-map-hud-fg: #f8fafc;
+  --re-map-hud-border: rgba(148, 163, 184, 0.28);
+  --re-map-hud-hover: rgba(30, 41, 59, 0.95);
   --re-radar-ring: rgba(214, 211, 209, 0.6);
   --re-scrollbar-thumb: #78716c;
   --re-scrollbar-hover: #57534e;
@@ -603,6 +642,21 @@ html, body, #root {
     background: var(--re-warn-hover);
   }
 
+  .re-gauge-nominal {
+    background: var(--re-accent);
+  }
+  .re-gauge-nominal-text {
+    color: var(--re-accent-text);
+  }
+  .re-resource-badge-ok {
+    background: var(--re-accent);
+    color: var(--re-accent-fg);
+  }
+  .re-resource-badge-neutral {
+    background: var(--re-dark-bg);
+    color: var(--re-dark-fg);
+  }
+
   .re-log-system {
     background: var(--re-surface-card);
     border-color: var(--re-border);
@@ -807,15 +861,15 @@ html, body, #root {
   50% { transform: scale(1.08); }
 }
 
-/* Leaflet hover tooltip (dark-obsidian frosted card, bounded width) */
+/* Leaflet hover tooltip (theme-aware frosted card, bounded width) */
 .custom-tooltip {
-  background: rgba(15, 23, 42, 0.94) !important;
+  background: var(--re-map-hud-bg) !important;
   backdrop-filter: blur(16px);
   border-radius: 0.9rem !important;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45) !important;
-  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border: 1px solid var(--re-map-hud-border) !important;
   padding: 12px 14px !important;
-  color: #f8fafc !important;
+  color: var(--re-map-hud-fg) !important;
   max-width: 260px !important;
   white-space: normal !important;
   overflow-wrap: anywhere !important;
@@ -823,7 +877,7 @@ html, body, #root {
 }
 
 .custom-tooltip::before {
-  border-top-color: rgba(15, 23, 42, 0.94) !important;
+  border-top-color: var(--re-map-hud-bg) !important;
 }
 
 /* ── 3D Grid Animation for Welcome Screen ── */
@@ -833,8 +887,8 @@ html, body, #root {
 }
 
 @keyframes pulseGlow {
-  0%, 100% { filter: drop-shadow(0 0 8px rgba(16,185,129,0.4)); }
-  50% { filter: drop-shadow(0 0 25px rgba(16,185,129,0.8)); }
+  0%, 100% { filter: drop-shadow(0 0 8px var(--re-accent-glow)); }
+  50% { filter: drop-shadow(0 0 25px var(--re-accent-glow)); }
 }
 
 .animate-grid {
@@ -907,23 +961,24 @@ html, body, #root {
 }
 
 .leaflet-control-zoom {
-  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border: 1px solid var(--re-map-hud-border) !important;
   border-radius: 10px !important;
   overflow: hidden !important;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35) !important;
-  background: rgba(15, 23, 42, 0.92) !important;
+  background: var(--re-map-hud-bg) !important;
   backdrop-filter: blur(12px) !important;
 }
 
 .leaflet-control-zoom a {
   background: transparent !important;
-  color: #f8fafc !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2) !important;
-  width: 30px !important;
-  height: 30px !important;
-  line-height: 30px !important;
-  font-size: 14px !important;
+  color: var(--re-map-hud-fg) !important;
+  border-bottom: 1px solid var(--re-map-hud-border) !important;
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  font-size: 15px !important;
   font-weight: 700 !important;
+  transition: background 0.2s ease !important;
 }
 
 .leaflet-control-zoom a:last-child {
@@ -931,26 +986,6 @@ html, body, #root {
 }
 
 .leaflet-control-zoom a:hover {
-  background: rgba(30, 41, 59, 0.95) !important;
-}
-
-.leaflet-control-zoom a {
-  width: 34px !important;
-  height: 34px !important;
-  line-height: 34px !important;
-  font-size: 16px !important;
-  font-weight: 700 !important;
-  color: #44403c !important;
-  background: transparent !important;
-  border-bottom: 1px solid #f5f5f4 !important;
-  transition: all 0.2s ease !important;
-}
-
-.leaflet-control-zoom a:last-child {
-  border-bottom: none !important;
-}
-
-.leaflet-control-zoom a:hover {
-  background: #f5f5f4 !important;
-  color: #1c1917 !important;
+  background: var(--re-map-hud-hover) !important;
+  color: var(--re-map-hud-fg) !important;
 }

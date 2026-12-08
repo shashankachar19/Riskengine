@@ -233,6 +233,21 @@ export default function ApprovalModal() {
                       Surface Staging Active
                     </span>
                   )}
+                  {appliedConstraints?.excluded_units?.map((unit) => (
+                    <span
+                      key={unit}
+                      className="px-2 py-0.5 rounded bg-[var(--re-danger-soft)] text-[var(--re-danger-text)] border border-[var(--re-danger-border)] text-[10px] font-mono font-black tracking-wider uppercase"
+                    >
+                      Excluded: {unit}
+                    </span>
+                  ))}
+                  {appliedConstraints?.switch_resource &&
+                    (!appliedConstraints.excluded_units ||
+                      appliedConstraints.excluded_units.length === 0) && (
+                      <span className="px-2 py-0.5 rounded re-pill-warn border text-[10px] font-mono font-black tracking-wider uppercase">
+                        Resource Swapped
+                      </span>
+                    )}
                   {appliedConstraints?.avoid_keywords.map((kw) => (
                     <span
                       key={kw}

@@ -18,6 +18,373 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export interface AuditPrintHtmlInput {
+  theme: 'dune' | 'stone';
+  scenarioName: string;
+  locationName: string;
+  lat: number;
+  lng: number;
+  auditId: string;
+  authority: string;
+  dateStr: string;
+  timeStr: string;
+  piiRedactionsCount: number;
+  totalWorkers: number;
+  replanCount: number;
+  displayCoordTime: string;
+  displayReplanTime: string;
+  isLive: boolean;
+  responderLabel: string;
+  routeLabel: string;
+  distanceKm: number | null;
+  etaSeconds: number | null;
+  blockedEdgesCount: number;
+  toolTraces: Array<{
+    agent_name: string;
+    tool_name: string;
+    args_summary: string;
+    result_summary: string;
+    latency_ms: number;
+  }>;
+  hitlDecisions: Array<{
+    commander_id: string;
+    decision: string;
+    commander_note: string;
+  }>;
+  metrics: Array<{ label: string; simType: string; result: string }>;
+}
+
+export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
+  const {
+    theme,
+    scenarioName,
+    locationName,
+    lat,
+    lng,
+    auditId,
+    authority,
+    dateStr,
+    timeStr,
+    piiRedactionsCount,
+    totalWorkers,
+    replanCount,
+    displayCoordTime,
+    displayReplanTime,
+    isLive,
+    responderLabel,
+    routeLabel,
+    distanceKm,
+    etaSeconds,
+    blockedEdgesCount,
+    toolTraces,
+    hitlDecisions,
+    metrics,
+  } = input;
+
+  const isDune = theme === 'dune';
+  const c = isDune
+    ? {
+        bodyBg: '#fdfaf4',
+        bodyFg: '#2c1a0e',
+        headerBorder: '#cc9e4c',
+        logoSpan: '#6b2717',
+        metaFg: '#5c4635',
+        bannerBg: '#f8f2e6',
+        bannerBorder: '#cc9e4c',
+        bannerTitle: '#442c1b',
+        bannerSub: '#6b2717',
+        stampBg: '#442c1b',
+        stampFg: '#f3ebdc',
+        statBorder: '#8b9ea5',
+        statBg: '#f8f2e6',
+        statLabel: '#5c4635',
+        statAccent: '#7b5412',
+        statSecondary: '#3a4f57',
+        statDark: '#2c1a0e',
+        secTitle: '#442c1b',
+        secBar: '#cc9e4c',
+        tableBorder: '#8b9ea5',
+        thFg: '#442c1b',
+        thBg: '#eae0cc',
+        thBorder: '#8b9ea5',
+        tdBorder: '#e0d0b6',
+        strongFg: '#2c1a0e',
+        manualFg: '#5c4635',
+        aiFg: '#7b5412',
+        pillApproveBg: '#f8f2e6',
+        pillApproveFg: '#442c1b',
+        pillApproveBorder: '#cc9e4c',
+        pillRejectBg: '#f5e6e1',
+        pillRejectFg: '#6b2717',
+        pillRejectBorder: '#8b9ea5',
+      }
+    : {
+        bodyBg: '#ffffff',
+        bodyFg: '#1c1917',
+        headerBorder: '#10b981',
+        logoSpan: '#047857',
+        metaFg: '#78716c',
+        bannerBg: '#ecfdf5',
+        bannerBorder: '#10b981',
+        bannerTitle: '#047857',
+        bannerSub: '#065f46',
+        stampBg: '#047857',
+        stampFg: '#ffffff',
+        statBorder: '#e7e5e4',
+        statBg: '#fafaf9',
+        statLabel: '#78716c',
+        statAccent: '#047857',
+        statSecondary: '#0369a1',
+        statDark: '#1c1917',
+        secTitle: '#44403c',
+        secBar: '#10b981',
+        tableBorder: '#e7e5e4',
+        thFg: '#57534e',
+        thBg: '#f5f5f4',
+        thBorder: '#d6d3d1',
+        tdBorder: '#e7e5e4',
+        strongFg: '#1c1917',
+        manualFg: '#57534e',
+        aiFg: '#047857',
+        pillApproveBg: '#dcfce7',
+        pillApproveFg: '#166534',
+        pillApproveBorder: '#86efac',
+        pillRejectBg: '#fef3c7',
+        pillRejectFg: '#92400e',
+        pillRejectBorder: '#fcd34d',
+      };
+
+  const logoSvg = getRiskEngineLogoSvgHtml(38, theme);
+
+  const toolTracesHtml =
+    toolTraces.length > 0
+      ? `
+        <div class="sec-title">Chronological Agent Tool Execution Traces</div>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 17%" />
+            <col style="width: 22%" />
+            <col style="width: 47%" />
+            <col style="width: 14%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Agent</th>
+              <th>Tool Invoked</th>
+              <th>Arguments &amp; Outcome</th>
+              <th>Latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${toolTraces
+              .map(
+                (tr) => `
+              <tr>
+                <td class="cell-strong">${escapeHtml(tr.agent_name)}</td>
+                <td class="manual">${escapeHtml(tr.tool_name)}</td>
+                <td class="manual">${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</td>
+                <td class="ai">${tr.latency_ms.toFixed(2)} ms</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `
+      : '';
+
+  const hitlDecisionsHtml =
+    hitlDecisions.length > 0
+      ? `
+        <div class="sec-title">HITL-409 Commander Authorization Audit Trail</div>
+        <table class="audit-table hitl-table">
+          <colgroup>
+            <col style="width: 22%" />
+            <col style="width: 18%" />
+            <col style="width: 60%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Commander ID</th>
+              <th>Decision</th>
+              <th>PII-Sanitized Directive Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${hitlDecisions
+              .map(
+                (dec) => `
+              <tr>
+                <td class="cell-strong">${escapeHtml(dec.commander_id)}</td>
+                <td><span class="decision-pill ${dec.decision === 'approve' ? 'pill-approve' : 'pill-reject'}">${escapeHtml(dec.decision.toUpperCase())}</span></td>
+                <td class="manual">${escapeHtml(dec.commander_note)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `
+      : '';
+
+  return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>RiskEngine Incident Impact Report — ${escapeHtml(scenarioName)}</title>
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body { font-family: 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif; background: ${c.bodyBg}; color: ${c.bodyFg}; padding: 36px; line-height: 1.5; }
+          .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid ${c.headerBorder}; padding-bottom: 20px; margin-bottom: 22px; }
+          .brand { display: flex; align-items: center; gap: 14px; }
+          .logo-text { font-size: 24px; font-weight: 900; letter-spacing: -0.5px; }
+          .logo-text span { color: ${c.logoSpan}; }
+          .tagline { font-size: 10px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-weight: 700; color: ${c.metaFg}; letter-spacing: 1.8px; text-transform: uppercase; margin-top: 2px; }
+          .meta { font-size: 11px; color: ${c.metaFg}; font-family: 'JetBrains Mono', 'Consolas', monospace; text-align: right; line-height: 1.55; }
+          .banner { background: ${c.bannerBg}; border: 2px solid ${c.bannerBorder}; border-radius: 12px; padding: 16px 20px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; }
+          .banner h2 { color: ${c.bannerTitle}; font-size: 17px; font-weight: 900; }
+          .banner p { color: ${c.bannerSub}; font-size: 12px; font-weight: 600; margin-top: 3px; }
+          .stamp { font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; font-weight: 700; background: ${c.stampBg}; color: ${c.stampFg}; border: 1px solid ${c.bannerBorder}; padding: 6px 12px; border-radius: 8px; letter-spacing: 1.5px; white-space: nowrap; }
+          .stats { display: flex; gap: 14px; margin-bottom: 24px; }
+          .stat { flex: 1; text-align: center; padding: 14px 10px; border-radius: 12px; border: 2px solid ${c.statBorder}; background: ${c.statBg}; }
+          .stat .num { font-size: 24px; font-weight: 900; font-family: 'JetBrains Mono', 'Consolas', monospace; }
+          .stat .label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px; color: ${c.statLabel}; margin-top: 4px; }
+          .stat.accent .num { color: ${c.statAccent}; }
+          .stat.secondary .num { color: ${c.statSecondary}; }
+          .stat.dark .num { color: ${c.statDark}; }
+          .sec-title { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.8px; color: ${c.secTitle}; margin: 18px 0 10px 0; display: flex; align-items: center; gap: 8px; break-after: avoid; page-break-after: avoid; }
+          .sec-title::before { content: ""; display: inline-block; width: 4px; height: 14px; background: ${c.secBar}; border-radius: 2px; }
+          table.audit-table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 22px; border: 1px solid ${c.tableBorder}; }
+          table.audit-table thead { display: table-header-group; }
+          table.audit-table tbody { display: table-row-group; }
+          table.audit-table tr { display: table-row; break-inside: avoid; page-break-inside: avoid; }
+          table.audit-table th { display: table-cell; text-align: left; vertical-align: middle; padding: 9px 12px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.2px; color: ${c.thFg}; background: ${c.thBg}; border-bottom: 2px solid ${c.thBorder}; }
+          table.audit-table td { display: table-cell; vertical-align: top; padding: 10px 12px; font-size: 12px; line-height: 1.45; border-bottom: 1px solid ${c.tdBorder}; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+          .cell-strong { font-weight: 800; color: ${c.strongFg}; }
+          .manual { color: ${c.manualFg}; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 11px; }
+          .ai { color: ${c.aiFg}; font-weight: 700; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 11px; }
+          .decision-pill { display: inline-block; padding: 3px 8px; border-radius: 5px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; }
+          .pill-approve { background: ${c.pillApproveBg}; color: ${c.pillApproveFg}; border: 1px solid ${c.pillApproveBorder}; }
+          .pill-reject { background: ${c.pillRejectBg}; color: ${c.pillRejectFg}; border: 1px solid ${c.pillRejectBorder}; }
+          .footer { border-top: 2px solid ${c.tableBorder}; padding-top: 14px; margin-top: 8px; font-size: 11px; color: ${c.metaFg}; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', 'Consolas', monospace; }
+          @media print {
+            @page { size: A4; margin: 14mm; }
+            body { padding: 0; }
+            .header, .banner, .stats, table.audit-table tr, .footer { break-inside: avoid; page-break-inside: avoid; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="brand">
+            ${logoSvg}
+            <div>
+              <div class="logo-text">RISK<span>ENGINE.</span></div>
+              <div class="tagline">Autonomous Crisis Command &amp; Response Platform</div>
+            </div>
+          </div>
+          <div class="meta">
+            AUDIT ID: ${escapeHtml(auditId)} // ${escapeHtml(authority)}<br/>
+            Scenario: ${escapeHtml(scenarioName)}<br/>
+            Location: ${escapeHtml(locationName)} (${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E)<br/>
+            Timestamp: ${escapeHtml(dateStr)} — ${escapeHtml(timeStr)} · PII Redactions: ${piiRedactionsCount}
+          </div>
+        </div>
+
+        <div class="banner">
+          <div>
+            <h2>MISSION ACCOMPLISHED // ZERO CASUALTIES</h2>
+            <p>${totalWorkers} of ${totalWorkers} site personnel successfully extracted via autonomous multi-agent dynamic bypass (${replanCount} replan cycles).</p>
+          </div>
+          <div class="stamp">VERIFIED: PASS</div>
+        </div>
+
+        <div class="stats">
+          <div class="stat accent"><div class="num">${escapeHtml(displayCoordTime)}</div><div class="label">Coordination Cycle</div></div>
+          <div class="stat secondary"><div class="num">${escapeHtml(displayReplanTime)}</div><div class="label">Dynamic Replanning</div></div>
+          <div class="stat dark"><div class="num">${totalWorkers}/${totalWorkers}</div><div class="label">Personnel Secured</div></div>
+          <div class="stat accent"><div class="num">0</div><div class="label">Casualties / Injuries</div></div>
+        </div>
+
+        ${toolTracesHtml}
+        ${hitlDecisionsHtml}
+
+        ${
+          !isLive
+            ? `
+        <div class="sec-title">Operational Telemetry &amp; Simulation Parameters</div>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 34%" />
+            <col style="width: 36%" />
+            <col style="width: 30%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Evaluation Parameter</th>
+              <th>System Module</th>
+              <th>Observed Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${metrics
+              .map(
+                (m) => `
+              <tr>
+                <td class="cell-strong">${escapeHtml(m.label)}</td>
+                <td class="manual">${escapeHtml(m.simType)}</td>
+                <td class="ai">${escapeHtml(m.result)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+        `
+            : `
+        <div class="sec-title">Verified Dispatch &amp; Route Summary</div>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 34%" />
+            <col style="width: 66%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Telemetry Dimension</th>
+              <th>Verified Live Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="cell-strong">Assigned Emergency Responder</td>
+              <td class="ai">${escapeHtml(responderLabel)}</td>
+            </tr>
+            <tr>
+              <td class="cell-strong">Active Bypass Route</td>
+              <td class="manual">${escapeHtml(routeLabel)}</td>
+            </tr>
+            <tr>
+              <td class="cell-strong">Route Distance / ETA / Edges Avoided</td>
+              <td class="ai">${distanceKm !== null ? `${distanceKm.toFixed(2)} km` : 'Verified'} · ${etaSeconds !== null ? `${etaSeconds.toFixed(1)}s` : 'Active'} · ${blockedEdgesCount} edge(s) avoided</td>
+            </tr>
+            <tr>
+              <td class="cell-strong">Compliance Governance Authority</td>
+              <td class="manual">${escapeHtml(authority)}</td>
+            </tr>
+          </tbody>
+        </table>
+        `
+        }
+
+        <div class="footer">
+          <div>RiskEngine Autonomous Command Platform — Verified Incident Audit Record</div>
+          <div>${escapeHtml(authority)} Compliant · Tool Invocations: ${toolTraces.length}</div>
+        </div>
+      </body>
+      </html>
+    `;
+}
+
 export default function ImpactReportModal() {
   const {
     state,
@@ -80,235 +447,40 @@ export default function ImpactReportModal() {
       year: 'numeric',
     });
     const timeStr = now.toLocaleTimeString('en-GB', { hour12: false });
-    const logoSvg = getRiskEngineLogoSvgHtml(38);
+    const activeTheme: 'dune' | 'stone' =
+      typeof document !== 'undefined' && document.documentElement.dataset.theme === 'stone'
+        ? 'stone'
+        : 'dune';
 
-    const toolTracesHtml =
-      toolTraces.length > 0
-        ? `
-        <div class="sec-title">Chronological Agent Tool Execution Traces</div>
-        <table class="audit-table">
-          <colgroup>
-            <col style="width: 17%" />
-            <col style="width: 22%" />
-            <col style="width: 47%" />
-            <col style="width: 14%" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Agent</th>
-              <th>Tool Invoked</th>
-              <th>Arguments &amp; Outcome</th>
-              <th>Latency</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${toolTraces
-              .map(
-                (tr) => `
-              <tr>
-                <td class="cell-strong">${escapeHtml(tr.agent_name)}</td>
-                <td class="manual">${escapeHtml(tr.tool_name)}</td>
-                <td class="manual">${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</td>
-                <td class="ai">${tr.latency_ms.toFixed(2)} ms</td>
-              </tr>
-            `
-              )
-              .join('')}
-          </tbody>
-        </table>
-      `
-        : '';
+    const printHtml = buildAuditReportPrintHtml({
+      theme: activeTheme,
+      scenarioName: activeScenario.name,
+      locationName: activeScenario.location.name,
+      lat: activeScenario.location.lat,
+      lng: activeScenario.location.lng,
+      auditId,
+      authority,
+      dateStr,
+      timeStr,
+      piiRedactionsCount,
+      totalWorkers,
+      replanCount,
+      displayCoordTime,
+      displayReplanTime,
+      isLive,
+      responderLabel:
+        liveSession.liveResponderUnitLabel || activeScenario.map.backupResponder.label,
+      routeLabel:
+        liveSession.liveAlternateRouteLabel || activeScenario.map.alternateRoute.label,
+      distanceKm: liveSession.liveAlternateDistanceKm,
+      etaSeconds: liveSession.liveAlternateEtaSeconds,
+      blockedEdgesCount: liveSession.blockedEdgesCount,
+      toolTraces,
+      hitlDecisions,
+      metrics,
+    });
 
-    const hitlDecisionsHtml =
-      hitlDecisions.length > 0
-        ? `
-        <div class="sec-title">HITL-409 Commander Authorization Audit Trail</div>
-        <table class="audit-table hitl-table">
-          <colgroup>
-            <col style="width: 22%" />
-            <col style="width: 18%" />
-            <col style="width: 60%" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Commander ID</th>
-              <th>Decision</th>
-              <th>PII-Sanitized Directive Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${hitlDecisions
-              .map(
-                (dec) => `
-              <tr>
-                <td class="cell-strong">${escapeHtml(dec.commander_id)}</td>
-                <td><span class="decision-pill ${dec.decision === 'approve' ? 'pill-approve' : 'pill-reject'}">${escapeHtml(dec.decision.toUpperCase())}</span></td>
-                <td class="manual">${escapeHtml(dec.commander_note)}</td>
-              </tr>
-            `
-              )
-              .join('')}
-          </tbody>
-        </table>
-      `
-        : '';
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>RiskEngine Incident Impact Report — ${escapeHtml(activeScenario.name)}</title>
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { font-family: 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif; background: #fff; color: #1c1917; padding: 36px; line-height: 1.5; }
-          .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #10b981; padding-bottom: 20px; margin-bottom: 22px; }
-          .brand { display: flex; align-items: center; gap: 14px; }
-          .logo-text { font-size: 24px; font-weight: 900; letter-spacing: -0.5px; }
-          .logo-text span { color: #047857; }
-          .tagline { font-size: 10px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-weight: 700; color: #78716c; letter-spacing: 1.8px; text-transform: uppercase; margin-top: 2px; }
-          .meta { font-size: 11px; color: #78716c; font-family: 'JetBrains Mono', 'Consolas', monospace; text-align: right; line-height: 1.55; }
-          .banner { background: #ecfdf5; border: 2px solid #10b981; border-radius: 12px; padding: 16px 20px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; }
-          .banner h2 { color: #047857; font-size: 17px; font-weight: 900; }
-          .banner p { color: #065f46; font-size: 12px; font-weight: 600; margin-top: 3px; }
-          .stamp { font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; font-weight: 700; background: #047857; color: #fff; padding: 6px 12px; border-radius: 8px; letter-spacing: 1.5px; white-space: nowrap; }
-          .stats { display: flex; gap: 14px; margin-bottom: 24px; }
-          .stat { flex: 1; text-align: center; padding: 14px 10px; border-radius: 12px; border: 2px solid #e7e5e4; background: #fafaf9; }
-          .stat .num { font-size: 24px; font-weight: 900; font-family: 'JetBrains Mono', 'Consolas', monospace; }
-          .stat .label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px; color: #78716c; margin-top: 4px; }
-          .stat.emerald .num { color: #047857; }
-          .stat.blue .num { color: #0369a1; }
-          .stat.dark .num { color: #1c1917; }
-          .sec-title { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.8px; color: #44403c; margin: 18px 0 10px 0; display: flex; align-items: center; gap: 8px; break-after: avoid; page-break-after: avoid; }
-          .sec-title::before { content: ""; display: inline-block; width: 4px; height: 14px; background: #10b981; border-radius: 2px; }
-          table.audit-table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 22px; border: 1px solid #e7e5e4; }
-          table.audit-table thead { display: table-header-group; }
-          table.audit-table tbody { display: table-row-group; }
-          table.audit-table tr { display: table-row; break-inside: avoid; page-break-inside: avoid; }
-          table.audit-table th { display: table-cell; text-align: left; vertical-align: middle; padding: 9px 12px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.2px; color: #57534e; background: #f5f5f4; border-bottom: 2px solid #d6d3d1; }
-          table.audit-table td { display: table-cell; vertical-align: top; padding: 10px 12px; font-size: 12px; line-height: 1.45; border-bottom: 1px solid #e7e5e4; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
-          .cell-strong { font-weight: 800; color: #1c1917; }
-          .manual { color: #57534e; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 11px; }
-          .ai { color: #047857; font-weight: 700; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 11px; }
-          .decision-pill { display: inline-block; padding: 3px 8px; border-radius: 5px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; }
-          .pill-approve { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-          .pill-reject { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-          .footer { border-top: 2px solid #e7e5e4; padding-top: 14px; margin-top: 8px; font-size: 11px; color: #78716c; display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', 'Consolas', monospace; }
-          @media print {
-            @page { size: A4; margin: 14mm; }
-            body { padding: 0; }
-            .header, .banner, .stats, table.audit-table tr, .footer { break-inside: avoid; page-break-inside: avoid; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="brand">
-            ${logoSvg}
-            <div>
-              <div class="logo-text">RISK<span>ENGINE.</span></div>
-              <div class="tagline">Autonomous Crisis Command &amp; Response Platform</div>
-            </div>
-          </div>
-          <div class="meta">
-            AUDIT ID: ${escapeHtml(auditId)} // ${escapeHtml(authority)}<br/>
-            Scenario: ${escapeHtml(activeScenario.name)}<br/>
-            Location: ${escapeHtml(activeScenario.location.name)} (${activeScenario.location.lat.toFixed(4)}°N, ${activeScenario.location.lng.toFixed(4)}°E)<br/>
-            Timestamp: ${escapeHtml(dateStr)} — ${escapeHtml(timeStr)} · PII Redactions: ${piiRedactionsCount}
-          </div>
-        </div>
-
-        <div class="banner">
-          <div>
-            <h2>MISSION ACCOMPLISHED // ZERO CASUALTIES</h2>
-            <p>${totalWorkers} of ${totalWorkers} site personnel successfully extracted via autonomous multi-agent dynamic bypass (${replanCount} replan cycles).</p>
-          </div>
-          <div class="stamp">VERIFIED: PASS</div>
-        </div>
-
-        <div class="stats">
-          <div class="stat emerald"><div class="num">${escapeHtml(displayCoordTime)}</div><div class="label">Coordination Cycle</div></div>
-          <div class="stat blue"><div class="num">${escapeHtml(displayReplanTime)}</div><div class="label">Dynamic Replanning</div></div>
-          <div class="stat dark"><div class="num">${totalWorkers}/${totalWorkers}</div><div class="label">Personnel Secured</div></div>
-          <div class="stat emerald"><div class="num">0</div><div class="label">Casualties / Injuries</div></div>
-        </div>
-
-        ${toolTracesHtml}
-        ${hitlDecisionsHtml}
-
-        ${
-          !isLive
-            ? `
-        <div class="sec-title">Operational Telemetry &amp; Simulation Parameters</div>
-        <table class="audit-table">
-          <colgroup>
-            <col style="width: 34%" />
-            <col style="width: 36%" />
-            <col style="width: 30%" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Evaluation Parameter</th>
-              <th>System Module</th>
-              <th>Observed Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${metrics
-              .map(
-                (m) => `
-              <tr>
-                <td class="cell-strong">${escapeHtml(m.label)}</td>
-                <td class="manual">${escapeHtml(m.simType)}</td>
-                <td class="ai">${escapeHtml(m.result)}</td>
-              </tr>
-            `
-              )
-              .join('')}
-          </tbody>
-        </table>
-        `
-            : `
-        <div class="sec-title">Verified Dispatch &amp; Route Summary</div>
-        <table class="audit-table">
-          <colgroup>
-            <col style="width: 34%" />
-            <col style="width: 66%" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Telemetry Dimension</th>
-              <th>Verified Live Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td class="cell-strong">Assigned Emergency Responder</td>
-              <td class="ai">${escapeHtml(liveSession.liveResponderUnitLabel || activeScenario.map.backupResponder.label)}</td>
-            </tr>
-            <tr>
-              <td class="cell-strong">Active Bypass Route</td>
-              <td class="manual">${escapeHtml(liveSession.liveAlternateRouteLabel || activeScenario.map.alternateRoute.label)}</td>
-            </tr>
-            <tr>
-              <td class="cell-strong">Route Distance / ETA / Edges Avoided</td>
-              <td class="ai">${liveSession.liveAlternateDistanceKm !== null ? `${liveSession.liveAlternateDistanceKm.toFixed(2)} km` : 'Verified'} · ${liveSession.liveAlternateEtaSeconds !== null ? `${liveSession.liveAlternateEtaSeconds.toFixed(1)}s` : 'Active'} · ${liveSession.blockedEdgesCount} edge(s) avoided</td>
-            </tr>
-            <tr>
-              <td class="cell-strong">Compliance Governance Authority</td>
-              <td class="manual">${escapeHtml(authority)}</td>
-            </tr>
-          </tbody>
-        </table>
-        `
-        }
-
-        <div class="footer">
-          <div>RiskEngine Autonomous Command Platform — Verified Incident Audit Record</div>
-          <div>${escapeHtml(authority)} Compliant · Tool Invocations: ${toolCallsCount}</div>
-        </div>
-      </body>
-      </html>
-    `);
+    printWindow.document.write(printHtml);
     printWindow.document.close();
     setTimeout(() => {
       printWindow.print();

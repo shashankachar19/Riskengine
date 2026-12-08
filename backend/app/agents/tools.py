@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+import re
 import time
 from typing import Any
 
@@ -56,7 +57,7 @@ SITE_TELEMETRY_PROFILES: dict[str, SiteTelemetryProfile] = {
         extreme_threshold=15.0,
         unit="mm",
         default_sector="S4",
-        sector_crew={"S1": 12, "S4": 17},
+        sector_crew={"S1": 25, "S4": 17},
         backup_unit_id="AMB-2",
         backup_unit_label="Ambulance 2",
         authority="DGMS",
@@ -107,6 +108,71 @@ SITE_TELEMETRY_PROFILES: dict[str, SiteTelemetryProfile] = {
         authority="RTA / Dubai Civil Defence (DCD)",
         default_hazard_radius_m=100.0,
     ),
+}
+
+
+SITE_RESPONDER_POOLS: dict[str, dict[str, list[tuple[str, str]]]] = {
+    "mine-crisis": {
+        "ground": [
+            ("AMB-2", "Ambulance 2"),
+            ("AMB-1", "Ambulance 1 (Backup Trauma)"),
+            ("MRS-ALPHA", "Mine Rescue Squad Alpha"),
+            ("HUR-3", "Heavy Utility Recovery Unit 3"),
+        ],
+        "staging_extraction": [
+            ("STG-RES-1", "Forward Slope Staging & Rope Squad"),
+            ("STG-RES-2", "Bench Access Extraction Team 2"),
+        ],
+        "aerial": [
+            ("AIR-EXTRACT-1", "Emergency Medevac Helicopter"),
+            ("AIR-EXTRACT-2", "Regional Air Ambulance 2"),
+        ],
+    },
+    "dubai-metro-blue": {
+        "ground": [
+            ("DCD-TRU-2", "DCD Tunnel Rescue Unit 2"),
+            ("DCD-RRU-4", "DCD Rapid Response Unit 4"),
+            ("RTA-BUS-1", "RTA Emergency Extraction Bus 1"),
+        ],
+        "staging_extraction": [
+            ("DCD-STG-1", "DCD Forward Staging & Dewatering Squad"),
+            ("DCD-STG-2", "DCD Creekside Tunnel Extraction Team"),
+        ],
+        "aerial": [
+            ("DCD-AIR-1", "Dubai Police Air Wing AW139"),
+            ("DCD-AIR-2", "DCD Aeromedical Wing 2"),
+        ],
+    },
+    "flood-response": {
+        "ground": [
+            ("FLOOD-RES-2", "SDRF Ground Rescue Convoy 1"),
+            ("NDRF-RR-2", "NDRF Rapid Response Team 2"),
+            ("PWD-RES-3", "PWD High-Clearance Rescue Unit 3"),
+        ],
+        "staging_extraction": [
+            ("SDRF-STG-1", "SDRF Swift-Water & Rope-Bridge Squad"),
+            ("NDRF-STG-2", "NDRF Riverbank Staging Team 2"),
+        ],
+        "aerial": [
+            ("AIR-1", "Rescue Helicopter Air-1"),
+            ("AIR-2", "NDMA Medevac Chopper 2"),
+        ],
+    },
+    "metro-collapse": {
+        "ground": [
+            ("TRU-2", "BMRCL Tunnel Rescue Squad 1"),
+            ("BBMP-HR-2", "BBMP Heavy Rescue Unit 2"),
+            ("ETV-3", "Emergency Trauma Van 3"),
+        ],
+        "staging_extraction": [
+            ("STG-RES-1", "Forward Shaft Staging & Confined-Space Squad"),
+            ("STG-RES-2", "Namma Metro Trench Extraction Team 2"),
+        ],
+        "aerial": [
+            ("AIR-EXTRACT-1", "Emergency Medevac Helicopter"),
+            ("AIR-EXTRACT-2", "Helipad Trauma Airlift 2"),
+        ],
+    },
 }
 
 
@@ -224,12 +290,80 @@ def run_invalidate_edges_near(
     return result, trace
 
 
+def _normalize_unit_token(value: str) -> str:
+    """Normalize a unit ID or display label for case-insensitive matching."""
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def _is_unit_excluded(
+    unit_id: str,
+    unit_label: str,
+    excluded_units: Sequence[str] | None,
+) -> bool:
+    """Return True when unit matches any excluded identifier or phrase."""
+    if not excluded_units:
+        return False
+    norm_id = _normalize_unit_token(unit_id)
+    norm_label = _normalize_unit_token(unit_label)
+    for raw_item in excluded_units:
+        norm_ex = _normalize_unit_token(str(raw_item))
+        if not norm_ex:
+            continue
+        if norm_ex == norm_id or norm_ex == norm_label:
+            return True
+        if len(norm_ex) >= 4 and (
+            re.search(rf"(?<![a-z0-9]){re.escape(norm_ex)}(?![a-z0-9])", norm_label)
+            or re.search(rf"(?<![a-z0-9]){re.escape(norm_ex)}(?![a-z0-9])", norm_id)
+        ):
+            return True
+    return False
+
+
+def has_available_ground_unit(
+    site_id: str,
+    excluded_units: Sequence[str] | None = None,
+) -> bool:
+    """Return True if at least one ground fleet responder remains unexcluded."""
+    pool = SITE_RESPONDER_POOLS.get(site_id, {}).get("ground", [])
+    if not pool:
+        return True
+    return any(not _is_unit_excluded(uid, ulabel, excluded_units) for uid, ulabel in pool)
+
+
 def resolve_responder_for_route(
     site_id: str,
     mode: RouteMode,
     contingency_type: ContingencyType = "none",
+    excluded_units: Sequence[str] | None = None,
 ) -> tuple[str, str]:
-    """Return `(unit_id, unit_label)` strictly aligned to computed route mode."""
+    """Return `(unit_id, unit_label)` filtered by excluded units and route mode."""
+    site_pools = SITE_RESPONDER_POOLS.get(site_id)
+    if site_pools:
+        primary_key = (
+            "aerial"
+            if mode == "aerial"
+            else (
+                "staging_extraction"
+                if contingency_type == "staging_extraction"
+                else "ground"
+            )
+        )
+        fallback_order = [primary_key]
+        if primary_key == "ground":
+            fallback_order.extend(["staging_extraction", "aerial"])
+        elif primary_key == "staging_extraction":
+            fallback_order.append("aerial")
+
+        for pool_key in fallback_order:
+            for uid, ulabel in site_pools.get(pool_key, []):
+                if not _is_unit_excluded(uid, ulabel, excluded_units):
+                    return uid, ulabel
+
+        # If every configured unit was excluded, return the next non-first ground/fallback option.
+        pool = site_pools.get(primary_key, [])
+        if pool:
+            return pool[-1]
+
     if mode == "aerial":
         aerial_units = {
             "flood-response": ("AIR-1", "Rescue Helicopter Air-1"),
@@ -259,14 +393,6 @@ def resolve_responder_for_route(
             site_id, ("STG-RES-1", "Forward Staging & Extraction Squad")
         )
 
-    ground_units = {
-        "flood-response": ("FLOOD-RES-2", "SDRF All-Terrain Rescue Unit 2"),
-        "mine-crisis": ("AMB-2", "Ambulance 2"),
-        "metro-collapse": ("TRU-2", "Tunnel Rescue Unit 2"),
-        "dubai-metro-blue": ("DCD-TRU-2", "DCD Tunnel Rescue Unit 2"),
-    }
-    if site_id in ground_units:
-        return ground_units[site_id]
     profile = get_site_telemetry_profile(site_id)
     return profile.backup_unit_id, profile.backup_unit_label
 

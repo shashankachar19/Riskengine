@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from backend.app.agents.llm import (
     CommanderConstraints,
     RoutePlanRationale,
+    bind_current_unit_exclusions,
     build_deterministic_fallback,
     invoke_structured_assessment,
     is_generic_replan_note,
@@ -28,6 +29,7 @@ from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
     SITE_TELEMETRY_PROFILES,
     get_site_telemetry_profile,
+    has_available_ground_unit,
     resolve_responder_for_route,
     run_compute_route,
     run_invalidate_edges_near,
@@ -96,6 +98,7 @@ class IncidentState(TypedDict):
     rejected_routes_edges: list[list[list[int]]]
     proposal: dict[str, Any] | None
     commander_note: str
+    excluded_units: list[str]
     replan_count: int
     hitl_decision: HitlDecisionType | None
     status: IncidentStatus
@@ -341,6 +344,7 @@ def build_initial_incident_state(
         "rejected_routes_edges": [],
         "proposal": None,
         "commander_note": "",
+        "excluded_units": [],
         "replan_count": 0,
         "hitl_decision": None,
         "status": "OPERATIONAL",
@@ -513,11 +517,27 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         for route_edges in (state.get("rejected_routes_edges") or [])
         if route_edges
     ]
+    prior_excluded = list(state.get("excluded_units") or [])
+    prior_proposal = state.get("proposal") or {}
+    prior_alt = state.get("alternate_route")
+    current_unit_label = str(prior_proposal.get("responder_unit_label") or "").strip() or None
+    if current_unit_label is None and prior_alt is not None:
+        _, current_unit_label = resolve_responder_for_route(
+            site_id,
+            "aerial" if prior_alt.get("mode") == "aerial" else "ground",
+            prior_alt.get("contingency_type", "none"),
+            excluded_units=prior_excluded,
+        )
+
     constraints = CommanderConstraints()
     if state.get("status") == "REPLANNING":
         if clean_note:
             constraints = await parse_commander_constraints(clean_note)
-        prior_alt = state.get("alternate_route")
+            constraints = bind_current_unit_exclusions(
+                clean_note,
+                constraints,
+                current_unit_label=current_unit_label,
+            )
         if (
             prior_alt is not None
             and prior_alt.get("mode") == "aerial"
@@ -529,6 +549,8 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
                 avoid_keywords=constraints.avoid_keywords,
                 contingency_preference="staging_extraction",
                 widen_perimeter=constraints.widen_perimeter,
+                excluded_units=constraints.excluded_units,
+                switch_resource=constraints.switch_resource,
             )
         effective_blocks = _apply_commander_constraints_to_blocks(
             commander_note=clean_note,
@@ -538,6 +560,23 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             constraints=constraints,
             has_penalized_routes=bool(rejected_route_batches),
         )
+
+    merged_excluded: list[str] = []
+    seen_excluded: set[str] = set()
+    for raw_unit in [*prior_excluded, *constraints.excluded_units]:
+        cleaned_unit = " ".join(str(raw_unit).split()).strip()
+        norm_unit = re.sub(r"[^a-z0-9]+", " ", cleaned_unit.lower()).strip()
+        if cleaned_unit and norm_unit and norm_unit not in seen_excluded:
+            seen_excluded.add(norm_unit)
+            merged_excluded.append(cleaned_unit)
+
+    effective_constraints = constraints.model_copy(
+        update={
+            "excluded_units": merged_excluded,
+            "switch_resource": bool(constraints.switch_resource or merged_excluded),
+        }
+    )
+    ground_units_available = has_available_ground_unit(site_id, merged_excluded)
 
     blocked_objs: list[BlockedPoint] = []
     total_invalidated = 0
@@ -584,9 +623,11 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         origin=origin,
         destination=destination,
         blocked_points=blocked_objs,
-        allow_aerial_fallback=constraints.allow_aerial,
-        avoid_keywords=constraints.avoid_keywords,
-        allow_staging_contingency=not constraints.allow_aerial,
+        allow_aerial_fallback=effective_constraints.allow_aerial,
+        avoid_keywords=effective_constraints.avoid_keywords,
+        allow_staging_contingency=(
+            not effective_constraints.allow_aerial or not ground_units_available
+        ),
         penalized_edges=rejected_route_batches or None,
     )
     new_traces.append(alt_trace.to_dict())
@@ -647,7 +688,10 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     )
 
     unit_id, unit_label = resolve_responder_for_route(
-        site_id, alt_res.mode, alt_res.contingency_type
+        site_id,
+        alt_res.mode,
+        alt_res.contingency_type,
+        excluded_units=merged_excluded,
     )
     primary_dist = float(primary_dict["distance_km"])
     primary_eta = float(primary_dict["eta_seconds"])
@@ -671,25 +715,42 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         if alt_res.contingency_type == "staging_extraction"
         else alt_res.mode
     )
-    proposal_summary = (
-        f"Protocol HITL-409: Dispatch {unit_label} via "
-        f"{alt_res.route_label} ({mode_descriptor}, {alt_res.distance_km:.2f} km, "
-        f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided)."
-    )
+    if (
+        merged_excluded
+        and current_unit_label
+        and current_unit_label != unit_label
+    ):
+        proposal_summary = (
+            f"Protocol HITL-409: Reassigned from {current_unit_label} to {unit_label} via "
+            f"{alt_res.route_label} ({mode_descriptor}, {alt_res.distance_km:.2f} km, "
+            f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided)."
+        )
+    else:
+        proposal_summary = (
+            f"Protocol HITL-409: Dispatch {unit_label} via "
+            f"{alt_res.route_label} ({mode_descriptor}, {alt_res.distance_km:.2f} km, "
+            f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided)."
+        )
     constraint_tags: list[str] = []
-    if not constraints.allow_aerial:
+    if not effective_constraints.allow_aerial:
         constraint_tags.append("aerial restricted")
-    if constraints.force_aerial:
+    if effective_constraints.force_aerial:
         constraint_tags.append("aerial priority")
-    if constraints.avoid_keywords:
+    if effective_constraints.avoid_keywords:
         constraint_tags.append(
-            f"avoid {', '.join(constraints.avoid_keywords[:3])}"
+            f"avoid {', '.join(effective_constraints.avoid_keywords[:3])}"
         )
-    if constraints.contingency_preference != "default":
+    if effective_constraints.excluded_units:
         constraint_tags.append(
-            f"{constraints.contingency_preference} staging"
+            f"excluded {', '.join(effective_constraints.excluded_units[:3])}"
         )
-    if constraints.widen_perimeter:
+    if effective_constraints.switch_resource and not effective_constraints.excluded_units:
+        constraint_tags.append("resource swapped")
+    if effective_constraints.contingency_preference != "default":
+        constraint_tags.append(
+            f"{effective_constraints.contingency_preference} staging"
+        )
+    if effective_constraints.widen_perimeter:
         constraint_tags.append("widened perimeter")
     if constraint_tags:
         proposal_summary = (
@@ -706,7 +767,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "contingency_type": alt_res.contingency_type,
         "responder_unit_id": unit_id,
         "responder_unit_label": unit_label,
-        "applied_constraints": constraints.model_dump(mode="json"),
+        "applied_constraints": effective_constraints.model_dump(mode="json"),
         "proposal_summary": proposal_summary,
         "primary_vs_alternate_delta": delta.model_dump(mode="json"),
         "invalidated_edges_checked": total_invalidated,
@@ -724,6 +785,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "primary_route": primary_dict,
         "alternate_route": _route_result_to_dict(alt_res),
         "alternate_route_edge_keys": [list(edge) for edge in alt_res.edge_keys],
+        "excluded_units": merged_excluded,
         "proposal": proposal_payload,
         "commander_note": clean_note,
         "status": "AWAITING_APPROVAL",
@@ -878,6 +940,7 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
         contingency_type  # type: ignore[arg-type]
         if contingency_type in ("none", "aerial_fallback", "staging_extraction")
         else "none",
+        excluded_units=state.get("excluded_units") or [],
     )
 
     _emit_stream_event(

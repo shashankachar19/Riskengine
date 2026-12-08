@@ -24,6 +24,8 @@ export interface CommanderConstraintsSummary {
   avoid_keywords: string[];
   contingency_preference: string;
   widen_perimeter: boolean;
+  excluded_units?: string[];
+  switch_resource?: boolean;
 }
 
 export type HitlDecisionType = 'approve' | 'reject_replan';

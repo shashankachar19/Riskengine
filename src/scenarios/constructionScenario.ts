@@ -341,7 +341,7 @@ export const constructionScenario: ScenarioConfig = {
       title: 'Groundwater Pressure',
       sensorId: 'PIEZO-SENSOR 108 — Sub-surface',
       readings: [
-        { offsetMin: 6, value: '4.2 bar', pct: '20%', color: 'bg-emerald-500', textColor: 'text-emerald-600' },
+        { offsetMin: 6, value: '4.2 bar', pct: '20%', color: 're-gauge-nominal', textColor: 're-gauge-nominal-text' },
         { offsetMin: 4, value: '8.5 bar', pct: '45%', color: 'bg-amber-500', textColor: 'text-amber-600' },
         { offsetMin: 2, value: '14.1 bar', pct: '70%', color: 'bg-orange-500', textColor: 'text-orange-600' },
         { offsetMin: 0, value: '18.6 bar', pct: '95%', color: 'bg-red-500 animate-pulse', textColor: 'text-red-600' },
@@ -471,8 +471,8 @@ export const constructionScenario: ScenarioConfig = {
       label: 'Trauma Units',
       iconType: 'ambulance',
       count: 2,
-      badgeColor: 'bg-emerald-500',
-      iconColor: 'text-emerald-500',
+      badgeColor: 're-resource-badge-ok',
+      iconColor: 're-gauge-nominal-text',
       tooltipTitle: 'Trauma Units (2 Units)',
       tooltipDescription: 'Trauma Unit 1 & Tunnel Rescue Unit 2 equipped with hyperbaric chambers',
       role: 'primary_responder',
@@ -493,8 +493,8 @@ export const constructionScenario: ScenarioConfig = {
       label: 'Metro Workforce',
       iconType: 'personnel',
       count: 64,
-      badgeColor: 'bg-stone-700',
-      iconColor: 'text-stone-500',
+      badgeColor: 're-resource-badge-neutral',
+      iconColor: 'text-[var(--re-ink-subtle)]',
       tooltipTitle: 'Metro Workforce (64 Total)',
       tooltipDescription: '19 at subterranean cutting face — 45 on surface yards',
       role: 'static',
@@ -711,7 +711,7 @@ export const constructionScenario: ScenarioConfig = {
       {
         title: '2. Personnel Extrication',
         description: 'Evacuate 19 tunneling technicians via Route Pink-1 surface shaft.',
-        color: 'emerald',
+        color: 'accent',
       },
       {
         title: '3. Traffic Preemption',
@@ -735,7 +735,7 @@ export const constructionScenario: ScenarioConfig = {
         label: 'Hydrostatic Ingress Assessment',
         simType: 'Sub-surface geotechnical model',
         result: '~41.8s coordination cycle',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Subterranean Exposure',
@@ -747,7 +747,7 @@ export const constructionScenario: ScenarioConfig = {
         label: 'Personnel Accountability',
         simType: 'Shaft biometric turnstiles',
         result: '64/64 personnel accounted',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Auxiliary Ramp Reroute',
@@ -765,7 +765,7 @@ export const constructionScenario: ScenarioConfig = {
         label: 'Resource Reallocation',
         simType: 'Auxiliary ramp dispatch',
         result: 'Rescue Unit 2 deployed via ramp',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Human Authorization',

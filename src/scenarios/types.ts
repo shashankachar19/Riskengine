@@ -85,8 +85,8 @@ export interface SensorReading {
   offsetMin: number;
   value: string;
   pct: string;
-  color: string;       // Tailwind bg class e.g. 'bg-emerald-400'
-  textColor: string;    // Tailwind text class e.g. 'text-emerald-600'
+  color: string;       // Theme class or Tailwind bg class e.g. 're-gauge-nominal'
+  textColor: string;    // Theme class or Tailwind text class e.g. 're-gauge-nominal-text'
 }
 
 export interface MapConfig {
@@ -215,7 +215,7 @@ export interface ImpactReportConfig {
 export interface PlanStep {
   title: string;
   description: string;
-  color: 'orange' | 'emerald' | 'red' | 'blue';
+  color: 'orange' | 'accent' | 'red' | 'blue';
 }
 
 export interface PlanPanelConfig {

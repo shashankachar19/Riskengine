@@ -36,8 +36,8 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
       offsetMin: 6,
       value: '2 mm',
       pct: '15%',
-      color: 'bg-emerald-500',
-      textColor: 'text-emerald-600',
+      color: 're-gauge-nominal',
+      textColor: 're-gauge-nominal-text',
     },
     {
       offsetMin: 4,
@@ -100,18 +100,18 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
         <div
           data-testid="slope-displacement-collapsed"
           onClick={() => setIsCollapsed(false)}
-          className="flex items-center gap-2 px-2.5 py-1.5 bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_10px_24px_rgba(0,0,0,0.22)] border border-stone-200/90 hover:border-red-300 transition-all cursor-pointer group"
+          className="flex items-center gap-2 px-2.5 py-1.5 bg-[var(--re-surface)] backdrop-blur-xl rounded-xl shadow-[0_10px_24px_rgba(44,26,14,0.22)] border border-[var(--re-border)] hover:border-[var(--re-danger-border)] transition-all cursor-pointer group"
           title="Click to expand telemetry panel"
         >
           <div className="flex items-center gap-1.5">
-            <Radio className="w-3 h-3 text-red-600 shrink-0" />
-            <span className="text-[10px] font-black tracking-wider text-red-700 uppercase truncate max-w-[100px]">
+            <Radio className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
+            <span className="text-[10px] font-black tracking-wider text-[var(--re-danger-text)] uppercase truncate max-w-[100px]">
               {title}
             </span>
-            <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
+            <span className="w-1.5 h-1.5 bg-[var(--re-danger)] rounded-full animate-pulse" />
           </div>
 
-          <div className="flex items-center bg-red-50 px-1.5 py-0.5 rounded border border-red-200 text-[10px] font-mono font-black text-red-700">
+          <div className="flex items-center bg-[var(--re-danger-soft)] px-1.5 py-0.5 rounded border border-[var(--re-danger-border)] text-[10px] font-mono font-black text-[var(--re-danger-text)]">
             <span>{latestReading}</span>
           </div>
 
@@ -121,10 +121,10 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
               e.stopPropagation();
               setIsCollapsed(false);
             }}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[9px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer"
+            className="flex items-center gap-1 px-2 py-0.5 rounded re-btn-danger text-[9px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer"
             title="Expand full telemetry panel"
           >
-            <Maximize2 className="w-2.5 h-2.5 text-white" />
+            <Maximize2 className="w-2.5 h-2.5 text-current" />
             <span>OPEN</span>
           </button>
         </div>
@@ -135,19 +135,19 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
   return (
     <div
       data-testid="slope-displacement-panel"
-      className="absolute bottom-[64px] left-2.5 w-[220px] bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_14px_32px_rgba(0,0,0,0.24)] border border-stone-200/90 z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-200 overflow-hidden font-mono select-none"
+      className="absolute bottom-[64px] left-2.5 w-[220px] bg-[var(--re-surface)] backdrop-blur-xl rounded-xl shadow-[0_14px_32px_rgba(44,26,14,0.24)] border border-[var(--re-border)] z-[1000] pointer-events-auto animate-in slide-in-from-left-4 fade-in duration-200 overflow-hidden font-mono select-none"
     >
       <div
         onClick={() => setIsCollapsed(true)}
-        className="px-2.5 py-1.5 bg-red-50/90 border-b border-red-100 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-red-100/60 transition-colors"
+        className="px-2.5 py-1.5 bg-[var(--re-danger-soft)] border-b border-[var(--re-danger-border)] flex items-center justify-between gap-1.5 cursor-pointer hover:bg-[var(--re-surface-hover)] transition-colors"
         title="Click to shrink panel"
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Radio className="w-3 h-3 text-red-600 shrink-0" />
-          <span className="text-[10px] font-black tracking-wider text-red-700 uppercase truncate">
+          <Radio className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
+          <span className="text-[10px] font-black tracking-wider text-[var(--re-danger-text)] uppercase truncate">
             {title}
           </span>
-          <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shrink-0" />
+          <span className="w-1.5 h-1.5 bg-[var(--re-danger)] rounded-full animate-pulse shrink-0" />
         </div>
 
         <button
@@ -156,18 +156,18 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
             e.stopPropagation();
             setIsCollapsed(true);
           }}
-          className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/90 hover:bg-white text-red-700 border border-red-200 text-[9px] font-mono font-black tracking-wider uppercase transition-all shrink-0 cursor-pointer"
+          className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] hover:bg-[var(--re-surface-hover)] text-[var(--re-danger-text)] border border-[var(--re-danger-border)] text-[9px] font-mono font-black tracking-wider uppercase transition-all shrink-0 cursor-pointer"
           title="Shrink panel to view map and rerouting"
         >
-          <Minimize2 className="w-2.5 h-2.5 text-red-600" />
+          <Minimize2 className="w-2.5 h-2.5 text-current" />
           <span>HIDE</span>
         </button>
       </div>
 
       <div className="px-2.5 py-1.5 font-sans">
-        <div className="text-[9px] font-bold text-stone-500 uppercase tracking-wider mb-1 flex items-center justify-between gap-1">
+        <div className="text-[9px] font-bold text-[var(--re-ink-muted)] uppercase tracking-wider mb-1 flex items-center justify-between gap-1">
           <span className="truncate">{sensorId.toUpperCase()}</span>
-          <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200 font-black shrink-0">
+          <span className="text-[9px] font-mono re-pill-accent px-1 py-0.2 rounded border font-black shrink-0">
             SYNCED
           </span>
         </div>
@@ -181,12 +181,12 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
                 : r.value;
             return (
               <div key={i} className="flex items-center justify-between text-[10px] gap-1">
-                <span className="font-mono font-bold text-stone-600 tracking-tight text-[9px] shrink-0">
+                <span className="font-mono font-bold text-[var(--re-ink-muted)] tracking-tight text-[9px] shrink-0">
                   {getRealisticTime(r.offsetMin ?? 0, i)}
                 </span>
 
                 <div className="flex items-center gap-1 min-w-0">
-                  <div className="w-11 bg-stone-100 rounded-full h-1.5 overflow-hidden border border-stone-200/60 shrink-0">
+                  <div className="w-11 bg-[var(--re-surface-alt)] rounded-full h-1.5 overflow-hidden border border-[var(--re-border-subtle)] shrink-0">
                     <div
                       className={`${r.color} h-full rounded-full transition-all duration-500`}
                       style={{ width: r.pct }}
@@ -204,8 +204,8 @@ function SlopeDisplacementPanel({ defaultCompact = false }: { defaultCompact?: b
           })}
         </div>
 
-        <div className="mt-1.5 pt-1 border-t border-stone-100 text-[9px] font-black text-red-600 uppercase tracking-wider flex items-start gap-1 leading-tight">
-          <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shrink-0 mt-0.5" />
+        <div className="mt-1.5 pt-1 border-t border-[var(--re-border-subtle)] text-[9px] font-black text-[var(--re-danger-text)] uppercase tracking-wider flex items-start gap-1 leading-tight">
+          <span className="w-1.5 h-1.5 bg-[var(--re-danger)] rounded-full animate-pulse shrink-0 mt-0.5" />
           <span className="line-clamp-2">{footer.toUpperCase()}</span>
         </div>
       </div>
@@ -676,9 +676,32 @@ export default function GISMap() {
   const [mapReady, setMapReady] = useState(false);
   const [hasNonZeroSize, setHasNonZeroSize] = useState(false);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>('satellite');
+  const [activeTheme, setActiveTheme] = useState<'dune' | 'stone'>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'stone'
+      ? 'stone'
+      : 'dune'
+  );
   const [isNarrowMap, setIsNarrowMap] = useState(false);
   const isNarrowMapRef = useRef(false);
   isNarrowMapRef.current = isNarrowMap;
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+      return undefined;
+    }
+    const syncTheme = () => {
+      setActiveTheme(document.documentElement.dataset.theme === 'stone' ? 'stone' : 'dune');
+    };
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  const isDune = activeTheme === 'dune';
 
   // Initialize Leaflet Map cleanly (StrictMode-safe cleanup)
   useEffect(() => {
@@ -1117,12 +1140,16 @@ export default function GISMap() {
         ? '#06b6d4'
         : isStagingExtraction
           ? '#f59e0b'
-          : '#10b981';
+          : isDune
+            ? '#cc9e4c'
+            : '#10b981';
       const altUnderlayColor = isAerialRoute
         ? '#164e63'
         : isStagingExtraction
           ? '#451a03'
-          : '#064e3b';
+          : isDune
+            ? '#2c1a0e'
+            : '#064e3b';
       const altDash = isAerialRoute
         ? '8 10'
         : isStagingExtraction
@@ -1132,12 +1159,16 @@ export default function GISMap() {
         ? '#ecfeff'
         : isStagingExtraction
           ? '#fffbeb'
-          : '#ecfdf5';
+          : isDune
+            ? '#f8f2e6'
+            : '#ecfdf5';
       const altPillFg = isAerialRoute
         ? '#0e7490'
         : isStagingExtraction
           ? '#b45309'
-          : '#047857';
+          : isDune
+            ? '#7b5412'
+            : '#047857';
       const altLabelFull = isAerialRoute
         ? `AIR CORRIDOR // 180 KM/H · ${alternateLabelText}`
         : isStagingExtraction
@@ -1320,14 +1351,21 @@ export default function GISMap() {
             </div>
           </div>`;
       } else if (sector.isHazardZone) {
+        const neutralBg = isDune ? '#f8f2e6' : 'white';
+        const neutralBorder = isDune ? '#8b9ea5' : '#a8a29e';
+        const neutralIcon = isDune ? '#5c4635' : '#78716c';
         sectorHtml = `
-          <div style="width:42px;height:42px;border-radius:50%;background:white;border:2.5px solid #a8a29e;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.12);cursor:pointer">
-            ${getMarkerSvgHtml(sector.iconType || 'shield', '#78716c', 22)}
+          <div style="width:42px;height:42px;border-radius:50%;background:${neutralBg};border:2.5px solid ${neutralBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(44,26,14,0.14);cursor:pointer">
+            ${getMarkerSvgHtml(sector.iconType || 'shield', neutralIcon, 22)}
           </div>`;
       } else {
+        const safeBg = isDune ? '#f8f2e6' : 'white';
+        const safeBorder = isDune ? '#cc9e4c' : '#10b981';
+        const safeShadow = isDune ? 'rgba(204,158,76,0.28)' : 'rgba(16,185,129,0.25)';
+        const safeIcon = isDune ? '#7b5412' : '#059669';
         sectorHtml = `
-          <div style="width:42px;height:42px;border-radius:50%;background:white;border:2.5px solid #10b981;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(16,185,129,0.25);cursor:pointer">
-            ${getMarkerSvgHtml(sector.iconType || 'shield', '#059669', 22)}
+          <div style="width:42px;height:42px;border-radius:50%;background:${safeBg};border:2.5px solid ${safeBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px ${safeShadow};cursor:pointer">
+            ${getMarkerSvgHtml(sector.iconType || 'shield', safeIcon, 22)}
           </div>`;
       }
 
@@ -1712,26 +1750,36 @@ export default function GISMap() {
           ? '#06b6d4'
           : isStagingExtraction
             ? '#f59e0b'
-            : '#10b981'
-        : '#a8a29e';
+            : isDune
+              ? '#cc9e4c'
+              : '#10b981'
+        : isDune
+          ? '#8b9ea5'
+          : '#a8a29e';
     const bShadow =
       state.step >= 4
         ? isAerialRoute
           ? 'rgba(6,182,212,0.5)'
           : isStagingExtraction
             ? 'rgba(245,158,11,0.5)'
-            : 'rgba(16,185,129,0.45)'
+            : isDune
+              ? 'rgba(204,158,76,0.48)'
+              : 'rgba(16,185,129,0.45)'
         : 'rgba(0,0,0,0.12)';
     const bTrailGlow = isAerialRoute
       ? '#22d3ee'
       : isStagingExtraction
         ? '#f59e0b'
-        : '#10b981';
+        : isDune
+          ? '#cc9e4c'
+          : '#10b981';
     const bTrailCore = isAerialRoute
       ? '#67e8f9'
       : isStagingExtraction
         ? '#fde68a'
-        : '#6ee7b7';
+        : isDune
+          ? '#e5bc6e'
+          : '#6ee7b7';
     const isBackupActive = state.step >= 4;
 
     const initialBackupHeading = alternateArc.segBearings[0] ?? 0;
@@ -1843,11 +1891,12 @@ export default function GISMap() {
       }
     }
 
-    const backupTitle = isAerialRoute
-      ? 'Aerial Extraction Unit (180 km/h)'
-      : isLive && liveSession.liveResponderUnitLabel
+    const backupTitle =
+      isLive && liveSession.liveResponderUnitLabel
         ? liveSession.liveResponderUnitLabel
-        : map.backupResponder.label;
+        : isAerialRoute
+          ? 'Aerial Extraction Unit (180 km/h)'
+          : map.backupResponder.label;
     const bStatus =
       state.step >= 4
         ? isAerialRoute
@@ -1862,7 +1911,9 @@ export default function GISMap() {
           ? '#67e8f9'
           : isStagingExtraction
             ? '#fde68a'
-            : '#6ee7b7'
+            : isDune
+              ? '#e5bc6e'
+              : '#6ee7b7'
         : '#cbd5e1';
 
     backupMarker.bindTooltip(
@@ -1899,6 +1950,7 @@ export default function GISMap() {
     liveSession.liveContingencyType,
     liveSession.liveResponderUnitLabel,
     liveSession.injectedHazards,
+    activeTheme,
   ]);
 
   const activeGuidedTooltip = activeScenario.map.guidedTooltips[state.step];
@@ -1906,14 +1958,14 @@ export default function GISMap() {
     engineMode === 'live' && missionStarted && state.step < 4;
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-stone-900 bg-slate-900">
+    <div className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-[var(--re-bistre-deep)]">
       <div
         ref={mapRef}
         className="absolute inset-0 w-full h-full z-0 rounded-2xl"
       />
 
       {/* Top Left Telemetry Pill */}
-      <div className="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none">
+      <div className="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold tracking-wider text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none">
         SYS.COORD // {activeScenario.location.lat.toFixed(4)}°N{' '}
         {activeScenario.location.lng.toFixed(4)}°E
       </div>
@@ -1921,11 +1973,11 @@ export default function GISMap() {
       {/* Basemap Layer Toggle (Esri World Imagery vs Esri World Dark Gray Canvas) */}
       <div
         data-testid="map-layer-toggle"
-        className="absolute top-[42px] left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-lg pointer-events-auto select-none"
+        className="absolute top-[42px] left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--re-map-hud-bg)] backdrop-blur-md border border-[var(--re-map-hud-border)] shadow-lg pointer-events-auto select-none"
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <Layers className="w-3 h-3 text-emerald-400 ml-1.5 mr-0.5 shrink-0" />
+        <Layers className="w-3 h-3 text-[var(--re-dark-accent)] ml-1.5 mr-0.5 shrink-0" />
         <button
           type="button"
           data-testid="basemap-satellite-btn"
@@ -1933,8 +1985,8 @@ export default function GISMap() {
           onClick={() => setBasemapMode('satellite')}
           className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
             basemapMode === 'satellite'
-              ? 'bg-emerald-500 text-slate-950 shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+              ? 're-btn-accent shadow-sm'
+              : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
           }`}
         >
           Satellite
@@ -1946,8 +1998,8 @@ export default function GISMap() {
           onClick={() => setBasemapMode('dark')}
           className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
             basemapMode === 'dark'
-              ? 'bg-emerald-500 text-slate-950 shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+              ? 're-btn-accent shadow-sm'
+              : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
           }`}
         >
           Dark Tactical
@@ -1971,8 +2023,8 @@ export default function GISMap() {
             }}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
               liveSession.isHazardInjectMode
-                ? 'bg-red-600 text-white border-red-400 ring-4 ring-red-500/30 animate-pulse'
-                : 'bg-slate-900/90 hover:bg-red-950/90 text-red-300 border-red-500/50 backdrop-blur-md'
+                ? 're-btn-danger border-[var(--re-danger-banner-border)] ring-4 ring-[var(--re-danger-glow)] animate-pulse'
+                : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-danger)] text-[var(--re-danger-banner-sub)] border-[var(--re-danger-border)] backdrop-blur-md'
             }`}
             title="Click button, then click any road coordinate on the map to inject a live blockage"
           >
@@ -1995,7 +2047,7 @@ export default function GISMap() {
 
       <div
         data-testid="map-district-badge"
-        className="absolute top-2.5 right-2.5 text-[11px] font-mono font-bold tracking-wider text-slate-100 bg-slate-900/90 px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-slate-700/80 pointer-events-none select-none max-w-[62%] whitespace-nowrap truncate"
+        className="absolute top-2.5 right-2.5 text-[11px] font-mono font-bold tracking-wider text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none max-w-[62%] whitespace-nowrap truncate"
       >
         {activeScenario.badge} // {activeScenario.location.district.toUpperCase()}
       </div>
@@ -2003,19 +2055,19 @@ export default function GISMap() {
       {activeGuidedTooltip && !state.isProcessing && (
         <div
           data-testid="guided-status-banner"
-          className="absolute top-[74px] left-1/2 -translate-x-1/2 w-max max-w-[min(540px,calc(100%-20px))] bg-slate-900/92 text-slate-100 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-[0_10px_28px_rgba(0,0,0,0.35)] border border-slate-700/80 animate-in slide-in-from-top-3 fade-in duration-200 z-[990] select-none pointer-events-none flex items-center gap-2"
+          className="absolute top-[74px] left-1/2 -translate-x-1/2 w-max max-w-[min(540px,calc(100%-20px))] bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md px-3 py-1.5 rounded-xl shadow-[0_10px_28px_rgba(0,0,0,0.35)] border border-[var(--re-map-hud-border)] animate-in slide-in-from-top-3 fade-in duration-200 z-[990] select-none pointer-events-none flex items-center gap-2"
         >
           <div
             className={`flex items-center gap-2 uppercase tracking-wider text-xs font-black shrink-0 ${
               activeGuidedTooltip.type === 'success'
-                ? 'text-emerald-400'
+                ? 'text-[var(--re-dark-accent)]'
                 : 'text-red-400'
             }`}
           >
             <span
               className={`w-2 h-2 rounded-full ${
                 activeGuidedTooltip.type === 'success'
-                  ? 'bg-emerald-400'
+                  ? 'bg-[var(--re-dark-accent)]'
                   : 'bg-red-500 animate-ping'
               }`}
             />
@@ -2023,15 +2075,19 @@ export default function GISMap() {
               dangerouslySetInnerHTML={{
                 __html: getMarkerSvgHtml(
                   activeGuidedTooltip.iconType,
-                  activeGuidedTooltip.type === 'success' ? '#34d399' : '#f87171',
+                  activeGuidedTooltip.type === 'success'
+                    ? isDune
+                      ? '#e5bc6e'
+                      : '#34d399'
+                    : '#f87171',
                   16
                 ),
               }}
             />
             <span>{activeGuidedTooltip.title}</span>
           </div>
-          <div className="h-4 w-px bg-slate-700 shrink-0" />
-          <div className="text-xs text-slate-200 font-sans font-semibold leading-snug">
+          <div className="h-4 w-px bg-[var(--re-map-hud-border)] shrink-0" />
+          <div className="text-xs text-[var(--re-map-hud-fg)]/90 font-sans font-semibold leading-snug">
             {activeGuidedTooltip.text}
           </div>
         </div>

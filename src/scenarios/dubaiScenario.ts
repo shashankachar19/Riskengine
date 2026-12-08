@@ -802,8 +802,8 @@ export const dubaiScenario: ScenarioConfig = {
           offsetMin: 6,
           value: '4.1 bar',
           pct: '22%',
-          color: 'bg-emerald-500',
-          textColor: 'text-emerald-600',
+          color: 're-gauge-nominal',
+          textColor: 're-gauge-nominal-text',
         },
         {
           offsetMin: 4,
@@ -954,8 +954,8 @@ export const dubaiScenario: ScenarioConfig = {
       label: 'DCD Rescue Units',
       iconType: 'ambulance',
       count: 2,
-      badgeColor: 'bg-emerald-500',
-      iconColor: 'text-emerald-500',
+      badgeColor: 're-resource-badge-ok',
+      iconColor: 're-gauge-nominal-text',
       tooltipTitle: 'DCD Medical & Tunnel Rescue (2 Units)',
       tooltipDescription:
         'DCD Rescue Unit 1 & DCD Tunnel Rescue Unit 2 with hyperbaric triage support.',
@@ -978,8 +978,8 @@ export const dubaiScenario: ScenarioConfig = {
       label: 'Site Workforce',
       iconType: 'personnel',
       count: 52,
-      badgeColor: 'bg-stone-700',
-      iconColor: 'text-stone-500',
+      badgeColor: 're-resource-badge-neutral',
+      iconColor: 'text-[var(--re-ink-subtle)]',
       tooltipTitle: 'Blue Line Crew (52 Total)',
       tooltipDescription: '14 inside Sector 4 cutting face — 38 on Sector 1 surface yard.',
       role: 'static',
@@ -1199,7 +1199,7 @@ export const dubaiScenario: ScenarioConfig = {
         title: '2. Personnel Extraction',
         description:
           'Extract 14 tunneling specialists from sub-creek Sector 4 shaft.',
-        color: 'emerald',
+        color: 'accent',
       },
       {
         title: '3. RTA Green Wave',
@@ -1225,13 +1225,13 @@ export const dubaiScenario: ScenarioConfig = {
         label: 'Hydrostatic Threshold Evaluation',
         simType: 'PIEZO-DUBAI-07 real-time stream',
         result: '16.2 bar confirmed breach',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Sub-Creek Exposure Roster',
         simType: 'Sector 4 chamber accountability',
         result: '52/52 personnel safe',
-        resultColor: 'text-emerald-600',
+        resultColor: 're-gauge-nominal-text',
       },
       {
         label: 'Arterial Bypass Solve',
