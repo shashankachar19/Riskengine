@@ -29,9 +29,9 @@ export const mineScenario: ScenarioConfig = {
         label: 'Sector 1 — Active Bench',
         position: [15.0980, 76.5350],
         isHazardZone: false,
-        workerCount: 12,
+        workerCount: 25,
         iconType: 'excavator',
-        tooltipItems: ['Drill Rig Alpha (Bench Face)', 'Excavator EX-04 (Active Mucking)', '12 Site Crew Active'],
+        tooltipItems: ['Drill Rig Alpha (Bench Face)', 'Excavator EX-04 (Active Mucking)', '25 Site Crew Active'],
       },
       {
         id: 'S4',
@@ -278,15 +278,15 @@ export const mineScenario: ScenarioConfig = {
         { offsetMin: 6, value: '2 mm', pct: '15%', color: 're-gauge-nominal', textColor: 're-gauge-nominal-text' },
         { offsetMin: 4, value: '4 mm', pct: '30%', color: 're-gauge-caution', textColor: 're-gauge-caution-text' },
         { offsetMin: 2, value: '7 mm', pct: '55%', color: 're-gauge-elevated', textColor: 're-gauge-elevated-text' },
-        { offsetMin: 0, value: '12 mm', pct: '85%', color: 're-gauge-critical animate-pulse', textColor: 're-gauge-critical-text' },
+        { offsetMin: 0, value: '12.4 mm', pct: '85%', color: 're-gauge-critical animate-pulse', textColor: 're-gauge-critical-text' },
       ],
-      footer: 'Threshold exceeded — Evacuation triggered',
+      footer: '10.0 mm threshold exceeded — Evacuation triggered',
     },
 
     guidedTooltips: {
       1: {
         title: 'Hazard Detected',
-        text: 'Slope displacement exceeds 12 mm in Sector 4. 17 Workers at risk. Hover the hazard marker for details.',
+        text: 'Slope displacement exceeds 12.4 mm in Sector 4. 17 Workers at risk. Hover the hazard marker for details.',
         iconType: 'hazard',
         type: 'danger',
       },
@@ -464,7 +464,7 @@ export const mineScenario: ScenarioConfig = {
       timestamp: '14:04:12',
       level: 'perception',
       source: '[GEO-SENSOR 402]',
-      message: 'TELEMETRY_STREAM: Progressive bench shear detected: 2mm -> 4mm -> 7mm -> 12mm critical threshold breach.',
+      message: 'TELEMETRY_STREAM: Progressive bench shear detected: 2mm -> 4mm -> 7mm -> 12.4mm critical threshold breach.',
       step: 1,
     },
     {
@@ -472,7 +472,7 @@ export const mineScenario: ScenarioConfig = {
       timestamp: '14:04:12',
       level: 'risk',
       source: '[Agent: Risk Analyst]',
-      message: 'CRITICAL HAZARD: Sector 4 bench face displacement reached 12 mm. 17 workers in immediate exposure zone.',
+      message: 'CRITICAL HAZARD: Sector 4 bench face displacement reached 12.4 mm. 17 workers in immediate exposure zone.',
       step: 1,
     },
     {
@@ -528,7 +528,7 @@ export const mineScenario: ScenarioConfig = {
       timestamp: '14:05:43',
       level: 'routing',
       source: '[Agent: Route Navigator]',
-      message: 'PLAN INVALIDATED: Primary route blocked. Computing dynamic bypass via Route Bravo-2 ramp (1.8 km / 3.4 min).',
+      message: 'PLAN INVALIDATED: Primary corridor (2.54 km / 4.0 min) blocked. Computing dynamic bypass via Route Bravo-2 ramp (7.41 km / 12.2 min ETA).',
       step: 3,
     },
     {

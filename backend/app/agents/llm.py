@@ -184,7 +184,7 @@ def _format_unit_mention(raw_text: str) -> str:
     words: list[str] = []
     for word in cleaned.split(" "):
         upper_word = word.upper()
-        if upper_word in {"DCD", "RTA", "SDRF", "NDRF", "BMRCL", "BBMP", "PWD", "AMB", "TRU", "ETV", "MRS", "HUR", "AIR"}:
+        if upper_word in {"DCD", "RTA", "SDRF", "NDRF", "AMB", "MRS", "HUR", "AIR"}:
             words.append(upper_word)
         else:
             words.append(word.capitalize())

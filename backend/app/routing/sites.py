@@ -30,6 +30,7 @@ class SiteConfig:
     default_origin: GeoJsonLngLat
     default_destination: GeoJsonLngLat
     default_hazard_point: GeoJsonLngLat
+    speed_bounds_kph: tuple[float, float] | None = None
 
     @property
     def graph_path(self) -> Path:
@@ -38,6 +39,17 @@ class SiteConfig:
 
 
 SITE_CONFIGS: dict[str, SiteConfig] = {
+    "dubai-metro-blue": SiteConfig(
+        site_id="dubai-metro-blue",
+        name="Dubai Metro Blue Line Corridor (Festival City / Creek / Intl City 1)",
+        bbox=(55.3400, 25.1700, 55.4200, 25.2300),
+        network_type="drive",
+        custom_filter=None,
+        default_origin=(55.35200, 25.22100),
+        default_destination=(55.40500, 25.17600),
+        default_hazard_point=(55.37800, 25.19200),
+        speed_bounds_kph=(25.0, 80.0),
+    ),
     "mine-crisis": SiteConfig(
         site_id="mine-crisis",
         name="Open-Cast Iron Ore Mine (Sandur, Ballari)",
@@ -47,6 +59,7 @@ SITE_CONFIGS: dict[str, SiteConfig] = {
         default_origin=(76.55904, 15.09923),
         default_destination=(76.54372, 15.08170),
         default_hazard_point=(76.54970, 15.08999),
+        speed_bounds_kph=(15.0, 38.0),
     ),
     "flood-response": SiteConfig(
         site_id="flood-response",
@@ -57,25 +70,6 @@ SITE_CONFIGS: dict[str, SiteConfig] = {
         default_origin=(88.64808, 27.61411),
         default_destination=(88.64498, 27.60202),
         default_hazard_point=(88.64839, 27.60638),
-    ),
-    "metro-collapse": SiteConfig(
-        site_id="metro-collapse",
-        name="Namma Metro Pink Line (Dairy Circle, Bengaluru)",
-        bbox=(77.5750, 12.9180, 77.6200, 12.9580),
-        network_type="drive",
-        custom_filter=None,
-        default_origin=(77.60581, 12.94405),
-        default_destination=(77.59542, 12.93234),
-        default_hazard_point=(77.60085, 12.93173),
-    ),
-    "dubai-metro-blue": SiteConfig(
-        site_id="dubai-metro-blue",
-        name="Dubai Metro Blue Line Corridor (Festival City / Creek / Intl City 1)",
-        bbox=(55.3400, 25.1700, 55.4200, 25.2300),
-        network_type="drive",
-        custom_filter=None,
-        default_origin=(55.35200, 25.22100),
-        default_destination=(55.40500, 25.17600),
-        default_hazard_point=(55.37800, 25.19200),
+        speed_bounds_kph=(15.0, 34.0),
     ),
 }

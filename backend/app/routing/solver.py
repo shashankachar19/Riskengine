@@ -337,11 +337,16 @@ def _build_site_index(site_id: str) -> _SiteGraphIndex:
             else DEFAULT_EDGE_SPEED_KPH
         )
         raw_tt = edge_data.get("travel_time")
-        travel_time = (
-            float(raw_tt)
-            if raw_tt is not None
-            else max(length_m / (max(speed_kph, 5.0) / 3.6), 0.01)
-        )
+        if site_cfg.speed_bounds_kph is not None:
+            min_bound_kph, max_bound_kph = site_cfg.speed_bounds_kph
+            speed_kph = max(min_bound_kph, min(max_bound_kph, speed_kph))
+            travel_time = max(length_m / (max(speed_kph, 5.0) / 3.6), 0.01)
+        else:
+            travel_time = (
+                float(raw_tt)
+                if raw_tt is not None
+                else max(length_m / (max(speed_kph, 5.0) / 3.6), 0.01)
+            )
 
         edge_data["length"] = length_m
         edge_data["speed_kph"] = speed_kph

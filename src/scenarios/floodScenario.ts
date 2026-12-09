@@ -474,7 +474,7 @@ export const floodScenario: ScenarioConfig = {
       timestamp: '06:41:23',
       level: 'routing',
       source: '[Agent: Route Navigator]',
-      message: 'Bridge access ETA 4.2 minutes. Monitoring river torrent velocity.',
+      message: 'Bridge access corridor (3.12 km / 5.5 min ETA) under surge watch. Monitoring river torrent velocity.',
       step: 2,
     },
     {

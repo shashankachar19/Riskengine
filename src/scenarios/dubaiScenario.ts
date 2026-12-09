@@ -1060,7 +1060,7 @@ export const dubaiScenario: ScenarioConfig = {
       level: 'routing',
       source: '[Agent: RouteNavigator]',
       message:
-        'Primary extraction path BLUE-1 (E44 Ras Al Khor corridor) computed: 11.21 km, ETA 557s.',
+        'Primary extraction path BLUE-1 (E44 Ras Al Khor corridor) computed: 11.21 km, ETA 595s.',
       step: 1,
     },
     {

@@ -224,10 +224,10 @@ export default function WelcomeModal() {
         ) : (
           <>
             {/* Compact Sticky Header */}
-            <div className="flex flex-col items-center text-center mb-2.5 shrink-0">
-              <div className="flex flex-wrap items-center justify-center gap-2 mb-1">
+            <div className="flex flex-col items-center text-center mb-2 shrink-0">
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-0.5">
                 <div className="p-1.5 bg-[var(--re-dark-bg)] rounded-xl border border-[var(--re-dark-border)] shadow-sm flex items-center justify-center">
-                  <RiskEngineLogo size={20} />
+                  <RiskEngineLogo size={18} />
                 </div>
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-[var(--re-ink)] uppercase">
                   RISK<span className="text-[var(--re-accent-text)]">ENGINE.</span>
@@ -241,10 +241,10 @@ export default function WelcomeModal() {
               </p>
             </div>
 
-            {/* Scenario Selection Grid (2x2 Bento Cards inside bounded scroll container) */}
+            {/* Balanced 3-Scenario Layout: Flagship Top Hero + 2 Side-by-Side Theatres */}
             <div
               data-testid="welcome-scenario-grid"
-              className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-2.5 custom-scrollbar"
+              className="flex-1 min-h-0 overflow-y-auto pr-0.5 grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-2.5 custom-scrollbar"
             >
               {ALL_SCENARIOS.map((scenario) => {
                 const isSelected = selectedScenario.id === scenario.id;
@@ -259,9 +259,11 @@ export default function WelcomeModal() {
                     whileTap={{ scale: 0.99 }}
                     transition={{ type: 'spring', stiffness: 350, damping: 24 }}
                     className={`relative rounded-xl p-2.5 cursor-pointer transition-all duration-200 border flex flex-col justify-between select-none ${
+                      isFlagship ? 'md:col-span-2 bg-[var(--re-surface-card)]' : 'bg-[var(--re-surface-card)]'
+                    } ${
                       isSelected
-                        ? 'bg-[var(--re-surface-card)] border-[var(--re-accent)] shadow-[0_8px_20px_var(--re-accent-glow)] ring-2 ring-[var(--re-accent)]/40'
-                        : 'bg-[var(--re-surface-card)] border-[var(--re-border)] hover:border-[var(--re-border-strong)] hover:shadow-[0_6px_16px_rgba(44,26,14,0.08)]'
+                        ? 'border-[var(--re-accent)] shadow-[0_8px_20px_var(--re-accent-glow)] ring-2 ring-[var(--re-accent)]/40'
+                        : 'border-[var(--re-border)] hover:border-[var(--re-border-strong)] hover:shadow-[0_6px_16px_rgba(44,26,14,0.08)]'
                     }`}
                   >
                     <AnimatePresence>
@@ -278,64 +280,125 @@ export default function WelcomeModal() {
                       )}
                     </AnimatePresence>
 
-                    <div>
-                      {/* Risk Level Badge & UAE Flagship Pill */}
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1 pr-6">
-                        <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              scenario.riskLevel === 'CRITICAL'
-                                ? 'bg-[var(--re-danger)] animate-pulse'
-                                : scenario.riskLevel === 'EXTREME'
-                                  ? 'bg-[var(--re-extreme-dot)] animate-pulse'
-                                  : 'bg-[var(--re-warn)]'
-                            }`}
-                          />
-                          {scenario.riskLevel} RISK
-                        </span>
-                        {isFlagship && (
-                          <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border border-[var(--re-dark-border)] tracking-wider">
-                            UAE FLAGSHIP
+                    {isFlagship ? (
+                      <div className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-2.5 items-center pr-6">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border border-[var(--re-dark-border)] tracking-wider">
+                              UAE FLAGSHIP
+                            </span>
+                            <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  scenario.riskLevel === 'CRITICAL'
+                                    ? 'bg-[var(--re-danger)] animate-pulse'
+                                    : scenario.riskLevel === 'EXTREME'
+                                      ? 'bg-[var(--re-extreme-dot)] animate-pulse'
+                                      : 'bg-[var(--re-warn)]'
+                                }`}
+                              />
+                              {scenario.riskLevel} RISK
+                            </span>
+                            <span className="text-[9px] font-mono text-[var(--re-ink-subtle)] font-bold uppercase">
+                              {scenario.location.type}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-baseline gap-2 mb-1">
+                            <h3 className="text-base font-black text-[var(--re-ink)] tracking-tight leading-tight">
+                              {scenario.name}
+                            </h3>
+                            <span className="inline-flex items-center gap-0.5 text-[10px] text-[var(--re-ink-muted)] font-medium">
+                              <MapPin className="w-2.5 h-2.5 text-[var(--re-ink-subtle)]" />
+                              {scenario.location.district}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-[var(--re-ink-muted)] line-clamp-2 leading-snug font-sans">
+                            {scenario.description}
+                          </p>
+                        </div>
+
+                        <div className="bg-[var(--re-surface-alt)] rounded-lg border border-[var(--re-border)] p-2 space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-[var(--re-danger-text)] shrink-0" />
+                            <span className="text-[11px] font-bold text-[var(--re-ink-strong)] truncate">
+                              {scenario.hazardType}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[var(--re-border-subtle)] text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
+                            <div>
+                              <div className="text-[8px] uppercase text-[var(--re-ink-subtle)]">Exposure</div>
+                              <div className="text-[var(--re-ink)]">{scenario.impactReport.exposedWorkers}/{scenario.impactReport.totalWorkers} Crew</div>
+                            </div>
+                            <div>
+                              <div className="text-[8px] uppercase text-[var(--re-ink-subtle)]">Depth</div>
+                              <div className="text-[var(--re-ink)]">-32m Creek</div>
+                            </div>
+                            <div>
+                              <div className="text-[8px] uppercase text-[var(--re-ink-subtle)]">Coords</div>
+                              <div className="text-[var(--re-ink)]">{scenario.location.lat.toFixed(2)}°N</div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          {/* Risk Level Badge */}
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1 pr-6">
+                            <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  scenario.riskLevel === 'CRITICAL'
+                                    ? 'bg-[var(--re-danger)] animate-pulse'
+                                    : scenario.riskLevel === 'EXTREME'
+                                      ? 'bg-[var(--re-extreme-dot)] animate-pulse'
+                                      : 'bg-[var(--re-warn)]'
+                                }`}
+                              />
+                              {scenario.riskLevel} RISK
+                            </span>
+                            <span className="text-[9px] font-mono text-[var(--re-ink-subtle)] font-bold uppercase">
+                              {scenario.location.type.split(' ')[0]}
+                            </span>
+                          </div>
+
+                          {/* Title & Location */}
+                          <div className="flex items-baseline justify-between gap-2 mb-1">
+                            <h3 className="text-sm font-black text-[var(--re-ink)] tracking-tight leading-tight truncate">
+                              {scenario.name}
+                            </h3>
+                            <span className="inline-flex items-center gap-0.5 text-[10px] text-[var(--re-ink-muted)] font-medium shrink-0">
+                              <MapPin className="w-2.5 h-2.5 text-[var(--re-ink-subtle)]" />
+                              {scenario.location.district.split(' ')[0]}
+                            </span>
+                          </div>
+
+                          {/* Hazard Box */}
+                          <div className="bg-[var(--re-surface-alt)] px-2 py-1 rounded-lg border border-[var(--re-border)] mb-1 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
+                            <span className="text-[11px] font-bold text-[var(--re-ink-strong)] truncate">
+                              {scenario.hazardType}
+                            </span>
+                          </div>
+
+                          {/* Short Description */}
+                          <p className="text-[11px] text-[var(--re-ink-muted)] line-clamp-2 leading-tight font-sans">
+                            {scenario.description}
+                          </p>
+                        </div>
+
+                        {/* Card Footer */}
+                        <div className="mt-1.5 pt-1 border-t border-[var(--re-border-subtle)] flex items-center justify-between text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
+                          <span>{scenario.location.lat.toFixed(2)}°N {scenario.location.lng.toFixed(2)}°E</span>
+                          <span className="flex items-center gap-1 text-[var(--re-ink-strong)]">
+                            <Users className="w-3 h-3 text-[var(--re-ink-subtle)]" />
+                            {scenario.impactReport.totalWorkers} Personnel
                           </span>
-                        )}
-                        <span className="text-[9px] font-mono text-[var(--re-ink-subtle)] font-bold uppercase">
-                          {scenario.location.type.split(' ')[0]}
-                        </span>
-                      </div>
-
-                      {/* Title & Location */}
-                      <div className="flex items-baseline justify-between gap-2 mb-1">
-                        <h3 className="text-sm font-black text-[var(--re-ink)] tracking-tight leading-tight truncate">
-                          {scenario.name}
-                        </h3>
-                        <span className="inline-flex items-center gap-0.5 text-[10px] text-[var(--re-ink-muted)] font-medium shrink-0">
-                          <MapPin className="w-2.5 h-2.5 text-[var(--re-ink-subtle)]" />
-                          {scenario.location.district.split(' ')[0]}
-                        </span>
-                      </div>
-
-                      {/* Hazard Box */}
-                      <div className="bg-[var(--re-surface-alt)] px-2 py-1 rounded-lg border border-[var(--re-border)] mb-1 flex items-center gap-1.5">
-                        <AlertTriangle className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
-                        <span className="text-[11px] font-bold text-[var(--re-ink-strong)] truncate">
-                          {scenario.hazardType}
-                        </span>
-                      </div>
-
-                      {/* Short Description */}
-                      <p className="text-[11px] text-[var(--re-ink-muted)] line-clamp-1 leading-tight font-sans">
-                        {scenario.description}
-                      </p>
-                    </div>
-
-                    {/* Card Footer */}
-                    <div className="mt-1.5 pt-1 border-t border-[var(--re-border-subtle)] flex items-center justify-between text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
-                      <span>{scenario.location.lat.toFixed(2)}°N {scenario.location.lng.toFixed(2)}°E</span>
-                      <span className="flex items-center gap-1 text-[var(--re-ink-strong)]">
-                        <Users className="w-3 h-3 text-[var(--re-ink-subtle)]" />
-                        {scenario.impactReport.totalWorkers} Personnel
-                      </span>
-                    </div>
+                        </div>
+                      </>
+                    )}
                   </motion.div>
                 );
               })}

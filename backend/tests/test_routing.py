@@ -50,12 +50,12 @@ def test_load_site_graph_caches_without_mutation_and_rejects_unknown_site() -> N
 
 @pytest.mark.parametrize(
     "site_id",
-    ["mine-crisis", "flood-response", "metro-collapse", "dubai-metro-blue"],
+    ["mine-crisis", "flood-response", "dubai-metro-blue"],
 )
-def test_compute_ground_route_succeeds_offline_for_all_four_sites(
+def test_compute_ground_route_succeeds_offline_for_all_three_sites(
     site_id: str,
 ) -> None:
-    """Verify valid multi-waypoint [lng, lat] ground routes across all 4 sites."""
+    """Verify valid multi-waypoint [lng, lat] ground routes across all 3 canonical sites."""
     site = SITE_CONFIGS[site_id]
     west, south, east, north = site.bbox
 
@@ -81,7 +81,7 @@ def test_compute_ground_route_succeeds_offline_for_all_four_sites(
 
 @pytest.mark.parametrize(
     "site_id",
-    ["metro-collapse", "dubai-metro-blue", "mine-crisis"],
+    ["dubai-metro-blue", "mine-crisis"],
 )
 def test_midpoint_blockage_produces_distinct_alternate_ground_route(
     site_id: str,
@@ -193,18 +193,29 @@ def test_severed_bottleneck_triggers_aerial_fallback_and_raises_when_disabled() 
         )
 
 
-def test_api_routing_sites_lists_all_four_offline_graphs() -> None:
-    """Verify GET /api/routing/sites returns all 4 sites with node/edge metrics."""
+def test_api_routing_sites_lists_three_canonical_offline_graphs() -> None:
+    """Verify GET /api/routing/sites returns strictly the 3 canonical sites."""
+    from pathlib import Path
+
+    assert set(SITE_CONFIGS.keys()) == {
+        "dubai-metro-blue",
+        "mine-crisis",
+        "flood-response",
+    }
+    graphs_dir = Path("backend/app/routing/graphs")
+    assert not (graphs_dir / "metro-collapse.graphml").exists()
+    with pytest.raises(UnknownSiteError):
+        load_site_graph("metro-collapse")
+
     client = TestClient(app)
     response = client.get("/api/routing/sites")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 4
+    assert len(data) == 3
     by_id = {item["site_id"]: item for item in data}
     assert set(by_id.keys()) == {
         "mine-crisis",
         "flood-response",
-        "metro-collapse",
         "dubai-metro-blue",
     }
     for item in data:
@@ -646,7 +657,7 @@ def test_compute_route_orients_reversed_linestring_and_deduplicates_junctions(
 
 @pytest.mark.parametrize(
     "site_id",
-    ["mine-crisis", "flood-response", "metro-collapse", "dubai-metro-blue"],
+    ["mine-crisis", "flood-response", "dubai-metro-blue"],
 )
 def test_real_offline_graphs_preserve_dense_curved_edge_geometry(
     site_id: str,
@@ -670,6 +681,34 @@ def test_real_offline_graphs_preserve_dense_curved_edge_geometry(
     assert route.coordinates[-1] == (graph.nodes[last_v]["x"], graph.nodes[last_v]["y"])
     for idx in range(len(route.coordinates) - 1):
         assert route.coordinates[idx] != route.coordinates[idx + 1]
+
+
+def test_terrain_calibrated_emergency_speed_bounds() -> None:
+    """Each active site enforces terrain-realistic road speed bounds and physics-consistent ETAs."""
+    clear_graph_cache()
+    expectations = {
+        "dubai-metro-blue": (35.0, 85.0),
+        "mine-crisis": (15.0, 40.0),
+        "flood-response": (15.0, 36.0),
+    }
+    for site_id, (min_avg_kph, max_avg_kph) in expectations.items():
+        cfg = SITE_CONFIGS[site_id]
+        route = compute_route(
+            site_id=site_id,
+            origin_lnglat=cfg.default_origin,
+            dest_lnglat=cfg.default_destination,
+            blocked_points=[],
+            allow_aerial_fallback=False,
+        )
+        avg_kph = route.distance_km / (route.eta_seconds / 3600.0)
+        assert min_avg_kph <= avg_kph <= max_avg_kph, (
+            f"{site_id} avg speed {avg_kph:.2f} km/h outside [{min_avg_kph}, {max_avg_kph}]"
+        )
+        graph = load_site_graph(site_id)
+        for u, v, k, data in graph.edges(keys=True, data=True):
+            assert float(data["speed_kph"]) <= max_avg_kph
+            expected_tt = max(float(data["length"]) / (float(data["speed_kph"]) / 3.6), 0.01)
+            assert float(data["travel_time"]) == pytest.approx(expected_tt, rel=0.02)
 
 
 

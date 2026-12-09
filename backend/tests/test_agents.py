@@ -1220,11 +1220,16 @@ def test_site_telemetry_crew_totals_match_scenarios() -> None:
     """Verify backend anonymized crew totals and fleet manifest tool match frontend scenarios."""
     from backend.app.agents.tools import SITE_FLEET_MANIFEST, run_query_available_fleet
 
+    assert set(SITE_CONFIGS.keys()) == {"dubai-metro-blue", "mine-crisis", "flood-response"}
+    assert set(SITE_TELEMETRY_PROFILES.keys()) == {"dubai-metro-blue", "mine-crisis", "flood-response"}
+    assert set(SITE_FLEET_MANIFEST.keys()) == {"dubai-metro-blue", "mine-crisis", "flood-response"}
+
     assert SITE_TELEMETRY_PROFILES["mine-crisis"].total_site_crew == 42
-    assert SITE_TELEMETRY_PROFILES["mine-crisis"].sector_crew["S4"] == 17
+    assert SITE_TELEMETRY_PROFILES["mine-crisis"].sector_crew == {"S1": 25, "S4": 17}
     assert SITE_TELEMETRY_PROFILES["flood-response"].total_site_crew == 58
-    assert SITE_TELEMETRY_PROFILES["metro-collapse"].total_site_crew == 64
+    assert SITE_TELEMETRY_PROFILES["flood-response"].sector_crew == {"S1": 34, "S4": 24}
     assert SITE_TELEMETRY_PROFILES["dubai-metro-blue"].total_site_crew == 52
+    assert SITE_TELEMETRY_PROFILES["dubai-metro-blue"].sector_crew == {"S1": 38, "S4": 14}
 
     for site_id in SITE_CONFIGS:
         assets, trace = run_query_available_fleet(site_id)
