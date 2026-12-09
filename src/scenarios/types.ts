@@ -3,10 +3,14 @@
 // ─────────────────────────────────────────────────────────────
 import { MarkerIconType } from '../components/icons/SvgIcons';
 import type {
+  AddedResourceSpec,
   AgentName,
   AuditReportResponse,
+  FleetCategory,
+  FleetUnitState,
   HitlProposalPayload,
   IncidentStatus,
+  OperationalTimelineEntry,
   RouteMode,
   TelemetrySeverity,
 } from '../types/protocol';
@@ -167,6 +171,7 @@ export interface ResourcePanelItem {
   id: string;
   label: string;
   iconType: MarkerIconType;
+  category?: FleetCategory | 'personnel';
   emoji?: string;
   count: number;
   badgeColor: string;   // Tailwind bg class
@@ -292,6 +297,11 @@ export interface LiveSessionState {
   liveResponderUnitLabel: string | null;
   blockedEdgesCount: number;
   injectedHazards: LiveHazardMarker[];
+  fleetManifest: FleetUnitState[];
+  addedResources: AddedResourceSpec[];
+  excludedUnits: string[];
+  avoidedCorridors: string[];
+  operationalTimeline: OperationalTimelineEntry[];
   liveProposal: HitlProposalPayload | null;
   liveAuditReport: AuditReportResponse | null;
   liveTelemetryReading: LiveTelemetrySnapshot | null;

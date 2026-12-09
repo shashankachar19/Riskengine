@@ -92,4 +92,39 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     expect(html).toContain('Operational Telemetry &amp; Performance Audit');
     expect(html).not.toContain('Simulation Parameters');
   });
+
+  it('renders Operational Dual-Clock Timeline separating AI_COMPUTE ms from FIELD_OPS timestamps without greens or emojis', () => {
+    const html = buildAuditReportPrintHtml({
+      ...baseInput,
+      operationalTimeline: [
+        {
+          phase: 'ai_fleet_routing',
+          offset_seconds: 0.28,
+          label: 'AI Fleet & Road-Graph Solve',
+          detail: 'Solved Festival City bypass cleanly.',
+          source: 'AI_COMPUTE',
+          measured_ai_ms: 14.8,
+        },
+        {
+          phase: 'field_transit_arrival',
+          offset_seconds: 665.0,
+          label: 'On-Site Arrival at Hazard Sector',
+          detail: 'Arrived via E44 detour.',
+          source: 'FIELD_OPS',
+          measured_ai_ms: null,
+        },
+      ],
+    } as typeof baseInput);
+
+    expect(html).toContain('Operational Dual-Clock Timeline');
+    expect(html).toContain('AI COMPUTE');
+    expect(html).toContain('14.8 ms');
+    expect(html).toContain('FIELD OPS');
+    expect(html).toContain('T+11:05');
+
+    const lowered = html.toLowerCase();
+    for (const token of FORBIDDEN_GREENS_AND_TEALS) {
+      expect(lowered).not.toContain(token);
+    }
+  });
 });

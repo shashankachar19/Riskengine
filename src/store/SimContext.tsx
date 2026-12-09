@@ -160,6 +160,11 @@ function createInitialLiveSession(siteId: string): LiveSessionState {
     liveResponderUnitLabel: null,
     blockedEdgesCount: 0,
     injectedHazards: [],
+    fleetManifest: [],
+    addedResources: [],
+    excludedUnits: [],
+    avoidedCorridors: [],
+    operationalTimeline: [],
     liveProposal: null,
     liveAuditReport: null,
     liveTelemetryReading: null,
@@ -299,6 +304,17 @@ export function SimProvider({ children }: { children: ReactNode }) {
           return {
             ...prev,
             liveAuditReport: report,
+            fleetManifest:
+              report.fleet_manifest && report.fleet_manifest.length > 0
+                ? report.fleet_manifest
+                : prev.fleetManifest,
+            addedResources: report.added_resources ?? prev.addedResources,
+            excludedUnits: report.excluded_units ?? prev.excludedUnits,
+            avoidedCorridors: report.avoided_corridors ?? prev.avoidedCorridors,
+            operationalTimeline:
+              report.operational_timeline && report.operational_timeline.length > 0
+                ? report.operational_timeline
+                : prev.operationalTimeline,
             piiRedactionsCount: Math.max(
               prev.piiRedactionsCount,
               report.pii_redactions_count
@@ -461,6 +477,10 @@ export function SimProvider({ children }: { children: ReactNode }) {
             liveRouteMode: event.mode,
             liveContingencyType: event.contingency_type ?? 'none',
             blockedEdgesCount: event.blocked_edges_count,
+            operationalTimeline:
+              event.operational_timeline && event.operational_timeline.length > 0
+                ? event.operational_timeline
+                : prev.operationalTimeline,
           }));
           appendLiveLog({
             id: event.event_id,
@@ -472,6 +492,55 @@ export function SimProvider({ children }: { children: ReactNode }) {
             kind: 'system',
             agentName: 'RouteNavigator',
           });
+          return;
+        }
+
+        case 'FLEET_UPDATED': {
+          const newlyAdded = event.fleet_manifest.filter(
+            (u) => u.added_by_commander && u.status !== 'STUCK'
+          );
+          const stuckList = event.fleet_manifest.filter(
+            (u) => u.status === 'STUCK'
+          );
+          setLiveSession((prev) => ({
+            ...prev,
+            fleetManifest: event.fleet_manifest,
+            excludedUnits: event.excluded_unit_ids,
+            addedResources: event.added_resources,
+            avoidedCorridors: event.avoided_corridors,
+            operationalTimeline:
+              event.operational_timeline && event.operational_timeline.length > 0
+                ? event.operational_timeline
+                : prev.operationalTimeline,
+          }));
+          const summaryBits: string[] = [];
+          if (newlyAdded.length > 0) {
+            summaryBits.push(
+              `Deployed: ${newlyAdded.map((u) => u.name).join(', ')}`
+            );
+          }
+          if (stuckList.length > 0) {
+            summaryBits.push(
+              `Marked STUCK: ${stuckList.map((u) => u.unit_id).join(', ')}`
+            );
+          }
+          if (event.avoided_corridors.length > 0) {
+            summaryBits.push(
+              `Avoided: ${event.avoided_corridors.join(', ')}`
+            );
+          }
+          if (summaryBits.length > 0) {
+            appendLiveLog({
+              id: event.event_id,
+              timestamp: timeStr,
+              level: 'resource',
+              source: 'FLEET_SYNC // LIVE ROSTER',
+              message: summaryBits.join(' | '),
+              step: stateRef.current.step,
+              kind: 'system',
+              agentName: 'FleetDispatcher',
+            });
+          }
           return;
         }
 
@@ -579,6 +648,10 @@ export function SimProvider({ children }: { children: ReactNode }) {
             replanLatencySeconds: event.replan_latency_s,
             toolCallsCount: Math.max(prev.toolCallsCount, event.tool_calls_count),
             auditId: event.audit_id,
+            operationalTimeline:
+              event.operational_timeline && event.operational_timeline.length > 0
+                ? event.operational_timeline
+                : prev.operationalTimeline,
           }));
           setState((prev) => {
             const backupId = currentScenario.resources[1]?.id;
@@ -695,6 +768,18 @@ export function SimProvider({ children }: { children: ReactNode }) {
           prev.liveResponderUnitLabel,
         blockedEdgesCount:
           response.alternate_route?.blocked_edges_count ?? prev.blockedEdgesCount,
+        fleetManifest:
+          response.fleet_manifest && response.fleet_manifest.length > 0
+            ? response.fleet_manifest
+            : prev.fleetManifest,
+        addedResources: response.added_resources ?? prev.addedResources,
+        excludedUnits: response.excluded_units ?? prev.excludedUnits,
+        avoidedCorridors: response.avoided_corridors ?? prev.avoidedCorridors,
+        operationalTimeline:
+          response.operational_timeline &&
+          response.operational_timeline.length > 0
+            ? response.operational_timeline
+            : prev.operationalTimeline,
         liveProposal: parsedProposal ?? prev.liveProposal,
         replanCount: response.replan_count,
         piiRedactionsCount: Math.max(

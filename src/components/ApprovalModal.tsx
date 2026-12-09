@@ -255,6 +255,7 @@ export default function ApprovalModal() {
                     .filter(
                       (b) =>
                         !b.toLowerCase().startsWith('excluded:') &&
+                        !b.toLowerCase().startsWith('avoid:') &&
                         !b.toLowerCase().includes('aerial restricted') &&
                         !b.toLowerCase().includes('surface staging')
                     )

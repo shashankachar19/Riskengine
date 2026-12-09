@@ -1,4 +1,6 @@
 import { useSimulation } from '../store/SimContext';
+import type { OperationalTimelineEntry } from '../types/protocol';
+import { formatOffsetClock } from '../utils/fleetSync';
 import {
   Download,
   Home,
@@ -50,6 +52,7 @@ export interface AuditPrintHtmlInput {
     decision: string;
     commander_note: string;
   }>;
+  operationalTimeline?: OperationalTimelineEntry[];
   metrics: Array<{ label: string; simType: string; result: string }>;
 }
 
@@ -76,6 +79,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
     blockedEdgesCount,
     toolTraces,
     hitlDecisions,
+    operationalTimeline = [],
     metrics,
   } = input;
 
@@ -188,6 +192,50 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
       `
       : '';
 
+  const timelineHtml =
+    operationalTimeline.length > 0
+      ? `
+        <div class="sec-title">Operational Dual-Clock Timeline</div>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 24%" />
+            <col style="width: 15%" />
+            <col style="width: 16%" />
+            <col style="width: 45%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Phase / Milestone</th>
+              <th>Clock / Time</th>
+              <th>Clock Type</th>
+              <th>Operational Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${operationalTimeline
+              .map((entry) => {
+                const isAi = entry.source === 'AI_COMPUTE';
+                const clockVal = isAi
+                  ? `${(entry.measured_ai_ms ?? 0).toFixed(1)} ms`
+                  : formatOffsetClock(entry.offset_seconds);
+                const clockBadge = isAi
+                  ? '<span class="decision-pill pill-approve">AI COMPUTE</span>'
+                  : '<span class="decision-pill" style="background:#442C1B;color:#CC9E4C;border:1px solid #8B9EA5;">FIELD OPS</span>';
+                return `
+              <tr>
+                <td class="cell-strong">${escapeHtml(entry.label)}</td>
+                <td class="ai">${escapeHtml(clockVal)}</td>
+                <td>${clockBadge}</td>
+                <td class="manual">${escapeHtml(entry.detail)}</td>
+              </tr>
+            `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      `
+      : '';
+
   return `
       <!DOCTYPE html>
       <html>
@@ -269,6 +317,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
 
         ${toolTracesHtml}
         ${hitlDecisionsHtml}
+        ${timelineHtml}
 
         ${
           !isLive
@@ -390,6 +439,11 @@ export default function ImpactReportModal() {
     authority === 'RTA / Dubai Civil Defence (DCD)' ? 'RTA / DCD' : authority;
   const toolTraces = auditReport?.agent_tool_traces ?? [];
   const hitlDecisions = auditReport?.hitl_decisions ?? [];
+  const operationalTimeline =
+    auditReport?.operational_timeline &&
+    auditReport.operational_timeline.length > 0
+      ? auditReport.operational_timeline
+      : liveSession.operationalTimeline;
   const toolCallsCount =
     auditReport !== null ? toolTraces.length : liveSession.toolCallsCount;
   const piiRedactionsCount =
@@ -433,6 +487,7 @@ export default function ImpactReportModal() {
       blockedEdgesCount: liveSession.blockedEdgesCount,
       toolTraces,
       hitlDecisions,
+      operationalTimeline,
       metrics,
     });
 
@@ -671,6 +726,55 @@ export default function ImpactReportModal() {
                     · {liveSession.blockedEdgesCount} edge(s) avoided
                   </span>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Operational Dual-Clock Timeline */}
+          {isLive && operationalTimeline.length > 0 && (
+            <div
+              data-testid="audit-dual-clock-section"
+              className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]"
+            >
+              <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
+                <span>Operational Dual-Clock Timeline</span>
+                <span>AI COMPUTE VS FIELD OPS</span>
+              </div>
+              <div className="divide-y divide-[var(--re-border-subtle)] max-h-48 overflow-y-auto custom-scrollbar text-xs font-mono">
+                {operationalTimeline.map((entry, idx) => {
+                  const isAi = entry.source === 'AI_COMPUTE';
+                  return (
+                    <div
+                      key={`${entry.phase}-${idx}`}
+                      className="px-5 py-2 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border ${
+                              isAi
+                                ? 're-pill-accent'
+                                : 'bg-[#442C1B] text-[#CC9E4C] border-[#8B9EA5]/40'
+                            }`}
+                          >
+                            {isAi ? 'AI COMPUTE' : 'FIELD OPS'}
+                          </span>
+                          <span className="font-black text-[var(--re-ink)] font-sans">
+                            {entry.label}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[var(--re-ink-muted)] mt-0.5">
+                          {entry.detail}
+                        </div>
+                      </div>
+                      <span className="font-black text-[var(--re-info-text)] shrink-0">
+                        {isAi
+                          ? `${(entry.measured_ai_ms ?? 0).toFixed(1)} ms`
+                          : formatOffsetClock(entry.offset_seconds)}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
