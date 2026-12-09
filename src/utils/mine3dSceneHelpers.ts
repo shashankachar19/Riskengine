@@ -42,6 +42,11 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+function smoothstep01(t: number): number {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
 /**
  * Guard click handlers against camera orbit/pan drags (>= 6px pointer travel).
  */
@@ -64,10 +69,11 @@ export function clampProjectedScreenPoint(
   y: number,
   width: number,
   height: number,
-  pad = 28
+  padX = 28,
+  padY = padX
 ): ClampedScreenPoint {
-  const safePadX = Math.min(pad, Math.max(4, width * 0.2));
-  const safePadY = Math.min(pad, Math.max(4, height * 0.2));
+  const safePadX = Math.min(padX, Math.max(4, width * 0.2));
+  const safePadY = Math.min(padY, Math.max(4, height * 0.2));
   const cx = clamp(x, safePadX, Math.max(safePadX, width - safePadX));
   const cy = clamp(y, safePadY, Math.max(safePadY, height - safePadY));
   return {
@@ -247,7 +253,7 @@ export function buildTerracedTerrainResources(
   contourLines: THREE.LineSegments;
 } {
   const {
-    segments = 128,
+    segments = 160,
     spanM = MINE_TERRAIN_SPAN_M,
     anchor = MINE_3D_ANCHOR,
   } = options;
@@ -266,7 +272,7 @@ export function buildTerracedTerrainResources(
   const cWarmHighlight = new THREE.Color(MINE_3D_COLORS.dunMid);
   const scratch = new THREE.Color();
 
-  const sampleStep = 36;
+  const sampleStep = 42;
   for (let i = 0; i < count; i += 1) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
@@ -282,17 +288,19 @@ export function buildTerracedTerrainResources(
         sampleMineElevation(x, z - sampleStep, anchor)
     );
     const slope = (slopeX + slopeZ) / (2 * sampleStep);
+    const riserBlend = smoothstep01((slope - 0.06) / 0.14);
 
     if (y < -52) {
-      scratch.copy(cPitFloor).lerp(cIronRiser, 0.35);
-    } else if (slope > 0.14 && y < 34) {
-      scratch.copy(cIronRiser).lerp(cPitFloor, 0.18);
+      const floorFade = smoothstep01((y + 68) / 16);
+      scratch.copy(cPitFloor).lerp(cIronRiser, 0.22 + floorFade * 0.25);
     } else if (y < 29) {
       const benchMix = clamp((y + 52) / 80, 0, 1);
-      scratch.copy(cBenchTread).lerp(cWarmHighlight, benchMix * 0.4);
+      scratch.copy(cBenchTread).lerp(cWarmHighlight, benchMix * 0.42);
+      scratch.lerp(cIronRiser, riserBlend * 0.85);
     } else {
       const outerMix = clamp((y - 29) / 18, 0, 1);
-      scratch.copy(cBenchTread).lerp(cRidgeSlope, 0.28 + outerMix * 0.45);
+      scratch.copy(cBenchTread).lerp(cRidgeSlope, 0.25 + outerMix * 0.42);
+      scratch.lerp(cIronRiser, riserBlend * 0.45);
     }
 
     colors[i * 3] = scratch.r;
@@ -305,9 +313,9 @@ export function buildTerracedTerrainResources(
 
   const terrainMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
-    metalness: 0.08,
-    flatShading: true,
+    roughness: 0.9,
+    metalness: 0.06,
+    flatShading: false,
     polygonOffset: true,
     polygonOffsetFactor: 2,
     polygonOffsetUnits: 2,

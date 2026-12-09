@@ -292,7 +292,7 @@ export default function Mine3DTwin() {
 
     // Terraced Pit Terrain + Contour Lines (with polygonOffset anti-z-fighting)
     const { terrainMesh, contourLines } = buildTerracedTerrainResources({
-      segments: 128,
+      segments: 160,
     });
     scene.add(terrainMesh, contourLines);
 
@@ -534,8 +534,8 @@ export default function Mine3DTwin() {
           }
           const rawX = (projVec.x * 0.5 + 0.5) * w;
           const rawY = (-projVec.y * 0.5 + 0.5) * h;
-          const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 44);
-          el.style.opacity = clamped.clamped ? '0.78' : '0.98';
+          const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 108, 46);
+          el.style.opacity = clamped.clamped ? '0.84' : '0.98';
           el.style.transform = `translate3d(${clamped.x.toFixed(1)}px, ${clamped.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
       }
@@ -750,17 +750,19 @@ export default function Mine3DTwin() {
       });
       overlayGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
 
-      const midSample = sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.42);
-      const primaryTag =
-        isLive && liveSession.livePrimaryRouteLabel
-          ? liveSession.livePrimaryRouteLabel
-          : map.primaryRoute.label;
-      labels.push({
-        id: 'route-primary',
-        text: isPrimaryBlocked ? `${primaryTag} (BLOCKED)` : primaryTag,
-        variant: isPrimaryBlocked ? 'hazard' : 'route',
-        worldPos: midSample.position.clone().add(new THREE.Vector3(0, 72, 0)),
-      });
+      if (!isPrimaryBlocked) {
+        const midSample = sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.42);
+        const primaryTag =
+          isLive && liveSession.livePrimaryRouteLabel
+            ? liveSession.livePrimaryRouteLabel
+            : map.primaryRoute.label;
+        labels.push({
+          id: 'route-primary',
+          text: primaryTag,
+          variant: 'route',
+          worldPos: midSample.position.clone().add(new THREE.Vector3(0, 72, 0)),
+        });
+      }
     }
 
     // 3. Alternate / Dynamic Bypass / Aerial Corridor Tube (BRAVO-2)
@@ -979,7 +981,7 @@ export default function Mine3DTwin() {
     if (isLive && liveSession.fleetManifest.length > 0) {
       const stuckUnits = liveSession.fleetManifest.filter((u) => u.status === 'STUCK');
       stuckUnits.forEach((unit, idx) => {
-        const frac = clamp(0.24 + idx * 0.14, 0.12, 0.78);
+        const frac = clamp(0.18 + idx * 0.14, 0.1, 0.72);
         const sample =
           primaryArc.points.length >= 2
             ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * frac)
@@ -1004,7 +1006,7 @@ export default function Mine3DTwin() {
           variant: 'hazard',
           worldPos: new THREE.Vector3(
             sample.position.x,
-            sample.position.y + 110,
+            sample.position.y + 150,
             sample.position.z
           ),
         });
@@ -1247,7 +1249,7 @@ export default function Mine3DTwin() {
         testId: 'mine-3d-stopped-badge',
         text: 'STOPPED (BUFFER)',
         variant: 'stopped',
-        worldPos: haltSample.position.clone().add(new THREE.Vector3(0, 108, 0)),
+        worldPos: haltSample.position.clone().add(new THREE.Vector3(0, 225, 0)),
       });
     }
 
@@ -1439,7 +1441,7 @@ export default function Mine3DTwin() {
           <div
             key={spec.id}
             data-testid={spec.testId}
-            className={`absolute top-0 left-0 px-2 py-0.5 rounded-lg border text-[9px] font-mono font-black tracking-wider uppercase whitespace-nowrap shadow-md transition-opacity duration-100 ${createSolidLabelBadgeClass(
+            className={`absolute top-0 left-0 max-w-[210px] truncate px-2 py-0.5 rounded-lg border text-[9px] font-mono font-black tracking-wider uppercase whitespace-nowrap shadow-md transition-opacity duration-100 ${createSolidLabelBadgeClass(
               spec.variant
             )}`}
             style={{ opacity: 0 }}

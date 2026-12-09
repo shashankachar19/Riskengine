@@ -14,7 +14,7 @@ export const MINE_PIT_CENTER_LNGLAT: GeoJsonLngLat = [76.54372, 15.0817];
 export const MINE_DEPOT_LNGLAT: GeoJsonLngLat = [76.55904, 15.09923];
 
 /** Total square side length (meters) for procedural open-pit terrain mesh. */
-export const MINE_TERRAIN_SPAN_M = 9400;
+export const MINE_TERRAIN_SPAN_M = 16500;
 
 export interface WorldPointXZ {
   x: number;
