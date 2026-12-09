@@ -31,3 +31,8 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 - [x] **Track: Module 5: Satellite/Tactical Map Overhaul, Fast Constraint-Aware Replanning, UI Bugfixes & Flagship Dubai Metro Blue Line Scenario**
   *Link: [./tracks/module_5_dubai_map_replan_polish_20261208/index.md](./tracks/module_5_dubai_map_replan_polish_20261208/index.md)*
+
+---
+
+- [~] **Track: Module 5B: 3-Scenario Consolidation, Legitimate Field Timeline, Live Natural-Language Resource Sync & Playback Speed Controls**
+  *Link: [./tracks/module_5b_consolidation_timeline_fleet_playback_20261209/index.md](./tracks/module_5b_consolidation_timeline_fleet_playback_20261209/index.md)*
