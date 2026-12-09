@@ -34,5 +34,5 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 ---
 
-- [~] **Track: Module 5B: 3-Scenario Consolidation, Legitimate Field Timeline, Live Natural-Language Resource Sync & Playback Speed Controls**
+- [x] **Track: Module 5B: 3-Scenario Consolidation, Legitimate Field Timeline, Live Natural-Language Resource Sync & Playback Speed Controls**
   *Link: [./tracks/module_5b_consolidation_timeline_fleet_playback_20261209/index.md](./tracks/module_5b_consolidation_timeline_fleet_playback_20261209/index.md)*
