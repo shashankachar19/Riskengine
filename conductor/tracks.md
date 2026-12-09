@@ -41,3 +41,8 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 - [x] **Track: Module 6: CitizenIntel Field-Reporting Agent & Jurisdiction-Aware CorridorClearance (LAC / ITS / SACHET / TETRA) Agent**
   *Link: [./tracks/module_6_citizen_intel_corridor_clearance_20261209/index.md](./tracks/module_6_citizen_intel_corridor_clearance_20261209/index.md)*
+
+---
+
+- [~] **Track: Module 7: Procedural Three.js 3D Digital Twin for Open-Cast Iron Ore Mine**
+  *Link: [./tracks/module_7_mine_3d_digital_twin_20261209/index.md](./tracks/module_7_mine_3d_digital_twin_20261209/index.md)*
