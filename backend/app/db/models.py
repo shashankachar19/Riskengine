@@ -69,6 +69,8 @@ class Incident(Base):
     added_resources_json: Mapped[Any] = mapped_column(JSON, nullable=True)
     avoided_corridors_json: Mapped[Any] = mapped_column(JSON, nullable=True)
     operational_timeline_json: Mapped[Any] = mapped_column(JSON, nullable=True)
+    citizen_reports_json: Mapped[Any] = mapped_column(JSON, nullable=True)
+    corridor_clearance_json: Mapped[Any] = mapped_column(JSON, nullable=True)
     commander_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     replan_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     exposed_crew_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

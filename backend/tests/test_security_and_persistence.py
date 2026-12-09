@@ -785,3 +785,183 @@ def test_inject_blockage_recomputes_detour_and_persisted_audit_survives_cache_cl
         assert "+971501112233" not in audit.text
 
 
+def test_sanitizer_redacts_citizen_aadhaar_indian_mobile_and_reporter_labels() -> None:
+    """Verify CitizenIntel Aadhaar, bare Indian 10-digit phones, EID, and reporter labels redact cleanly."""
+    from backend.app.security.sanitizer import sanitize_payload, sanitize_text
+
+    raw_report = (
+        "caller: Suresh Nair motorist near Ras Al Khor Junction (55.37800, 25.19200) "
+        "reported tanker spill at 2026-12-09T14:30:00Z; Aadhaar 4829 7310 9245, "
+        "alt Aadhaar 5912-8340-1122, mobile 9876543210, EID 784-1992-4455667-2, "
+        "uae 0501234567."
+    )
+    scrubbed = sanitize_text(raw_report)
+    for secret in (
+        "Suresh Nair",
+        "4829 7310 9245",
+        "5912-8340-1122",
+        "9876543210",
+        "784-1992-4455667-2",
+        "0501234567",
+    ):
+        assert secret not in scrubbed.text
+
+    assert "[PII_AADHAAR_1]" in scrubbed.text
+    assert "[PII_AADHAAR_2]" in scrubbed.text
+    assert "[PII_PHONE_1]" in scrubbed.text
+    assert "[PII_PHONE_2]" in scrubbed.text
+    assert "[PII_EID_1]" in scrubbed.text
+    assert "[PII_PERSON_1]" in scrubbed.text
+    # Ensure GPS coordinates and timestamps are preserved untouched
+    assert "55.37800, 25.19200" in scrubbed.text
+    assert "2026-12-09T14:30:00Z" in scrubbed.text
+    assert scrubbed.redactions_count >= 6
+
+    nested = sanitize_payload(
+        {
+            "reporter": "Meera Nair",
+            "reporter_name": "Tariq Al-Mansoor",
+            "reporter_contact": "9811223344",
+            "caller": "Rohan Das",
+            "aadhaar": "412345678901",
+        }
+    )
+    assert nested.data["reporter"] == "[PII_PERSON_1]"
+    assert nested.data["reporter_name"] == "[PII_PERSON_2]"
+    assert nested.data["reporter_contact"] == "[PII_PHONE_1]"
+    assert nested.data["caller"] == "[PII_PERSON_3]"
+    assert nested.data["aadhaar"] == "[PII_AADHAAR_1]"
+    assert nested.redactions_count >= 5
+
+
+def test_alembic_0003_migration_and_downgrade_on_sqlite(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Alembic 0003 adds citizen_reports_json & corridor_clearance_json cleanly."""
+    db_path = tmp_path / "alembic_0003.db"
+    db_url = f"sqlite:///{db_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    from backend.app.db.session import create_db_engine
+
+    alembic_cfg = AlembicConfig("backend/alembic.ini")
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+    alembic_command.upgrade(alembic_cfg, "head")
+
+    engine = create_db_engine(db_url)
+    try:
+        cols_after_up = {col["name"] for col in inspect(engine).get_columns("incidents")}
+        assert {"citizen_reports_json", "corridor_clearance_json"}.issubset(cols_after_up)
+
+        alembic_command.downgrade(alembic_cfg, "-1")
+        cols_after_down = {col["name"] for col in inspect(engine).get_columns("incidents")}
+        assert "citizen_reports_json" not in cols_after_down
+        assert "corridor_clearance_json" not in cols_after_down
+
+        alembic_command.upgrade(alembic_cfg, "head")
+        cols_reup = {col["name"] for col in inspect(engine).get_columns("incidents")}
+        assert {"citizen_reports_json", "corridor_clearance_json"}.issubset(cols_reup)
+    finally:
+        engine.dispose()
+
+
+def test_repository_persists_citizen_reports_and_corridor_clearance(
+    tmp_path: Path,
+) -> None:
+    """Verify repository round-trip for citizen_reports_json & corridor_clearance_json."""
+    from backend.app.db.models import Base
+    from backend.app.db.repository import IncidentRepository
+    from backend.app.db.session import create_db_engine, create_session_factory
+
+    db_url = f"sqlite:///{(tmp_path / 'repo_m6.db').as_posix()}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    repo = IncidentRepository(session_factory)
+
+    try:
+        repo.ensure_tenant("tenant-m6", "M6 Authority")
+        repo.create_incident(
+            incident_id="inc-m6-01",
+            tenant_id="tenant-m6",
+            site_id="dubai-metro-blue",
+            status="AWAITING_APPROVAL",
+            origin=[55.352, 25.221],
+            destination=[55.405, 25.176],
+            primary_route={"route_id": "primary-dubai", "distance_km": 11.2},
+            exposed_crew_count=14,
+            citizen_reports=[
+                {
+                    "report_id": "CR-001",
+                    "site_id": "dubai-metro-blue",
+                    "channel_source": "RTA MADINATI",
+                    "source_mode": "manual",
+                    "coord": [55.378, 25.192],
+                    "snapped_coord": [55.3781, 25.1921],
+                    "radius_m": 120.0,
+                    "sanitized_report": "Truck overturn near Creek crossing; caller [PII_PERSON_1]",
+                    "reporter_contact_redacted": True,
+                    "pii_redactions_count": 2,
+                    "corridor_impacted": True,
+                    "distance_to_route_m": 18.5,
+                    "invalidated_edges_count": 3,
+                    "impacted_road_names": ["Nad Al Hamar Rd"],
+                    "status_label": "CORRIDOR IMPACTED",
+                    "reported_at": "2026-12-09T14:32:00Z",
+                }
+            ],
+        )
+        clearance_payload = {
+            "clearance_id": "CLR-001",
+            "site_id": "dubai-metro-blue",
+            "authority": "RTA / Dubai Civil Defence (DCD)",
+            "responder_unit": "DCD Tunnel Rescue Unit 2",
+            "route_id": "ground-bypass-dubai-metro-blue",
+            "lac_sectors": [
+                {
+                    "sector_id": "SEC-1",
+                    "lac_code": "LAC-4242-01",
+                    "cell_id": "CELL-4242-101",
+                    "sector_name": "Creek Approach Sector",
+                    "center_coord": [55.365, 25.205],
+                    "radius_m": 600.0,
+                    "junction_coord": [55.371, 25.199],
+                }
+            ],
+            "clearance_channels": [
+                {
+                    "channel_id": "LAC",
+                    "agency": "Telecom LAC Broadcast",
+                    "protocol": "UAE Federal Decree-Law No. 14/2024",
+                    "target_scope": "1 LAC sector(s)",
+                    "message": "Give Way — Emergency Vehicle Priority.",
+                    "status": "DISPATCHED",
+                }
+            ],
+            "signal_preemptions_count": 1,
+            "summary": "Cleared 1 LAC sector and 1 ITS junction.",
+            "dispatched_at": "2026-12-09T14:33:00Z",
+        }
+        repo.update_incident_resolution(
+            incident_id="inc-m6-01",
+            tenant_id="tenant-m6",
+            status="RESOLVED",
+            replan_count=1,
+            response_time_s=1.2,
+            replan_latency_s=0.4,
+            pii_redactions_count=2,
+            audit_id="AUD-M6-01",
+            resolved_at=datetime.now(timezone.utc),
+            corridor_clearance=clearance_payload,
+        )
+        bundle = repo.get_audit_bundle("inc-m6-01", "tenant-m6")
+        assert bundle is not None
+        assert len(bundle["citizen_reports"]) == 1
+        assert bundle["citizen_reports"][0]["report_id"] == "CR-001"
+        assert bundle["corridor_clearance"]["clearance_id"] == "CLR-001"
+    finally:
+        engine.dispose()
+
+
+

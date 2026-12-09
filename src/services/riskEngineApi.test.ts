@@ -576,4 +576,73 @@ describe('riskEngineApi WebSocket adapter', () => {
 
     expect(sampleFleetEvent.type).toBe('FLEET_UPDATED');
   });
+
+  it('validates CITIZEN_REPORT_INGESTED and CORRIDOR_CLEARANCE_DISPATCHED protocol shapes', () => {
+    const crEvent: RiskEngineEvent = {
+      type: 'CITIZEN_REPORT_INGESTED',
+      event_id: 'evt-cr-01',
+      incident_id: 'inc-dubai-01',
+      timestamp: '2026-12-09T14:32:00Z',
+      report: {
+        report_id: 'CR-001',
+        site_id: 'dubai-metro-blue',
+        channel_source: 'RTA MADINATI',
+        source_mode: 'manual',
+        coord: [55.378, 25.192],
+        snapped_coord: [55.3781, 25.1921],
+        radius_m: 120,
+        sanitized_report: 'Tanker spill near Creek junction; caller [PII_PERSON_1]',
+        reporter_contact_redacted: true,
+        pii_redactions_count: 1,
+        corridor_impacted: true,
+        distance_to_route_m: 18.4,
+        invalidated_edges_count: 2,
+        impacted_road_names: ['Nad Al Hamar Rd'],
+        status_label: 'CORRIDOR IMPACTED',
+        reported_at: '2026-12-09T14:32:00Z',
+      },
+      operational_timeline: [],
+    };
+    const clrEvent: RiskEngineEvent = {
+      type: 'CORRIDOR_CLEARANCE_DISPATCHED',
+      event_id: 'evt-clr-01',
+      incident_id: 'inc-dubai-01',
+      timestamp: '2026-12-09T14:33:00Z',
+      clearance: {
+        clearance_id: 'CLR-001',
+        site_id: 'dubai-metro-blue',
+        authority: 'RTA / Dubai Civil Defence (DCD)',
+        responder_unit: 'DCD Tunnel Rescue Unit 2',
+        route_id: 'ground-bypass-dubai-metro-blue',
+        lac_sectors: [
+          {
+            sector_id: 'SEC-1',
+            lac_code: 'LAC-4242-01',
+            cell_id: 'CELL-4242-101',
+            sector_name: 'Creek Sector',
+            center_coord: [55.365, 25.205],
+            radius_m: 550,
+            junction_coord: [55.371, 25.198],
+          },
+        ],
+        clearance_channels: [
+          {
+            channel_id: 'RTA_ITS',
+            agency: 'RTA ITS Traffic Control',
+            protocol: 'Green-Wave Preemption',
+            target_scope: '1 signalized junction',
+            message: 'Priority emergency green wave locked.',
+            status: 'DISPATCHED',
+          },
+        ],
+        signal_preemptions_count: 1,
+        summary: 'Cleared 1 LAC sector.',
+        dispatched_at: '2026-12-09T14:33:00Z',
+      },
+      operational_timeline: [],
+    };
+
+    expect(crEvent.type).toBe('CITIZEN_REPORT_INGESTED');
+    expect(clrEvent.type).toBe('CORRIDOR_CLEARANCE_DISPATCHED');
+  });
 });

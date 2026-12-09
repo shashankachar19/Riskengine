@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.agents.graph import IncidentStatus
 from backend.app.schemas.protocol import (
     AddedResourceSpec,
+    CitizenReportRecord,
+    CitizenSourceMode,
     ContingencyType,
+    CorridorClearanceRecord,
     FleetUnitState,
     GeoJsonLngLat,
     HitlDecisionType,
@@ -84,6 +87,19 @@ class HitlDecisionRequest(BaseModel):
     commander_note: str = ""
 
 
+class CitizenReportRequest(BaseModel):
+    """Citizen or operator road-obstruction field report in GeoJSON [lng, lat]."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    coord: GeoJsonLngLat
+    report_text: str = Field(..., min_length=1, max_length=800)
+    channel_source: str | None = Field(default=None, max_length=120)
+    reporter_contact: str | None = Field(default=None, max_length=160)
+    radius_m: float = Field(default=100.0, gt=0.0, le=5000.0)
+    source_mode: CitizenSourceMode = "manual"
+
+
 class ToolTraceResponse(BaseModel):
     """Serialized deterministic tool invocation metrics."""
 
@@ -137,6 +153,8 @@ class IncidentStateResponse(BaseModel):
     excluded_units: list[str] = Field(default_factory=list)
     avoided_corridors: list[str] = Field(default_factory=list)
     operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
+    citizen_reports: list[CitizenReportRecord] = Field(default_factory=list)
+    corridor_clearance: CorridorClearanceRecord | None = None
     audit_id: str | None = None
     resolution: dict[str, Any] | None = None
 
@@ -223,3 +241,5 @@ class AuditReportResponse(BaseModel):
     excluded_units: list[str] = Field(default_factory=list)
     avoided_corridors: list[str] = Field(default_factory=list)
     operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
+    citizen_reports: list[CitizenReportRecord] = Field(default_factory=list)
+    corridor_clearance: CorridorClearanceRecord | None = None

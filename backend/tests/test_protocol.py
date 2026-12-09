@@ -269,12 +269,20 @@ def test_all_eleven_protocol_events_round_trip_json_parity(
 
 @pytest.mark.parametrize(
     "agent_name",
-    ["Perception", "RiskAnalyst", "RouteNavigator", "FleetDispatcher", "AuditSafety"],
+    [
+        "Perception",
+        "RiskAnalyst",
+        "CitizenIntel",
+        "RouteNavigator",
+        "CorridorClearance",
+        "FleetDispatcher",
+        "AuditSafety",
+    ],
 )
-def test_agent_thought_accepts_all_five_canonical_agents(
+def test_agent_thought_accepts_all_canonical_agents(
     agent_name: str,
 ) -> None:
-    """Ensure all 5 multi-agent role names validate in AGENT_THOUGHT."""
+    """Ensure all 7 multi-agent role names validate in AGENT_THOUGHT."""
     event = AgentThoughtEvent(
         **_base_fields(),
         agent_name=agent_name,  # type: ignore[arg-type]
@@ -406,3 +414,91 @@ def test_operational_timeline_entry_separates_ai_compute_and_field_ops() -> None
             detail="Negative offset must fail.",
             source="FIELD_OPS",
         )
+
+
+def test_citizen_report_and_corridor_clearance_events_round_trip_and_rest_schema() -> None:
+    """Validate protocol events #12 & #13 and CitizenReportRequest strict schema."""
+    from backend.app.schemas.incidents import CitizenReportRequest
+    from backend.app.schemas.protocol import (
+        CitizenReportIngestedEvent,
+        CitizenReportRecord,
+        ClearanceChannelDispatch,
+        CorridorClearanceDispatchedEvent,
+        CorridorClearanceRecord,
+        LacSectorSpec,
+    )
+
+    req = CitizenReportRequest(
+        coord=(55.378, 25.192),
+        report_text="Two-lane tanker spill blocking Creek ramp.",
+        channel_source="RTA MADINATI",
+        reporter_contact="+971505551234",
+        radius_m=125.0,
+        source_mode="manual",
+    )
+    assert req.coord == (55.378, 25.192)
+
+    report = CitizenReportRecord(
+        report_id="CR-DUBAI-01",
+        site_id="dubai-metro-blue",
+        channel_source="RTA MADINATI",
+        source_mode="manual",
+        coord=(55.378, 25.192),
+        snapped_coord=(55.3782, 25.1921),
+        radius_m=125.0,
+        sanitized_report="Two-lane tanker spill blocking Creek ramp.",
+        reporter_contact_redacted=True,
+        pii_redactions_count=1,
+        corridor_impacted=True,
+        distance_to_route_m=14.2,
+        invalidated_edges_count=2,
+        impacted_road_names=["Ras Al Khor Rd"],
+        status_label="CORRIDOR IMPACTED",
+        reported_at="2026-12-09T14:32:00Z",
+    )
+    cr_event = CitizenReportIngestedEvent(
+        **_base_fields(),
+        report=report,
+    )
+    cr_json = cr_event.model_dump(mode="json")
+    assert cr_json["type"] == "CITIZEN_REPORT_INGESTED"
+    parsed_cr = RISK_ENGINE_EVENT_ADAPTER.validate_json(json.dumps(cr_json))
+    assert isinstance(parsed_cr, CitizenReportIngestedEvent)
+
+    sector = LacSectorSpec(
+        sector_id="SEC-1",
+        lac_code="LAC-4242-01",
+        cell_id="CELL-4242-101",
+        sector_name="Festival City Connector",
+        center_coord=(55.365, 25.205),
+        radius_m=550.0,
+        junction_coord=(55.371, 25.198),
+    )
+    channel = ClearanceChannelDispatch(
+        channel_id="RTA_ITS",
+        agency="RTA ITS Traffic Control",
+        protocol="Green-Wave Preemption",
+        target_scope="2 signalized junctions",
+        message="Priority emergency corridor green phase locked.",
+        status="DISPATCHED",
+    )
+    clearance_record = CorridorClearanceRecord(
+        clearance_id="CLR-DUBAI-01",
+        site_id="dubai-metro-blue",
+        authority="RTA / Dubai Civil Defence (DCD)",
+        responder_unit="DCD Tunnel Rescue Unit 2",
+        route_id="ground-bypass-dubai-metro-blue",
+        lac_sectors=[sector],
+        clearance_channels=[channel],
+        signal_preemptions_count=1,
+        summary="Propagated LAC + RTA ITS clearance along 11.4 km bypass.",
+        dispatched_at="2026-12-09T14:33:00Z",
+    )
+    clr_event = CorridorClearanceDispatchedEvent(
+        **_base_fields(),
+        clearance=clearance_record,
+    )
+    clr_json = clr_event.model_dump(mode="json")
+    assert clr_json["type"] == "CORRIDOR_CLEARANCE_DISPATCHED"
+    parsed_clr = RISK_ENGINE_EVENT_ADAPTER.validate_json(json.dumps(clr_json))
+    assert isinstance(parsed_clr, CorridorClearanceDispatchedEvent)

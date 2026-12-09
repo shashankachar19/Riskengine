@@ -8,7 +8,9 @@ export type LlmProvider = 'ollama' | 'cloud' | 'mock';
 export type AgentName =
   | 'Perception'
   | 'RiskAnalyst'
+  | 'CitizenIntel'
   | 'RouteNavigator'
+  | 'CorridorClearance'
   | 'FleetDispatcher'
   | 'AuditSafety';
 
@@ -42,6 +44,8 @@ export interface OperationalTimelineEntry {
   source: TimelineSource;
   measured_ai_ms?: number | null;
 }
+
+export type CitizenSourceMode = 'manual' | 'auto_feed';
 
 export type FleetUnitStatus =
   | 'AVAILABLE'
@@ -95,6 +99,8 @@ export type RiskEngineEventType =
   | 'TOOL_CALL'
   | 'ROUTE_COMPUTED'
   | 'FLEET_UPDATED'
+  | 'CITIZEN_REPORT_INGESTED'
+  | 'CORRIDOR_CLEARANCE_DISPATCHED'
   | 'HITL_REQUIRED'
   | 'HITL_DECISION'
   | 'DISPATCH_CONFIRMED'
@@ -167,6 +173,78 @@ export interface FleetUpdatedEvent extends BaseProtocolEvent {
   operational_timeline?: OperationalTimelineEntry[];
 }
 
+export interface CitizenReportRecord {
+  report_id: string;
+  site_id: string;
+  channel_source: string;
+  source_mode: CitizenSourceMode;
+  coord: GeoJsonLngLat;
+  snapped_coord: GeoJsonLngLat;
+  radius_m: number;
+  sanitized_report: string;
+  reporter_contact_redacted: boolean;
+  pii_redactions_count: number;
+  corridor_impacted: boolean;
+  distance_to_route_m: number;
+  invalidated_edges_count: number;
+  impacted_road_names: string[];
+  status_label: string;
+  reported_at: string;
+}
+
+export interface CitizenReportIngestedEvent extends BaseProtocolEvent {
+  type: 'CITIZEN_REPORT_INGESTED';
+  report: CitizenReportRecord;
+  operational_timeline?: OperationalTimelineEntry[];
+}
+
+export interface LacSectorSpec {
+  sector_id: string;
+  lac_code: string;
+  cell_id: string;
+  sector_name: string;
+  center_coord: GeoJsonLngLat;
+  radius_m: number;
+  junction_coord: GeoJsonLngLat;
+}
+
+export interface ClearanceChannelDispatch {
+  channel_id: string;
+  agency: string;
+  protocol: string;
+  target_scope: string;
+  message: string;
+  status: 'DISPATCHED' | 'ACTIVE';
+}
+
+export interface CorridorClearanceRecord {
+  clearance_id: string;
+  site_id: string;
+  authority: string;
+  responder_unit: string;
+  route_id: string;
+  lac_sectors: LacSectorSpec[];
+  clearance_channels: ClearanceChannelDispatch[];
+  signal_preemptions_count: number;
+  summary: string;
+  dispatched_at: string;
+}
+
+export interface CorridorClearanceDispatchedEvent extends BaseProtocolEvent {
+  type: 'CORRIDOR_CLEARANCE_DISPATCHED';
+  clearance: CorridorClearanceRecord;
+  operational_timeline?: OperationalTimelineEntry[];
+}
+
+export interface CitizenReportRequest {
+  coord: GeoJsonLngLat;
+  report_text: string;
+  channel_source?: string | null;
+  reporter_contact?: string | null;
+  radius_m?: number;
+  source_mode?: CitizenSourceMode;
+}
+
 export interface PrimaryVsAlternateDelta {
   primary_status: string;
   alternate_route_label: string;
@@ -224,6 +302,8 @@ export type RiskEngineEvent =
   | ToolCallEvent
   | RouteComputedEvent
   | FleetUpdatedEvent
+  | CitizenReportIngestedEvent
+  | CorridorClearanceDispatchedEvent
   | HitlRequiredEvent
   | HitlDecisionEvent
   | DispatchConfirmedEvent
@@ -327,6 +407,8 @@ export interface AuditReportResponse {
   excluded_units?: string[];
   avoided_corridors?: string[];
   operational_timeline?: OperationalTimelineEntry[];
+  citizen_reports?: CitizenReportRecord[];
+  corridor_clearance?: CorridorClearanceRecord | null;
 }
 
 export interface BlockedPointRequest {
@@ -416,6 +498,8 @@ export interface IncidentStateResponse {
   excluded_units?: string[];
   avoided_corridors?: string[];
   operational_timeline?: OperationalTimelineEntry[];
+  citizen_reports?: CitizenReportRecord[];
+  corridor_clearance?: CorridorClearanceRecord | null;
   audit_id: string | null;
   resolution: Record<string, unknown> | null;
 }

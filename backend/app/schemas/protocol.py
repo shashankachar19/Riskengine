@@ -20,7 +20,9 @@ LlmProvider = Literal["ollama", "cloud", "mock"]
 AgentName = Literal[
     "Perception",
     "RiskAnalyst",
+    "CitizenIntel",
     "RouteNavigator",
+    "CorridorClearance",
     "FleetDispatcher",
     "AuditSafety",
 ]
@@ -30,6 +32,7 @@ ContingencyType = Literal["none", "aerial_fallback", "staging_extraction"]
 HitlDecisionType = Literal["approve", "reject_replan"]
 HealthStatus = Literal["ok", "degraded"]
 TimelineSource = Literal["AI_COMPUTE", "FIELD_OPS"]
+CitizenSourceMode = Literal["manual", "auto_feed"]
 FleetUnitStatus = Literal["AVAILABLE", "DISPATCHED", "STUCK", "NEWLY_DEPLOYED"]
 FleetCategory = Literal["medical", "rescue", "heavy", "aerial"]
 FleetModeCapability = Literal["ground", "staging", "aerial"]
@@ -40,6 +43,8 @@ RiskEngineEventType = Literal[
     "TOOL_CALL",
     "ROUTE_COMPUTED",
     "FLEET_UPDATED",
+    "CITIZEN_REPORT_INGESTED",
+    "CORRIDOR_CLEARANCE_DISPATCHED",
     "HITL_REQUIRED",
     "HITL_DECISION",
     "DISPATCH_CONFIRMED",
@@ -228,6 +233,89 @@ class FleetUpdatedEvent(BaseProtocolEvent):
     operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
 
 
+class CitizenReportRecord(BaseModel):
+    """PII-redacted field or citizen road obstruction record persisted on incident."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_id: str = Field(..., min_length=1)
+    site_id: str = Field(..., min_length=1)
+    channel_source: str = Field(..., min_length=1)
+    source_mode: CitizenSourceMode = "manual"
+    coord: GeoJsonLngLat
+    snapped_coord: GeoJsonLngLat
+    radius_m: float = Field(..., gt=0.0, le=5000.0)
+    sanitized_report: str = Field(..., min_length=1)
+    reporter_contact_redacted: bool = False
+    pii_redactions_count: int = Field(default=0, ge=0)
+    corridor_impacted: bool = False
+    distance_to_route_m: float = Field(default=0.0, ge=0.0)
+    invalidated_edges_count: int = Field(default=0, ge=0)
+    impacted_road_names: list[str] = Field(default_factory=list)
+    status_label: str = Field(..., min_length=1)
+    reported_at: str = Field(..., min_length=1)
+
+
+class CitizenReportIngestedEvent(BaseProtocolEvent):
+    """Discriminated event emitted after CitizenIntel sanitizes & evaluates a field report."""
+
+    type: Literal["CITIZEN_REPORT_INGESTED"] = "CITIZEN_REPORT_INGESTED"
+    report: CitizenReportRecord
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
+
+
+class LacSectorSpec(BaseModel):
+    """Sequential Telecom Location Area Code sector along an approved route."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sector_id: str = Field(..., min_length=1)
+    lac_code: str = Field(..., min_length=1)
+    cell_id: str = Field(..., min_length=1)
+    sector_name: str = Field(..., min_length=1)
+    center_coord: GeoJsonLngLat
+    radius_m: float = Field(..., gt=0.0)
+    junction_coord: GeoJsonLngLat
+
+
+class ClearanceChannelDispatch(BaseModel):
+    """Jurisdiction-authentic civil or telecom corridor clearance dispatch entry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_id: str = Field(..., min_length=1)
+    agency: str = Field(..., min_length=1)
+    protocol: str = Field(..., min_length=1)
+    target_scope: str = Field(..., min_length=1)
+    message: str = Field(..., min_length=1)
+    status: Literal["DISPATCHED", "ACTIVE"] = "DISPATCHED"
+
+
+class CorridorClearanceRecord(BaseModel):
+    """Automatic post-approval Telecom LAC and traffic clearance package."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    clearance_id: str = Field(..., min_length=1)
+    site_id: str = Field(..., min_length=1)
+    authority: str = Field(..., min_length=1)
+    responder_unit: str = Field(..., min_length=1)
+    route_id: str = Field(..., min_length=1)
+    lac_sectors: list[LacSectorSpec] = Field(default_factory=list)
+    clearance_channels: list[ClearanceChannelDispatch] = Field(default_factory=list)
+    signal_preemptions_count: int = Field(default=0, ge=0)
+    summary: str = Field(..., min_length=1)
+    dispatched_at: str = Field(..., min_length=1)
+
+
+class CorridorClearanceDispatchedEvent(BaseProtocolEvent):
+    """Discriminated event emitted automatically post-HITL approval by CorridorClearance."""
+
+    type: Literal["CORRIDOR_CLEARANCE_DISPATCHED"] = "CORRIDOR_CLEARANCE_DISPATCHED"
+    clearance: CorridorClearanceRecord
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
+
+
 class PrimaryVsAlternateDelta(BaseModel):
     """Quantitative delta between severed primary route and proposed bypass."""
 
@@ -300,6 +388,8 @@ RiskEngineEvent = Annotated[
         ToolCallEvent,
         RouteComputedEvent,
         FleetUpdatedEvent,
+        CitizenReportIngestedEvent,
+        CorridorClearanceDispatchedEvent,
         HitlRequiredEvent,
         HitlDecisionEvent,
         DispatchConfirmedEvent,

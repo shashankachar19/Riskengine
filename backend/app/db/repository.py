@@ -59,6 +59,8 @@ class IncidentRepository:
         exposed_crew_count: int = 0,
         fleet_manifest: Any = None,
         operational_timeline: Any = None,
+        citizen_reports: Any = None,
+        corridor_clearance: Any = None,
     ) -> Incident:
         """Persist a new incident scoped to tenant_id."""
         with self._session_factory() as session:
@@ -75,6 +77,8 @@ class IncidentRepository:
                 exposed_crew_count=exposed_crew_count,
                 fleet_manifest_json=fleet_manifest,
                 operational_timeline_json=operational_timeline,
+                citizen_reports_json=citizen_reports,
+                corridor_clearance_json=corridor_clearance,
             )
             session.add(incident)
             session.commit()
@@ -117,6 +121,8 @@ class IncidentRepository:
         added_resources: Any = None,
         avoided_corridors: Any = None,
         operational_timeline: Any = None,
+        citizen_reports: Any = None,
+        corridor_clearance: Any = None,
     ) -> Incident | None:
         """Update mutable route, proposal, and replanning columns."""
         with self._session_factory() as session:
@@ -144,6 +150,10 @@ class IncidentRepository:
                 incident.avoided_corridors_json = avoided_corridors
             if operational_timeline is not None:
                 incident.operational_timeline_json = operational_timeline
+            if citizen_reports is not None:
+                incident.citizen_reports_json = citizen_reports
+            if corridor_clearance is not None:
+                incident.corridor_clearance_json = corridor_clearance
             if replan_count is not None:
                 incident.replan_count = replan_count
             if exposed_crew_count is not None:
@@ -152,14 +162,6 @@ class IncidentRepository:
                 incident.replan_latency_s = replan_latency_s
             if pii_redactions_count is not None:
                 incident.pii_redactions_count = pii_redactions_count
-            if fleet_manifest is not None:
-                incident.fleet_manifest_json = fleet_manifest
-            if added_resources is not None:
-                incident.added_resources_json = added_resources
-            if avoided_corridors is not None:
-                incident.avoided_corridors_json = avoided_corridors
-            if operational_timeline is not None:
-                incident.operational_timeline_json = operational_timeline
 
             session.commit()
             session.refresh(incident)
@@ -184,6 +186,8 @@ class IncidentRepository:
         added_resources: Any = None,
         avoided_corridors: Any = None,
         operational_timeline: Any = None,
+        citizen_reports: Any = None,
+        corridor_clearance: Any = None,
     ) -> Incident | None:
         """Persist final measured resolution metrics and closure timestamp."""
         with self._session_factory() as session:
@@ -217,6 +221,10 @@ class IncidentRepository:
                 incident.avoided_corridors_json = avoided_corridors
             if operational_timeline is not None:
                 incident.operational_timeline_json = operational_timeline
+            if citizen_reports is not None:
+                incident.citizen_reports_json = citizen_reports
+            if corridor_clearance is not None:
+                incident.corridor_clearance_json = corridor_clearance
 
             session.commit()
             session.refresh(incident)
@@ -373,6 +381,8 @@ class IncidentRepository:
                 "added_resources": incident.added_resources_json or [],
                 "avoided_corridors": incident.avoided_corridors_json or [],
                 "operational_timeline": incident.operational_timeline_json or [],
+                "citizen_reports": incident.citizen_reports_json or [],
+                "corridor_clearance": incident.corridor_clearance_json,
                 "telemetry_events": [
                     {
                         "id": row.id,

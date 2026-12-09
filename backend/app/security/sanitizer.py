@@ -20,12 +20,19 @@ SENSITIVE_FIELD_KEYS: frozenset[str] = frozenset(
         "employee_name",
         "crew_name",
         "commander_name",
+        "reporter",
+        "reporter_name",
+        "reporter_contact",
+        "citizen",
+        "caller",
+        "motorist",
         "person",
         "email",
         "phone",
         "mobile",
         "emirates_id",
         "eid",
+        "aadhaar",
         "badge_id",
         "employee_id",
         "api_key",
@@ -46,6 +53,7 @@ _TOKEN_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _EID_PATTERN = re.compile(r"\b784[- ]?\d{4}[- ]?\d{7}[- ]?\d\b")
+_AADHAAR_PATTERN = re.compile(r"(?<![\d.])(?:[2-9]\d{3}[\s\-]?\d{4}[\s\-]?\d{4})(?![\d.])")
 _EMAIL_PATTERN = re.compile(
     r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"
 )
@@ -59,10 +67,11 @@ _BADGE_KV_PATTERN = re.compile(
 _PHONE_PATTERN = re.compile(
     r"(?<!\d)(?:\+\d{1,3}[\s\-.]?)(?:\(?\d{2,4}\)?[\s\-.]?){2,4}\d{2,5}\b"
     r"|\b0?5\d[\s\-]?\d{3}[\s\-]?\d{4}\b"
+    r"|(?<![\d.])[6-9]\d{4}[\s\-]?\d{5}(?![\d.])"
 )
 _LABELED_NAME_PATTERN = re.compile(
     r"(?i)\b(worker_name|worker|operator_name|operator|employee_name|employee|"
-    r"crew_name|commander_name|full_name|person|name)\s*[:=]\s*[\"']?"
+    r"crew_name|commander_name|reporter_name|reporter|citizen|caller|motorist|full_name|person|name)\s*[:=]\s*[\"']?"
     r"([A-Z][A-Za-z'.\-]+(?:\s+(?:Al\-|El\-|Bin\s+)?[A-Z][A-Za-z'.\-]+){0,2})[\"']?"
 )
 
@@ -150,6 +159,7 @@ def _scrub_with_context(raw_text: str, ctx: _RedactionContext) -> str:
         text = pattern.sub(lambda _m: ctx.next_token("TOKEN"), text)
 
     text = _EID_PATTERN.sub(lambda _m: ctx.next_token("EID"), text)
+    text = _AADHAAR_PATTERN.sub(lambda _m: ctx.next_token("AADHAAR"), text)
     text = _EMAIL_PATTERN.sub(lambda _m: ctx.next_token("EMAIL"), text)
     text = _PHONE_PATTERN.sub(lambda _m: ctx.next_token("PHONE"), text)
     text = _BADGE_KV_PATTERN.sub(
@@ -179,10 +189,12 @@ def _category_for_key(key_lower: str) -> str:
     """Choose canonical PII placeholder category for sensitive dict keys."""
     if "email" in key_lower:
         return "EMAIL"
-    if "phone" in key_lower or "mobile" in key_lower:
+    if "phone" in key_lower or "mobile" in key_lower or "contact" in key_lower:
         return "PHONE"
     if "emirates" in key_lower or key_lower == "eid":
         return "EID"
+    if "aadhaar" in key_lower:
+        return "AADHAAR"
     if "badge" in key_lower or "employee_id" in key_lower:
         return "BADGE"
     if "token" in key_lower or "key" in key_lower or "secret" in key_lower or "password" in key_lower:
