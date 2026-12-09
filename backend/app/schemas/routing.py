@@ -85,3 +85,37 @@ class RouteResponse(BaseModel):
     blocked_edges_count: int = Field(..., ge=0)
     ground_reachable: bool
     contingency_type: ContingencyType = "none"
+
+
+class TopologyNode(BaseModel):
+    """Single graph vertex in GeoJSON longitude/latitude order."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., min_length=1)
+    lon: float = Field(..., ge=-180.0, le=180.0)
+    lat: float = Field(..., ge=-90.0, le=90.0)
+
+
+class TopologyEdge(BaseModel):
+    """Deduplicated road segment with curved polyline geometry for 3D rendering."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    u: str = Field(..., min_length=1)
+    v: str = Field(..., min_length=1)
+    coords: list[GeoJsonLngLat] = Field(..., min_length=2)
+    length_m: float = Field(..., gt=0.0)
+    highway: str = Field(..., min_length=1)
+
+
+class SiteTopologyResponse(BaseModel):
+    """Cleaned road topology payload returned by GET /api/sites/{site_id}/topology."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: str = Field(..., min_length=1)
+    bbox: tuple[float, float, float, float]
+    center: GeoJsonLngLat
+    nodes: list[TopologyNode]
+    edges: list[TopologyEdge]

@@ -11,6 +11,7 @@ from backend.app.routing.solver import (
     UnknownSiteError,
     compute_route,
     get_site_stats,
+    get_site_topology,
     invalidate_edges_near,
 )
 from backend.app.schemas.routing import (
@@ -19,9 +20,45 @@ from backend.app.schemas.routing import (
     RouteRequest,
     RouteResponse,
     SiteSummaryResponse,
+    SiteTopologyResponse,
+    TopologyEdge,
+    TopologyNode,
 )
 
 router = APIRouter(prefix="/api/routing", tags=["routing"])
+sites_router = APIRouter(prefix="/api/sites", tags=["routing"])
+
+
+@sites_router.get("/{site_id}/topology", response_model=SiteTopologyResponse)
+async def get_routing_site_topology(site_id: str) -> SiteTopologyResponse:
+    """Return real road nodes and deduplicated edge curves for a site."""
+    try:
+        topology = get_site_topology(site_id)
+    except UnknownSiteError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+    return SiteTopologyResponse(
+        site_id=topology.site_id,
+        bbox=topology.bbox,
+        center=topology.center,
+        nodes=[
+            TopologyNode(id=node.id, lon=node.lon, lat=node.lat)
+            for node in topology.nodes
+        ],
+        edges=[
+            TopologyEdge(
+                u=edge.u,
+                v=edge.v,
+                coords=list(edge.coords),
+                length_m=edge.length_m,
+                highway=edge.highway,
+            )
+            for edge in topology.edges
+        ],
+    )
 
 
 @router.get("/sites", response_model=list[SiteSummaryResponse])

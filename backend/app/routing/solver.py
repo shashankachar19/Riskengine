@@ -98,6 +98,37 @@ class SiteGraphStats:
     default_hazard_point: GeoJsonLngLat
 
 
+@dataclass(frozen=True, slots=True)
+class TopologyNodeData:
+    """Cleaned node record for geospatial topology serialization."""
+
+    id: str
+    lon: float
+    lat: float
+
+
+@dataclass(frozen=True, slots=True)
+class TopologyEdgeData:
+    """Deduplicated road edge record preserving curved GraphML coordinates."""
+
+    u: str
+    v: str
+    coords: tuple[GeoJsonLngLat, ...]
+    length_m: float
+    highway: str
+
+
+@dataclass(frozen=True, slots=True)
+class SiteTopology:
+    """Full cleaned road graph topology for interactive 2D/3D site rendering."""
+
+    site_id: str
+    bbox: tuple[float, float, float, float]
+    center: GeoJsonLngLat
+    nodes: tuple[TopologyNodeData, ...]
+    edges: tuple[TopologyEdgeData, ...]
+
+
 @dataclass(slots=True)
 class _SiteGraphIndex:
     """Precomputed read-only spatial lookup index for a loaded MultiDiGraph."""
@@ -399,6 +430,78 @@ def get_site_stats(site_id: str) -> SiteGraphStats:
         default_origin=cfg.default_origin,
         default_destination=cfg.default_destination,
         default_hazard_point=cfg.default_hazard_point,
+    )
+
+
+def _normalize_highway_tag(raw_highway: Any) -> str:
+    """Coerce GraphML scalar or stringified list highway attributes into one label."""
+    if isinstance(raw_highway, (list, tuple)):
+        candidates = [str(item).strip() for item in raw_highway if str(item).strip()]
+        return candidates[0] if candidates else "unclassified"
+    text = str(raw_highway or "").strip()
+    if not text:
+        return "unclassified"
+    if text.startswith("[") and text.endswith("]"):
+        inner = text[1:-1].split(",")[0].strip().strip("'\"")
+        return inner or "unclassified"
+    return text
+
+
+def get_site_topology(site_id: str) -> SiteTopology:
+    """Return deduplicated undirected road nodes and curved edges for a site."""
+    index = _get_site_index(site_id)
+    cfg = SITE_CONFIGS[site_id]
+    west, south, east, north = cfg.bbox
+    center: GeoJsonLngLat = ((west + east) / 2.0, (south + north) / 2.0)
+
+    nodes = tuple(
+        TopologyNodeData(
+            id=str(node_id),
+            lon=round(float(node_data["x"]), 7),
+            lat=round(float(node_data["y"]), 7),
+        )
+        for node_id, node_data in sorted(
+            index.graph.nodes(data=True),
+            key=lambda item: str(item[0]),
+        )
+    )
+
+    seen_pairs: set[tuple[int, int, int]] = set()
+    edges: list[TopologyEdgeData] = []
+    for u, v, key, data in index.graph.edges(keys=True, data=True):
+        pair_key = (min(u, v), max(u, v), key)
+        if pair_key in seen_pairs:
+            continue
+        seen_pairs.add(pair_key)
+
+        raw_coords = index.edge_geometries.get((u, v, key))
+        if not raw_coords or len(raw_coords) < 2:
+            raw_coords = (
+                (float(index.graph.nodes[u]["x"]), float(index.graph.nodes[u]["y"])),
+                (float(index.graph.nodes[v]["x"]), float(index.graph.nodes[v]["y"])),
+            )
+        cleaned_coords = tuple(
+            (round(float(lng), 7), round(float(lat), 7))
+            for lng, lat in raw_coords
+        )
+        raw_len = data.get("length")
+        length_m = max(float(raw_len) if raw_len is not None else 1.0, 0.5)
+        edges.append(
+            TopologyEdgeData(
+                u=str(u),
+                v=str(v),
+                coords=cleaned_coords,
+                length_m=round(length_m, 2),
+                highway=_normalize_highway_tag(data.get("highway")),
+            )
+        )
+
+    return SiteTopology(
+        site_id=cfg.site_id,
+        bbox=cfg.bbox,
+        center=center,
+        nodes=nodes,
+        edges=tuple(edges),
     )
 
 

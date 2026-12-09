@@ -24,7 +24,7 @@ from backend.app.config import Settings, get_settings
 from backend.app.db.session import get_session_factory, reset_db_engine
 from backend.app.routers.auth import router as auth_router
 from backend.app.routers.incidents import router as incidents_router
-from backend.app.routers.routing import router as routing_router
+from backend.app.routers.routing import router as routing_router, sites_router
 from backend.app.schemas.protocol import (
     HealthResponse,
     HitlDecisionEvent,
@@ -90,6 +90,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
 
     fastapi_app.include_router(auth_router)
     fastapi_app.include_router(routing_router)
+    fastapi_app.include_router(sites_router)
     fastapi_app.include_router(incidents_router)
 
     @fastapi_app.get("/api/health", response_model=HealthResponse)

@@ -711,4 +711,46 @@ def test_terrain_calibrated_emergency_speed_bounds() -> None:
             assert float(data["travel_time"]) == pytest.approx(expected_tt, rel=0.02)
 
 
+def test_api_site_topology_returns_clean_road_graph_and_404_on_unknown() -> None:
+    """Verify GET /api/sites/{site_id}/topology returns real nodes/edges and 404 for unknown sites."""
+    client = TestClient(app)
+
+    resp = client.get("/api/sites/mine-crisis/topology")
+    assert resp.status_code == 200
+    payload = resp.json()
+
+    assert payload["site_id"] == "mine-crisis"
+    assert len(payload["bbox"]) == 4
+    west, south, east, north = payload["bbox"]
+    assert west < payload["center"][0] < east
+    assert south < payload["center"][1] < north
+
+    nodes = payload["nodes"]
+    edges = payload["edges"]
+    assert len(nodes) == 304
+    assert len(edges) >= 390
+
+    node_ids = {n["id"] for n in nodes}
+    assert len(node_ids) == len(nodes)
+    for node in nodes:
+        assert (west - 0.02) <= node["lon"] <= (east + 0.02)
+        assert (south - 0.02) <= node["lat"] <= (north + 0.02)
+
+    for edge in edges:
+        assert edge["u"] in node_ids
+        assert edge["v"] in node_ids
+        assert len(edge["coords"]) >= 2
+        assert edge["length_m"] > 0.0
+        assert isinstance(edge["highway"], str)
+        assert len(edge["highway"]) > 0
+        assert not edge["highway"].startswith("[")
+        for lng, lat in edge["coords"]:
+            assert (west - 0.02) <= lng <= (east + 0.02)
+            assert (south - 0.02) <= lat <= (north + 0.02)
+
+    missing_resp = client.get("/api/sites/nonexistent-site/topology")
+    assert missing_resp.status_code == 404
+
+
+
 
