@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import Header from './Header';
 import GISMap from './GISMap';
 import WelcomeModal from './WelcomeModal';
@@ -10,9 +10,26 @@ import ApprovalModal from './ApprovalModal';
 import { useSimulation } from '../store/SimContext';
 import { ShieldAlert, WifiOff, X } from 'lucide-react';
 
+const Mine3DTwin = lazy(() => import('./Mine3DTwin'));
+
+function Mine3DLoadingFallback() {
+  return (
+    <div
+      data-testid="mine-3d-loading"
+      className="absolute inset-0 flex items-center justify-center bg-[#2A190E] text-[#E0D0B6] rounded-2xl"
+    >
+      <div className="px-4 py-2.5 rounded-xl bg-[#442C1B] border border-[#CC9E4C]/60 text-xs font-mono font-bold tracking-wider uppercase flex items-center gap-2.5 shadow-lg">
+        <span className="w-2.5 h-2.5 rounded-full bg-[#CC9E4C] animate-pulse" />
+        <span>Initializing Sandur 3D Pit Digital Twin...</span>
+      </div>
+    </div>
+  );
+}
+
 export default function CommandCenter() {
   const {
     state,
+    activeScenario,
     missionStarted,
     rbacBanner,
     clearRbacBanner,
@@ -122,8 +139,14 @@ export default function CommandCenter() {
               <ResourcePanel />
             </div>
 
-            <div className="h-full re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl relative border">
-              <GISMap />
+            <div className="h-full re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl relative border overflow-hidden">
+              {activeScenario.id === 'mine-crisis' ? (
+                <Suspense fallback={<Mine3DLoadingFallback />}>
+                  <Mine3DTwin />
+                </Suspense>
+              ) : (
+                <GISMap />
+              )}
               <HoverBottomNav />
             </div>
 
