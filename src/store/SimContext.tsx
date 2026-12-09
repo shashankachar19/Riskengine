@@ -27,6 +27,7 @@ import {
   fetchAuditReport,
   fetchDemoToken,
   injectBlockage,
+  submitCitizenReport,
   submitHitlDecision,
   triggerIncident,
   type IncidentSocketHandle,
@@ -34,11 +35,17 @@ import {
 import type {
   AgentName,
   AuthRole,
+  CitizenReportRequest,
   HitlDecisionType,
   IncidentStateResponse,
   LlmProvider,
   RiskEngineEvent,
 } from '../types/protocol';
+import {
+  DEFAULT_AUTO_FEED_ENABLED,
+  createCitizenFeedController,
+  shouldAutoFeedFire,
+} from '../utils/citizenFeedAdapter';
 import {
   geoJsonPolylineToLeaflet,
   leafletToGeoJson,
@@ -64,6 +71,18 @@ interface SimContextType {
   clearConnectionErrorBanner: () => void;
   switchRole: (role: AuthRole) => Promise<void>;
   toggleHazardInjectMode: (nextValue?: boolean) => void;
+  toggleCitizenPickMode: (nextValue?: boolean) => void;
+  setPendingCitizenCoord: (coord: [number, number] | null) => void;
+  toggleAutoFeed: (nextValue?: boolean) => void;
+  submitLiveCitizenReport: (payload: {
+    lat: number;
+    lng: number;
+    reportText: string;
+    channelSource?: string;
+    reporterContact?: string;
+    radiusM?: number;
+    sourceMode?: 'manual' | 'auto_feed';
+  }) => Promise<void>;
   injectLiveBlockage: (
     lat: number,
     lng: number,
@@ -114,11 +133,13 @@ function mapAgentToLogLevel(agentName: AgentName): LogLevel {
     case 'Perception':
       return 'perception';
     case 'RiskAnalyst':
+    case 'CitizenIntel':
       return 'risk';
     case 'RouteNavigator':
       return 'routing';
     case 'FleetDispatcher':
       return 'resource';
+    case 'CorridorClearance':
     case 'AuditSafety':
     default:
       return 'command';
@@ -165,6 +186,8 @@ function createInitialLiveSession(siteId: string): LiveSessionState {
     excludedUnits: [],
     avoidedCorridors: [],
     operationalTimeline: [],
+    citizenReports: [],
+    corridorClearance: null,
     liveProposal: null,
     liveAuditReport: null,
     liveTelemetryReading: null,
@@ -174,6 +197,9 @@ function createInitialLiveSession(siteId: string): LiveSessionState {
     lastDecisionNote: '',
     isReplanning: false,
     isHazardInjectMode: false,
+    isCitizenPickMode: false,
+    autoFeedEnabled: DEFAULT_AUTO_FEED_ENABLED,
+    pendingCitizenCoord: null,
     responseTimeSeconds: null,
     replanLatencySeconds: null,
     auditId: null,
@@ -315,6 +341,11 @@ export function SimProvider({ children }: { children: ReactNode }) {
               report.operational_timeline && report.operational_timeline.length > 0
                 ? report.operational_timeline
                 : prev.operationalTimeline,
+            citizenReports:
+              report.citizen_reports && report.citizen_reports.length > 0
+                ? report.citizen_reports
+                : prev.citizenReports,
+            corridorClearance: report.corridor_clearance ?? prev.corridorClearance,
             piiRedactionsCount: Math.max(
               prev.piiRedactionsCount,
               report.pii_redactions_count
@@ -541,6 +572,68 @@ export function SimProvider({ children }: { children: ReactNode }) {
               agentName: 'FleetDispatcher',
             });
           }
+          return;
+        }
+
+        case 'CITIZEN_REPORT_INGESTED': {
+          const rep = event.report;
+          const piiFlag =
+            rep.pii_redactions_count > 0 ||
+            rep.reporter_contact_redacted ||
+            containsPiiRedactionToken(rep.sanitized_report);
+          setLiveSession((prev) => {
+            const exists = prev.citizenReports.some(
+              (r) => r.report_id === rep.report_id
+            );
+            return {
+              ...prev,
+              citizenReports: exists
+                ? prev.citizenReports
+                : [...prev.citizenReports, rep],
+              piiRedactionsCount:
+                prev.piiRedactionsCount + (exists ? 0 : rep.pii_redactions_count),
+              operationalTimeline:
+                event.operational_timeline && event.operational_timeline.length > 0
+                  ? event.operational_timeline
+                  : prev.operationalTimeline,
+            };
+          });
+          appendLiveLog({
+            id: event.event_id,
+            timestamp: timeStr,
+            level: 'risk',
+            source: `CITIZEN INTEL // ${rep.channel_source}`,
+            message: `${rep.sanitized_report} (${rep.status_label})`,
+            step: stateRef.current.step,
+            kind: 'citizen_intel',
+            agentName: 'CitizenIntel',
+            citizenReport: rep,
+            piiRedacted: piiFlag,
+          });
+          return;
+        }
+
+        case 'CORRIDOR_CLEARANCE_DISPATCHED': {
+          const clr = event.clearance;
+          setLiveSession((prev) => ({
+            ...prev,
+            corridorClearance: clr,
+            operationalTimeline:
+              event.operational_timeline && event.operational_timeline.length > 0
+                ? event.operational_timeline
+                : prev.operationalTimeline,
+          }));
+          appendLiveLog({
+            id: event.event_id,
+            timestamp: timeStr,
+            level: 'command',
+            source: `CORRIDOR CLEARANCE // ${clr.lac_sectors.length} LAC SECTORS`,
+            message: clr.summary,
+            step: Math.max(stateRef.current.step, 4),
+            kind: 'corridor_clearance',
+            agentName: 'CorridorClearance',
+            corridorClearance: clr,
+          });
           return;
         }
 
@@ -780,6 +873,11 @@ export function SimProvider({ children }: { children: ReactNode }) {
           response.operational_timeline.length > 0
             ? response.operational_timeline
             : prev.operationalTimeline,
+        citizenReports:
+          response.citizen_reports && response.citizen_reports.length > 0
+            ? response.citizen_reports
+            : prev.citizenReports,
+        corridorClearance: response.corridor_clearance ?? prev.corridorClearance,
         liveProposal: parsedProposal ?? prev.liveProposal,
         replanCount: response.replan_count,
         piiRedactionsCount: Math.max(
@@ -1048,12 +1146,202 @@ export function SimProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleHazardInjectMode = useCallback((nextValue?: boolean) => {
+    setLiveSession((prev) => {
+      const next =
+        typeof nextValue === 'boolean' ? nextValue : !prev.isHazardInjectMode;
+      return {
+        ...prev,
+        isHazardInjectMode: next,
+        isCitizenPickMode: next ? false : prev.isCitizenPickMode,
+      };
+    });
+  }, []);
+
+  const toggleCitizenPickMode = useCallback((nextValue?: boolean) => {
+    setLiveSession((prev) => {
+      const next =
+        typeof nextValue === 'boolean' ? nextValue : !prev.isCitizenPickMode;
+      return {
+        ...prev,
+        isCitizenPickMode: next,
+        isHazardInjectMode: next ? false : prev.isHazardInjectMode,
+      };
+    });
+  }, []);
+
+  const setPendingCitizenCoord = useCallback(
+    (coord: [number, number] | null) => {
+      setLiveSession((prev) => ({
+        ...prev,
+        pendingCitizenCoord: coord,
+        isCitizenPickMode: coord !== null ? false : prev.isCitizenPickMode,
+      }));
+    },
+    []
+  );
+
+  const toggleAutoFeed = useCallback((nextValue?: boolean) => {
     setLiveSession((prev) => ({
       ...prev,
-      isHazardInjectMode:
-        typeof nextValue === 'boolean' ? nextValue : !prev.isHazardInjectMode,
+      autoFeedEnabled:
+        typeof nextValue === 'boolean' ? nextValue : !prev.autoFeedEnabled,
     }));
   }, []);
+
+  const submitLiveCitizenReport = useCallback(
+    async ({
+      lat,
+      lng,
+      reportText,
+      channelSource,
+      reporterContact,
+      radiusM = 120,
+      sourceMode = 'manual',
+    }: {
+      lat: number;
+      lng: number;
+      reportText: string;
+      channelSource?: string;
+      reporterContact?: string;
+      radiusM?: number;
+      sourceMode?: 'manual' | 'auto_feed';
+    }) => {
+      if (engineModeRef.current !== 'live') {
+        return;
+      }
+      if (liveInitPromiseRef.current) {
+        await liveInitPromiseRef.current;
+      }
+
+      const incidentId = liveSessionRef.current.incidentId;
+      const token = authTokenRef.current;
+      if (!incidentId || !token) {
+        return;
+      }
+
+      const [geoLng, geoLat] = leafletToGeoJson([lat, lng]);
+      const requestPayload: CitizenReportRequest = {
+        coord: [geoLng, geoLat],
+        report_text: reportText.trim(),
+        channel_source: channelSource?.trim() || undefined,
+        reporter_contact: reporterContact?.trim() || undefined,
+        radius_m: radiusM,
+        source_mode: sourceMode,
+      };
+
+      const previousPhase = workflowPhaseRef.current;
+      setRbacBanner(null);
+      setLiveSession((prev) => ({
+        ...prev,
+        isCitizenPickMode: false,
+      }));
+      setState((prev) => ({
+        ...prev,
+        isProcessing: true,
+        processingMessage: 'CitizenIntel sanitizing & validating corridor impact...',
+      }));
+
+      try {
+        const res = await submitCitizenReport(token, incidentId, requestPayload);
+        const latestReport = res.citizen_reports?.[res.citizen_reports.length - 1];
+        const corridorImpacted = Boolean(latestReport?.corridor_impacted);
+
+        if (corridorImpacted) {
+          workflowPhaseRef.current = 'hazard_active';
+        }
+        syncFromIncidentResponse(res);
+
+        if (corridorImpacted && res.status === 'AWAITING_APPROVAL') {
+          setLiveSession((prev) => ({
+            ...prev,
+            pendingCitizenCoord: null,
+            injectedHazards: latestReport
+              ? [
+                  ...prev.injectedHazards,
+                  {
+                    id: `cit-haz-${latestReport.report_id}`,
+                    position: [latestReport.coord[1], latestReport.coord[0]],
+                    radiusM: latestReport.radius_m,
+                    label: `${latestReport.channel_source}: ${latestReport.sanitized_report}`,
+                    timestamp: formatClockTime(latestReport.reported_at),
+                  },
+                ]
+              : prev.injectedHazards,
+          }));
+          setState((prev) => ({
+            ...prev,
+            step: 3,
+            isProcessing: false,
+            processingMessage: '',
+            siteStatus: 'AWAITING_APPROVAL',
+            statusLabel: activeScenarioRef.current.steps[3].statusLabel,
+            showApprovalModal: true,
+          }));
+        } else {
+          setLiveSession((prev) => ({
+            ...prev,
+            pendingCitizenCoord: null,
+          }));
+          setState((prev) => ({
+            ...prev,
+            isProcessing: false,
+            processingMessage: '',
+          }));
+        }
+      } catch (err) {
+        workflowPhaseRef.current = previousPhase;
+        handleApiFailure(err, 'Citizen report rejected');
+      }
+    },
+    [handleApiFailure, syncFromIncidentResponse]
+  );
+
+  // Guardrail 3: Auto-Feed safety controller (defaults OFF, stops cleanly on OBSERVER/OFFLINE/RESOLVED/reset)
+  useEffect(() => {
+    const canRun = shouldAutoFeedFire({
+      enabled: liveSession.autoFeedEnabled,
+      engineMode,
+      authRole,
+      missionStarted,
+      backendStatus: liveSession.backendStatus,
+      step: state.step,
+    });
+    if (!canRun) {
+      return undefined;
+    }
+
+    const controller = createCitizenFeedController({
+      siteId: activeScenario.id,
+      intervalMs: 12000,
+      onEmit: async (sample) => {
+        if (stateRef.current.isProcessing || stateRef.current.step >= 4) {
+          return;
+        }
+        await submitLiveCitizenReport({
+          lat: sample.coord[1],
+          lng: sample.coord[0],
+          reportText: sample.report_text,
+          channelSource: sample.channel_source ?? undefined,
+          reporterContact: sample.reporter_contact ?? undefined,
+          radiusM: sample.radius_m ?? 120,
+          sourceMode: 'auto_feed',
+        });
+      },
+    });
+    controller.start();
+    return () => {
+      controller.stop();
+    };
+  }, [
+    activeScenario.id,
+    authRole,
+    engineMode,
+    liveSession.autoFeedEnabled,
+    liveSession.backendStatus,
+    missionStarted,
+    state.step,
+    submitLiveCitizenReport,
+  ]);
 
   const injectLiveBlockage = useCallback(
     async (lat: number, lng: number, radiusM?: number, label?: string) => {
@@ -1505,6 +1793,10 @@ export function SimProvider({ children }: { children: ReactNode }) {
         clearConnectionErrorBanner,
         switchRole,
         toggleHazardInjectMode,
+        toggleCitizenPickMode,
+        setPendingCitizenCoord,
+        toggleAutoFeed,
+        submitLiveCitizenReport,
         injectLiveBlockage,
         submitLiveHitlDecision,
         selectScenario,

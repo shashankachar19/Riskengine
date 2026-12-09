@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
+import { getDefaultChannelForSite } from '../utils/citizenFeedAdapter';
 import { getMarkerSvgHtml, type MarkerIconType } from './icons/SvgIcons';
 import { closestPointIndexOnPolyline } from '../utils/geo';
 import L from 'leaflet';
@@ -8,11 +9,17 @@ import {
   Crosshair,
   Gauge,
   Layers,
+  MapPin,
+  Megaphone,
   Minimize2,
   Maximize2,
   Pause,
   Play,
   Radio,
+  RadioTower,
+  Send,
+  ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 
@@ -656,9 +663,14 @@ export default function GISMap() {
     activeScenario,
     openImpactReport,
     engineMode,
+    authRole,
     missionStarted,
     liveSession,
     toggleHazardInjectMode,
+    toggleCitizenPickMode,
+    setPendingCitizenCoord,
+    toggleAutoFeed,
+    submitLiveCitizenReport,
     injectLiveBlockage,
   } = useSimulation();
 
@@ -698,6 +710,11 @@ export default function GISMap() {
   isPlaybackPausedRef.current = isPlaybackPaused;
   const playbackSpeedRef = useRef<0.5 | 1 | 2 | 4>(1);
   playbackSpeedRef.current = playbackSpeed;
+
+  const [isCitizenPopoverOpen, setIsCitizenPopoverOpen] = useState(false);
+  const [citizenReportText, setCitizenReportText] = useState('');
+  const [citizenContactInput, setCitizenContactInput] = useState('');
+  const [citizenRadiusM, setCitizenRadiusM] = useState(120);
 
   // Initialize Leaflet Map cleanly (StrictMode-safe cleanup)
   useEffect(() => {
@@ -807,12 +824,21 @@ export default function GISMap() {
     }
   }, [basemapMode, mapReady]);
 
-  // Reset auto-open impact report tracker on new scenario/incident
+  // Reset auto-open impact report & Citizen Intel UI state on new scenario/incident
   useEffect(() => {
     autoOpenedIncidentRef.current = null;
     primaryStateRef.current = null;
     backupCompletedKeyRef.current = null;
+    setIsCitizenPopoverOpen(false);
+    setCitizenReportText('');
+    setCitizenContactInput('');
   }, [activeScenario.id, liveSession.incidentId]);
+
+  useEffect(() => {
+    if (state.showApprovalModal || state.showImpactReport || state.step >= 4) {
+      setIsCitizenPopoverOpen(false);
+    }
+  }, [state.showApprovalModal, state.showImpactReport, state.step]);
 
   // Derive active routes & hazards once so both bounds framing and rendering stay consistent
   const isLive = engineMode === 'live';
@@ -857,6 +883,16 @@ export default function GISMap() {
     if (showAlternateRoute && alternatePath.length >= 2) {
       pts.push(...alternatePath);
     }
+    if (isLive) {
+      for (const rep of liveSession.citizenReports) {
+        pts.push([rep.coord[1], rep.coord[0]]);
+      }
+      if (liveSession.corridorClearance) {
+        for (const sec of liveSession.corridorClearance.lac_sectors) {
+          pts.push([sec.center_coord[1], sec.center_coord[0]]);
+        }
+      }
+    }
 
     const hazardSig =
       state.step >= 3
@@ -874,6 +910,8 @@ export default function GISMap() {
       hashRouteBounds(primaryPath),
       showAlternateRoute ? hashRouteBounds(alternatePath) : '',
       hazardSig,
+      `cit:${liveSession.citizenReports.length}`,
+      liveSession.corridorClearance ? `clr:${liveSession.corridorClearance.clearance_id}` : '',
     ].join('::');
 
     return { boundsPoints: pts, boundsSignature: sig };
@@ -881,6 +919,9 @@ export default function GISMap() {
     activeScenario,
     alternatePath,
     hazardsToRender,
+    isLive,
+    liveSession.citizenReports,
+    liveSession.corridorClearance,
     primaryPath,
     showAlternateRoute,
     state.step,
@@ -912,7 +953,7 @@ export default function GISMap() {
     });
   }, [boundsPoints, boundsSignature, hasNonZeroSize, mapReady]);
 
-  // Register imperative Leaflet click listener only while hazard inject mode is active
+  // Register imperative Leaflet click listener while hazard inject or citizen pin pick mode is active
   useEffect(() => {
     const map = mapInstance.current;
     if (!mapReady || !map) {
@@ -920,7 +961,10 @@ export default function GISMap() {
     }
 
     const container = map.getContainer();
-    if (!liveSession.isHazardInjectMode || engineMode !== 'live') {
+    const isPickActive =
+      engineMode === 'live' &&
+      (liveSession.isHazardInjectMode || liveSession.isCitizenPickMode);
+    if (!isPickActive) {
       container.style.cursor = '';
       return undefined;
     }
@@ -928,6 +972,11 @@ export default function GISMap() {
     container.style.cursor = 'crosshair';
 
     function handleMapClick(ev: L.LeafletMouseEvent) {
+      if (liveSession.isCitizenPickMode) {
+        setPendingCitizenCoord([ev.latlng.lat, ev.latlng.lng]);
+        setIsCitizenPopoverOpen(true);
+        return;
+      }
       void injectLiveBlockage(ev.latlng.lat, ev.latlng.lng);
     }
 
@@ -939,8 +988,10 @@ export default function GISMap() {
   }, [
     engineMode,
     injectLiveBlockage,
+    liveSession.isCitizenPickMode,
     liveSession.isHazardInjectMode,
     mapReady,
+    setPendingCitizenCoord,
   ]);
 
   // Render markers, sectors, live/offline polylines, collision-safe route labels, and RAF vehicle animations
@@ -1219,7 +1270,8 @@ export default function GISMap() {
       }
 
       const hudObstacles: ScreenBox[] = [
-        { left: 0, top: 0, right: W, bottom: 122 },
+        { left: 0, top: 0, right: W, bottom: 132 },
+        { left: 0, top: 0, right: 168, bottom: 152 },
         { left: 0, top: Math.max(0, H - 84), right: W, bottom: H },
         {
           left: Math.max(0, W - 185),
@@ -1958,6 +2010,107 @@ export default function GISMap() {
       });
     }
 
+    // ── Agent #6 CitizenIntel Pins & Pending Pin Preview (Seal Brown #6B2717) ──
+    if (isLive && liveSession.pendingCitizenCoord) {
+      const pendingPos = liveSession.pendingCitizenCoord;
+      const pendingHtml = `
+        <div data-testid="map-citizen-pending-pin" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center">
+          <div style="width:32px;height:32px;border-radius:50%;background:#CC9E4C;border:2.5px solid #442C1B;display:flex;align-items:center;justify-content:center;box-shadow:0 0 14px rgba(204,158,76,0.65)">
+            ${getMarkerSvgHtml('hazard', '#442C1B', 16)}
+          </div>
+        </div>
+      `;
+      L.marker(pendingPos, {
+        interactive: false,
+        icon: createIcon(pendingHtml, [44, 44]),
+      }).addTo(layers);
+    }
+
+    if (isLive && liveSession.citizenReports.length > 0) {
+      for (const rep of liveSession.citizenReports) {
+        const repLatLng: [number, number] = [rep.coord[1], rep.coord[0]];
+        const isHit = rep.corridor_impacted;
+        const pinBg = isHit ? '#6B2717' : '#442C1B';
+        const badgeText = isHit
+          ? `${rep.channel_source} · IMPACTED`
+          : `${rep.channel_source} · MONITORED (NO CORRIDOR IMPACT)`;
+        const citHtml = `
+          <div data-testid="map-citizen-report-marker" style="position:relative;display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer">
+            <div style="width:34px;height:34px;border-radius:50%;background:${pinBg};border:2.5px solid #CC9E4C;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(107,39,23,0.55)">
+              ${getMarkerSvgHtml('hazard', '#F6EFE2', 17)}
+            </div>
+            <div style="margin-top:2px;background:#442C1B;color:#F6EFE2;border:1.5px solid #6B2717;font-size:8px;font-weight:900;padding:1px 6px;border-radius:5px;white-space:nowrap;font-family:monospace;box-shadow:0 2px 8px rgba(68,44,27,0.38)">
+              ${escapeHtmlAttr(badgeText)}
+            </div>
+          </div>
+        `;
+        L.marker(repLatLng, { icon: createIcon(citHtml, [160, 52]) })
+          .addTo(layers)
+          .bindTooltip(
+            `<div style="font-family:'Outfit',sans-serif;width:236px;white-space:normal;word-break:break-word">
+              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:0.8px">${escapeHtmlAttr(rep.channel_source)} · ${escapeHtmlAttr(rep.source_mode.toUpperCase())}</div>
+              <div style="font-size:10px;font-weight:800;color:${isHit ? '#E5BC6E' : '#8B9EA5'};margin-top:2px">${escapeHtmlAttr(rep.status_label)} · ${rep.distance_to_route_m.toFixed(0)}m</div>
+              <div style="font-size:11px;font-weight:600;color:#F6EFE2;line-height:1.35;margin-top:4px">${escapeHtmlAttr(rep.sanitized_report)}</div>
+            </div>`,
+            { ...tooltipOpts }
+          );
+      }
+    }
+
+    // ── Agent #7 CorridorClearance Overlays (Cadet Gray LAC Rings + Satin Gold Preemption) ──
+    if (
+      isLive &&
+      liveSession.corridorClearance &&
+      (state.step >= 4 || liveSession.backendStatus === 'RESOLVED')
+    ) {
+      const clearance = liveSession.corridorClearance;
+      for (const sec of clearance.lac_sectors) {
+        const centerLatLng: [number, number] = [sec.center_coord[1], sec.center_coord[0]];
+        L.circle(centerLatLng, {
+          radius: Math.max(260, Math.min(sec.radius_m, 1100)),
+          color: '#8B9EA5',
+          weight: 2,
+          opacity: 0.78,
+          fillColor: '#8B9EA5',
+          fillOpacity: 0.11,
+          dashArray: '6 6',
+          interactive: false,
+        }).addTo(routeLayers);
+
+        const lacBadgeHtml = `
+          <div data-testid="map-lac-sector-badge" style="pointer-events:none;background:rgba(68,44,27,0.92);color:#F6EFE2;border:1.5px solid #8B9EA5;padding:1.5px 6px;border-radius:6px;font-size:9px;font-weight:900;letter-spacing:0.5px;font-family:monospace;white-space:nowrap;box-shadow:0 2px 8px rgba(68,44,27,0.3)">
+            ${escapeHtmlAttr(sec.lac_code)}
+          </div>
+        `;
+        L.marker(centerLatLng, {
+          interactive: false,
+          icon: createIcon(lacBadgeHtml, [92, 22]),
+        }).addTo(routeLayers);
+
+        const jLatLng: [number, number] = [sec.junction_coord[1], sec.junction_coord[0]];
+        const pulseHtml = `
+          <div data-testid="map-preemption-pulse" style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:pointer">
+            <div class="animate-preemption-ring" style="position:absolute;inset:0;border-radius:50%;border:2px solid #CC9E4C;background:rgba(204,158,76,0.22)"></div>
+            <div style="width:16px;height:16px;border-radius:50%;background:#442C1B;border:2.5px solid #CC9E4C;box-shadow:0 0 12px rgba(204,158,76,0.75);position:relative;z-index:2"></div>
+          </div>
+        `;
+        const channelListHtml = clearance.clearance_channels
+          .slice(0, 3)
+          .map((ch) => `<div style="font-size:10px;color:#E0D0B6">· ${escapeHtmlAttr(ch.agency)} (${escapeHtmlAttr(ch.status)})</div>`)
+          .join('');
+        L.marker(jLatLng, { icon: createIcon(pulseHtml, [30, 30]) })
+          .addTo(layers)
+          .bindTooltip(
+            `<div style="font-family:'Outfit',sans-serif;width:228px;white-space:normal">
+              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(sec.lac_code)} // ${escapeHtmlAttr(sec.sector_name)}</div>
+              <div style="font-size:10px;font-weight:700;color:#F6EFE2;margin:3px 0">Signal &amp; Corridor Clearance Active</div>
+              ${channelListHtml}
+            </div>`,
+            { ...tooltipOpts }
+          );
+      }
+    }
+
     const backupTitle =
       isLive && liveSession.liveResponderUnitLabel
         ? liveSession.liveResponderUnitLabel
@@ -2015,7 +2168,59 @@ export default function GISMap() {
     liveSession.injectedHazards,
     liveSession.fleetManifest,
     liveSession.avoidedCorridors,
+    liveSession.citizenReports,
+    liveSession.corridorClearance,
+    liveSession.pendingCitizenCoord,
+    liveSession.backendStatus,
   ]);
+
+  const defaultCitizenChannel = getDefaultChannelForSite(activeScenario.id);
+  const autoFeedAllowed =
+    engineMode === 'live' && authRole === 'COMMANDER' && missionStarted && state.step < 4;
+
+  const snapCitizenCoordToActiveRoute = () => {
+    const activeRoute =
+      liveSession.liveAlternateRoute && liveSession.liveAlternateRoute.length >= 2
+        ? liveSession.liveAlternateRoute
+        : primaryPath;
+    if (activeRoute.length >= 2) {
+      const mid = activeRoute[Math.floor(activeRoute.length / 2)];
+      setPendingCitizenCoord([mid[0], mid[1]]);
+    } else {
+      setPendingCitizenCoord([activeScenario.location.lat, activeScenario.location.lng]);
+    }
+  };
+
+  const handleCitizenSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const coord =
+      liveSession.pendingCitizenCoord ??
+      (() => {
+        const activeRoute =
+          liveSession.liveAlternateRoute && liveSession.liveAlternateRoute.length >= 2
+            ? liveSession.liveAlternateRoute
+            : primaryPath;
+        if (activeRoute.length >= 2) {
+          return activeRoute[Math.floor(activeRoute.length / 2)];
+        }
+        return [activeScenario.location.lat, activeScenario.location.lng] as [number, number];
+      })();
+    const text =
+      citizenReportText.trim() ||
+      `${defaultCitizenChannel}: Heavy obstruction blocking active rescue lane.`;
+    setIsCitizenPopoverOpen(false);
+    await submitLiveCitizenReport({
+      lat: coord[0],
+      lng: coord[1],
+      reportText: text,
+      channelSource: defaultCitizenChannel,
+      reporterContact: citizenContactInput.trim() || undefined,
+      radiusM: citizenRadiusM,
+      sourceMode: 'manual',
+    });
+    setCitizenReportText('');
+    setCitizenContactInput('');
+  };
 
   const baseGuidedTooltip = activeScenario.map.guidedTooltips[state.step];
   const activeGuidedTooltip =
@@ -2079,6 +2284,184 @@ export default function GISMap() {
           Dark Tactical
         </button>
       </div>
+
+      {/* Citizen Intel Trigger & Opt-In Auto-Feed Controls (top-left below basemap toggle, clear of banner) */}
+      {engineMode === 'live' && missionStarted && state.step < 4 && (
+        <div
+          data-testid="citizen-intel-controls"
+          className="absolute top-[76px] left-2.5 z-[1000] flex flex-col items-start gap-1.5 pointer-events-auto select-none w-[140px]"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            data-testid="citizen-intel-toggle-btn"
+            disabled={state.isProcessing}
+            onClick={() => {
+              if (liveSession.isCitizenPickMode) {
+                toggleCitizenPickMode(false);
+              }
+              setIsCitizenPopoverOpen((prev) => !prev);
+            }}
+            className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
+              isCitizenPopoverOpen || liveSession.isCitizenPickMode
+                ? 're-btn-accent border-[#442C1B]/50'
+                : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-danger)] text-[var(--re-map-hud-fg)] border-[var(--re-map-hud-border)] backdrop-blur-md'
+            }`}
+            title={`Report field obstruction via ${defaultCitizenChannel}`}
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              <Megaphone className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
+              <span className="truncate">
+                {liveSession.isCitizenPickMode ? 'Pick Map Pin' : 'Citizen Intel'}
+              </span>
+            </span>
+            {liveSession.citizenReports.length > 0 && (
+              <span className="px-1 py-0.2 rounded bg-[#6B2717] text-[#F6EFE2] text-[8px] font-black shrink-0">
+                {liveSession.citizenReports.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="auto-feed-toggle-btn"
+            aria-pressed={liveSession.autoFeedEnabled && autoFeedAllowed}
+            disabled={!autoFeedAllowed}
+            onClick={() => toggleAutoFeed()}
+            className={`w-full flex items-center justify-between gap-1 px-2.5 py-1 rounded-xl text-[9px] font-mono font-black tracking-wider uppercase transition-all shadow-md border ${
+              !autoFeedAllowed
+                ? 'bg-[var(--re-map-hud-bg)]/70 text-[var(--re-map-hud-fg)]/50 border-[var(--re-map-hud-border)]/40 cursor-not-allowed'
+                : liveSession.autoFeedEnabled
+                  ? 'bg-[#6B2717] text-[#F6EFE2] border-[#CC9E4C] cursor-pointer'
+                  : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-dark-bg)] text-[var(--re-map-hud-fg)]/90 border-[var(--re-map-hud-border)] cursor-pointer'
+            }`}
+            title={
+              autoFeedAllowed
+                ? `Toggle simulated ${defaultCitizenChannel} auto-feed`
+                : 'Auto-feed is locked OFF under OBSERVER role or resolved sessions'
+            }
+          >
+            <span className="flex items-center gap-1 truncate">
+              <RadioTower className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
+              <span>Auto Feed</span>
+            </span>
+            <span className="px-1 rounded bg-[#442C1B] text-[#CC9E4C] text-[8px]">
+              {liveSession.autoFeedEnabled && autoFeedAllowed ? 'ON' : 'OFF'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Citizen Intel Field Report Popover (centered cleanly below guided-status-banner, clear of all HUD corners) */}
+      {engineMode === 'live' && missionStarted && state.step < 4 && isCitizenPopoverOpen && (
+        <form
+          data-testid="citizen-intel-popover"
+          onSubmit={handleCitizenSubmit}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute top-[156px] left-1/2 -translate-x-1/2 w-[336px] max-w-[calc(100%-24px)] max-h-[calc(100%-232px)] overflow-y-auto custom-scrollbar z-[1050] bg-[#F6EFE2] text-[#442C1B] border-2 border-[#6B2717] rounded-2xl shadow-[0_22px_54px_rgba(68,44,27,0.42)] p-3 font-sans space-y-2 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#8B9EA5]/40">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-mono font-black uppercase tracking-wider shrink-0">
+                {defaultCitizenChannel}
+              </span>
+              <span className="text-[11px] font-black uppercase tracking-wide truncate">
+                Field Obstruction Report
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsCitizenPopoverOpen(false)}
+              aria-label="Close Citizen Intel popover"
+              className="p-0.5 rounded-lg text-[#5C422E] hover:text-[#442C1B] hover:bg-[#EFE4D0] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-[10px] font-mono">
+            <button
+              type="button"
+              data-testid="citizen-snap-route-btn"
+              onClick={snapCitizenCoordToActiveRoute}
+              className="flex-1 px-2 py-1 rounded-lg bg-[#EFE4D0] hover:bg-[#E8D8BC] border border-[#8B9EA5]/60 font-bold text-[#442C1B] flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Crosshair className="w-3 h-3 text-[#7A5412]" />
+              <span>Snap Active Route</span>
+            </button>
+            <button
+              type="button"
+              data-testid="citizen-pick-map-btn"
+              onClick={() => {
+                setIsCitizenPopoverOpen(false);
+                toggleCitizenPickMode(true);
+              }}
+              className="flex-1 px-2 py-1 rounded-lg bg-[#442C1B] hover:bg-[#2C1A0E] text-[#F6EFE2] border border-[#CC9E4C]/50 font-bold flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <MapPin className="w-3 h-3 text-[#CC9E4C]" />
+              <span>Pick Pin on Map</span>
+            </button>
+          </div>
+
+          {liveSession.pendingCitizenCoord && (
+            <div className="px-2 py-1 rounded-lg bg-[#EFE4D0] border border-[#CC9E4C]/70 text-[10px] font-mono font-bold text-[#442C1B] flex items-center justify-between">
+              <span>
+                PIN: {liveSession.pendingCitizenCoord[0].toFixed(5)}°N,{' '}
+                {liveSession.pendingCitizenCoord[1].toFixed(5)}°E
+              </span>
+              <span>RADIUS: {citizenRadiusM}m</span>
+            </div>
+          )}
+
+          <textarea
+            data-testid="citizen-report-text-input"
+            rows={2}
+            value={citizenReportText}
+            onChange={(e) => setCitizenReportText(e.target.value)}
+            placeholder={`Describe road obstruction (${defaultCitizenChannel})...`}
+            className="w-full px-2.5 py-1.5 rounded-xl bg-[#EFE4D0]/65 border border-[#8B9EA5]/70 text-xs font-mono text-[#442C1B] placeholder:text-[#5C422E]/65 focus:outline-none focus:border-[#CC9E4C]"
+          />
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              data-testid="citizen-report-contact-input"
+              value={citizenContactInput}
+              onChange={(e) => setCitizenContactInput(e.target.value)}
+              placeholder="Optional contact / EID / phone (PII scrubbed)"
+              className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#EFE4D0]/65 border border-[#8B9EA5]/70 text-[11px] font-mono text-[#442C1B] placeholder:text-[#5C422E]/65 focus:outline-none focus:border-[#CC9E4C]"
+            />
+            <select
+              aria-label="Exclusion radius meters"
+              value={citizenRadiusM}
+              onChange={(e) => setCitizenRadiusM(Number(e.target.value))}
+              className="px-1.5 py-1 rounded-lg bg-[#EFE4D0] border border-[#8B9EA5]/70 text-[10px] font-mono font-bold text-[#442C1B]"
+            >
+              <option value={80}>80m</option>
+              <option value={120}>120m</option>
+              <option value={250}>250m</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold text-[#465B63] uppercase">
+              <ShieldCheck className="w-3 h-3 text-[#7A5412]" />
+              PII Firewall Enforced
+            </span>
+            <button
+              type="submit"
+              data-testid="citizen-report-submit-btn"
+              disabled={state.isProcessing}
+              className="px-3 py-1.5 rounded-xl re-btn-accent text-[10px] font-mono font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+            >
+              <Send className="w-3 h-3" />
+              <span>Submit Report</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Live Map Click-to-Block Hazard Injector Control (right stack above zoom control) */}
       {showInjectButton && (
@@ -2186,7 +2569,7 @@ export default function GISMap() {
       {activeGuidedTooltip && !state.isProcessing && (
         <div
           data-testid="guided-status-banner"
-          className="absolute top-[80px] left-1/2 -translate-x-1/2 w-max max-w-[min(520px,calc(100%-24px))] bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md px-3 py-1.5 rounded-xl shadow-[0_10px_28px_rgba(0,0,0,0.35)] border border-[var(--re-map-hud-border)] animate-in slide-in-from-top-3 fade-in duration-200 z-[990] select-none pointer-events-none flex items-center gap-2"
+          className="absolute top-[80px] left-1/2 -translate-x-1/2 w-max max-w-[min(460px,calc(100%-320px))] bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md px-3 py-1.5 rounded-xl shadow-[0_10px_28px_rgba(0,0,0,0.35)] border border-[var(--re-map-hud-border)] animate-in slide-in-from-top-3 fade-in duration-200 z-[990] select-none pointer-events-none flex items-center gap-2"
         >
           <div
             className={`flex items-center gap-2 uppercase tracking-wider text-xs font-black shrink-0 ${

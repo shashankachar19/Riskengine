@@ -4,8 +4,10 @@ import { formatOffsetClock } from '../utils/fleetSync';
 import {
   Clock,
   Cpu,
+  Megaphone,
   PanelRightClose,
   PanelRightOpen,
+  RadioTower,
   ShieldCheck,
   Terminal,
   Wrench,
@@ -282,6 +284,101 @@ export default function CommandLog({
         ) : (
         <div className="space-y-2">
           {visibleLogs.map((log) => {
+            if (log.kind === 'citizen_intel' && log.citizenReport) {
+              const rep = log.citizenReport;
+              return (
+                <div
+                  key={log.id}
+                  data-testid="citizen-intel-log-card"
+                  className="px-2.5 py-2 rounded-xl bg-[var(--re-danger-soft)] shadow-[0_2px_6px_rgba(44,26,14,0.06)] border border-[var(--re-danger-border)] flex gap-2 animate-in slide-in-from-bottom-2 fade-in duration-200"
+                >
+                  <span className="text-[var(--re-ink-subtle)] shrink-0 mt-0.5 text-[10px] font-mono font-bold">
+                    {log.timestamp}
+                  </span>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[10px] font-mono font-black tracking-wider uppercase">
+                          <Megaphone className="w-2.5 h-2.5" />
+                          {rep.channel_source}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] border border-[var(--re-border)] text-[var(--re-ink-strong)] text-[9px] font-black uppercase">
+                          CitizenIntel
+                        </span>
+                        {log.piiRedacted && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
+                            <ShieldCheck className="w-2.5 h-2.5" />
+                            PII SAFE
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${
+                          rep.corridor_impacted ? 're-pill-danger' : 're-pill-info'
+                        }`}
+                      >
+                        {rep.status_label}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono font-semibold text-[var(--re-ink)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
+                      {rep.sanitized_report}
+                    </div>
+                    <div className="text-[10px] font-mono text-[var(--re-ink-muted)] flex flex-wrap gap-2">
+                      <span>Dist: {rep.distance_to_route_m.toFixed(0)}m</span>
+                      <span>Edges Avoided: {rep.invalidated_edges_count}</span>
+                      {rep.impacted_road_names.length > 0 && (
+                        <span>Road: {rep.impacted_road_names.slice(0, 2).join(', ')}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            if (log.kind === 'corridor_clearance' && log.corridorClearance) {
+              const clr = log.corridorClearance;
+              return (
+                <div
+                  key={log.id}
+                  data-testid="corridor-clearance-log-card"
+                  className="px-2.5 py-2 rounded-xl bg-[var(--re-surface-alt)] shadow-[0_2px_6px_rgba(44,26,14,0.06)] border border-[var(--re-accent-border)] flex gap-2 animate-in slide-in-from-bottom-2 fade-in duration-200"
+                >
+                  <span className="text-[var(--re-ink-subtle)] shrink-0 mt-0.5 text-[10px] font-mono font-bold">
+                    {log.timestamp}
+                  </span>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#442C1B] text-[#CC9E4C] border border-[#CC9E4C]/50 text-[10px] font-mono font-black tracking-wider uppercase">
+                          <RadioTower className="w-2.5 h-2.5" />
+                          CORRIDOR CLEARANCE
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] border border-[var(--re-border)] text-[var(--re-ink-strong)] text-[9px] font-black uppercase">
+                          {clr.lac_sectors.length} LAC SECTORS
+                        </span>
+                      </div>
+                      <span className="px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
+                        {clr.signal_preemptions_count} PREEMPTIONS
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono font-semibold text-[var(--re-ink)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
+                      {clr.summary}
+                    </div>
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {clr.clearance_channels.map((ch) => (
+                        <span
+                          key={ch.channel_id}
+                          className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/60 text-[#442C1B] text-[9px] font-mono font-black uppercase"
+                        >
+                          {ch.agency}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
             if (log.kind === 'tool_call' && log.toolCall) {
               return (
                 <div

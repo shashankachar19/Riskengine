@@ -20,9 +20,13 @@ const FORBIDDEN_GREENS_AND_TEALS = [
   '#22c55e',
   '#15803d',
   'emerald-',
-  'green-',
   'teal-',
+  'cyan-',
+  '#38bdf8',
 ];
+
+const FORBIDDEN_CSS_COLOR_REGEX =
+  /\b(?:bg|text|border|ring|from|to|via|fill|stroke)-(?:emerald|green|teal|cyan)-(?:\d{2,3}|[a-z]+)\b|(?:emerald|green|teal|cyan)-\d{2,3}/i;
 
 describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => {
   const baseInput = {
@@ -68,6 +72,7 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     for (const token of FORBIDDEN_GREENS_AND_TEALS) {
       expect(lowered).not.toContain(token);
     }
+    expect(html).not.toMatch(FORBIDDEN_CSS_COLOR_REGEX);
     expect(lowered).toContain('#442c1b');
     expect(lowered).toContain('#f6efe2');
     expect(lowered).toContain('#cc9e4c');
@@ -126,5 +131,75 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     for (const token of FORBIDDEN_GREENS_AND_TEALS) {
       expect(lowered).not.toContain(token);
     }
+    expect(html).not.toMatch(FORBIDDEN_CSS_COLOR_REGEX);
+  });
+
+  it('renders Citizen Intel & Corridor Clearance Broadcasts tables cleanly in Dune print PDF without forbidden colors', () => {
+    const html = buildAuditReportPrintHtml({
+      ...baseInput,
+      citizenReports: [
+        {
+          report_id: 'CR-001',
+          site_id: 'dubai-metro-blue',
+          channel_source: 'RTA MADINATI',
+          source_mode: 'manual',
+          coord: [55.378, 25.192],
+          snapped_coord: [55.3781, 25.1921],
+          radius_m: 120,
+          sanitized_report: 'Fuel truck breakdown near Creek ramp; caller [PII_PERSON_1].',
+          reporter_contact_redacted: true,
+          pii_redactions_count: 2,
+          corridor_impacted: true,
+          distance_to_route_m: 14.5,
+          invalidated_edges_count: 3,
+          impacted_road_names: ['Nad Al Hamar Rd'],
+          status_label: 'CORRIDOR IMPACTED',
+          reported_at: '2026-12-09T14:32:00Z',
+        },
+      ],
+      corridorClearance: {
+        clearance_id: 'CLR-001',
+        site_id: 'dubai-metro-blue',
+        authority: 'RTA / Dubai Civil Defence (DCD)',
+        responder_unit: 'DCD Tunnel Rescue Unit 2',
+        route_id: 'ground-bypass-dubai-metro-blue',
+        lac_sectors: [
+          {
+            sector_id: 'SEC-1',
+            lac_code: 'LAC-4242-01',
+            cell_id: 'CELL-4242-101',
+            sector_name: 'Ras Al Khor Crossing',
+            center_coord: [55.37, 25.2],
+            radius_m: 650,
+            junction_coord: [55.375, 25.195],
+          },
+        ],
+        clearance_channels: [
+          {
+            channel_id: 'RTA_ITS',
+            agency: 'RTA ITS Green-Wave Preemption',
+            protocol: 'SCATS Signal Override',
+            target_scope: '1 signalized junction checkpoint',
+            message: 'Priority emergency green phase active.',
+            status: 'ACTIVE',
+          },
+        ],
+        signal_preemptions_count: 1,
+        summary: 'Propagated clearance across 1 LAC sector.',
+        dispatched_at: '2026-12-09T14:33:00Z',
+      },
+    } as typeof baseInput);
+
+    expect(html).toContain('Citizen Intel');
+    expect(html).toContain('RTA MADINATI');
+    expect(html).toContain('Corridor Clearance Broadcasts');
+    expect(html).toContain('LAC-4242-01');
+    expect(html).toContain('RTA ITS Green-Wave Preemption');
+
+    const lowered = html.toLowerCase();
+    for (const token of FORBIDDEN_GREENS_AND_TEALS) {
+      expect(lowered).not.toContain(token);
+    }
+    expect(html).not.toMatch(FORBIDDEN_CSS_COLOR_REGEX);
   });
 });

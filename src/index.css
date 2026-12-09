@@ -726,6 +726,10 @@ html, body, #root {
   animation: dash-flow 1.5s linear infinite;
 }
 
+.animate-preemption-ring {
+  animation: sonar-ring 1.9s ease-out infinite;
+}
+
 /* ── Leaflet Zoom Control Tactical Offset & Dark Obsidian Glass Styling ── */
 .leaflet-bottom.leaflet-right {
   bottom: 64px !important;

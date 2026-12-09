@@ -1,5 +1,9 @@
 import { useSimulation } from '../store/SimContext';
-import type { OperationalTimelineEntry } from '../types/protocol';
+import type {
+  CitizenReportRecord,
+  CorridorClearanceRecord,
+  OperationalTimelineEntry,
+} from '../types/protocol';
 import { formatOffsetClock } from '../utils/fleetSync';
 import {
   Download,
@@ -53,6 +57,8 @@ export interface AuditPrintHtmlInput {
     commander_note: string;
   }>;
   operationalTimeline?: OperationalTimelineEntry[];
+  citizenReports?: CitizenReportRecord[];
+  corridorClearance?: CorridorClearanceRecord | null;
   metrics: Array<{ label: string; simType: string; result: string }>;
 }
 
@@ -80,6 +86,8 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
     toolTraces,
     hitlDecisions,
     operationalTimeline = [],
+    citizenReports = [],
+    corridorClearance = null,
     metrics,
   } = input;
 
@@ -236,6 +244,92 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
       `
       : '';
 
+  const citizenReportsHtml =
+    citizenReports.length > 0
+      ? `
+        <div class="sec-title">Citizen Intel &amp; Operator Obstruction Reports</div>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 14%" />
+            <col style="width: 18%" />
+            <col style="width: 22%" />
+            <col style="width: 46%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Report ID</th>
+              <th>Channel / Mode</th>
+              <th>Corridor Status</th>
+              <th>PII-Sanitized Obstruction Summary</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${citizenReports
+              .map(
+                (rep) => `
+              <tr>
+                <td class="cell-strong">${escapeHtml(rep.report_id)}</td>
+                <td class="manual">${escapeHtml(rep.channel_source)} (${escapeHtml(rep.source_mode.toUpperCase())})</td>
+                <td><span class="decision-pill ${rep.corridor_impacted ? 'pill-reject' : 'pill-approve'}">${escapeHtml(rep.status_label)}</span></td>
+                <td class="manual">${escapeHtml(rep.sanitized_report)}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `
+      : '';
+
+  const clearanceHtml =
+    corridorClearance !== null
+      ? `
+        <div class="sec-title">Corridor Clearance Broadcasts &amp; Telecom LAC Sectors</div>
+        <table class="audit-table">
+          <colgroup>
+            <col style="width: 24%" />
+            <col style="width: 20%" />
+            <col style="width: 26%" />
+            <col style="width: 30%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Agency / Channel</th>
+              <th>Protocol</th>
+              <th>LAC Sectors / Scope</th>
+              <th>Dispatch Broadcast &amp; Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${corridorClearance.clearance_channels
+              .map(
+                (ch) => `
+              <tr>
+                <td class="cell-strong">${escapeHtml(ch.agency)}</td>
+                <td class="ai">${escapeHtml(ch.protocol)}</td>
+                <td class="manual">${escapeHtml(ch.target_scope)}</td>
+                <td class="manual">${escapeHtml(ch.message)} (${escapeHtml(ch.status)})</td>
+              </tr>
+            `
+              )
+              .join('')}
+            ${
+              corridorClearance.lac_sectors.length > 0
+                ? `
+              <tr>
+                <td class="cell-strong">Telecom LAC Coverage</td>
+                <td class="ai">${corridorClearance.signal_preemptions_count} Signal Preemption(s)</td>
+                <td class="manual">${corridorClearance.lac_sectors.map((s) => escapeHtml(s.lac_code)).join(', ')}</td>
+                <td class="manual">${escapeHtml(corridorClearance.summary)}</td>
+              </tr>
+            `
+                : ''
+            }
+          </tbody>
+        </table>
+      `
+      : '';
+
   return `
       <!DOCTYPE html>
       <html>
@@ -318,6 +412,8 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
         ${toolTracesHtml}
         ${hitlDecisionsHtml}
         ${timelineHtml}
+        ${citizenReportsHtml}
+        ${clearanceHtml}
 
         ${
           !isLive
@@ -444,6 +540,12 @@ export default function ImpactReportModal() {
     auditReport.operational_timeline.length > 0
       ? auditReport.operational_timeline
       : liveSession.operationalTimeline;
+  const citizenReports =
+    auditReport?.citizen_reports && auditReport.citizen_reports.length > 0
+      ? auditReport.citizen_reports
+      : liveSession.citizenReports;
+  const corridorClearance =
+    auditReport?.corridor_clearance ?? liveSession.corridorClearance;
   const toolCallsCount =
     auditReport !== null ? toolTraces.length : liveSession.toolCallsCount;
   const piiRedactionsCount =
@@ -488,6 +590,8 @@ export default function ImpactReportModal() {
       toolTraces,
       hitlDecisions,
       operationalTimeline,
+      citizenReports,
+      corridorClearance,
       metrics,
     });
 
@@ -775,6 +879,92 @@ export default function ImpactReportModal() {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* Citizen Intel & Corridor Clearance Broadcasts */}
+          {isLive && (citizenReports.length > 0 || corridorClearance !== null) && (
+            <div
+              data-testid="audit-citizen-clearance-section"
+              className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]"
+            >
+              <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
+                <span>Citizen Intel &amp; Corridor Clearance Broadcasts</span>
+                <span>
+                  {citizenReports.length} REPORTS ·{' '}
+                  {corridorClearance?.lac_sectors.length ?? 0} LAC SECTORS
+                </span>
+              </div>
+              <div className="divide-y divide-[var(--re-border-subtle)] text-xs font-mono">
+                {citizenReports.map((rep) => (
+                  <div
+                    key={rep.report_id}
+                    className="px-5 py-2.5 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-black uppercase">
+                          {rep.channel_source}
+                        </span>
+                        <span className="font-black text-[var(--re-ink)]">
+                          {rep.report_id}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${
+                            rep.corridor_impacted ? 're-pill-danger' : 're-pill-info'
+                          }`}
+                        >
+                          {rep.status_label}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[var(--re-ink-muted)] mt-0.5">
+                        {rep.sanitized_report}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-black text-[var(--re-ink-subtle)] shrink-0">
+                      {rep.source_mode.toUpperCase()}
+                    </span>
+                  </div>
+                ))}
+
+                {corridorClearance && (
+                  <div className="px-5 py-2.5 space-y-1.5 bg-[var(--re-surface-alt)]/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-black text-[var(--re-ink)]">
+                        {corridorClearance.summary}
+                      </span>
+                      <span className="px-2 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
+                        {corridorClearance.signal_preemptions_count} SIGNAL PREEMPTIONS
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {corridorClearance.lac_sectors.map((sec) => (
+                        <span
+                          key={sec.sector_id}
+                          className="px-1.5 py-0.5 rounded bg-[#442C1B] text-[#F6EFE2] border border-[#8B9EA5] text-[9px] font-black"
+                        >
+                          {sec.lac_code} · {sec.sector_name}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                      {corridorClearance.clearance_channels.map((ch) => (
+                        <div
+                          key={ch.channel_id}
+                          className="p-2 rounded-lg bg-[var(--re-surface-card)] border border-[var(--re-border)]"
+                        >
+                          <div className="font-black text-[10px] text-[var(--re-ink)] uppercase">
+                            {ch.agency} · {ch.status}
+                          </div>
+                          <div className="text-[10px] text-[var(--re-ink-muted)]">
+                            {ch.protocol} ({ch.target_scope})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -53,7 +53,7 @@ _TOKEN_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _EID_PATTERN = re.compile(r"\b784[- ]?\d{4}[- ]?\d{7}[- ]?\d\b")
-_AADHAAR_PATTERN = re.compile(r"(?<![\d.])(?:[2-9]\d{3}[\s\-]?\d{4}[\s\-]?\d{4})(?![\d.])")
+_AADHAAR_PATTERN = re.compile(r"(?<![\d.+])(?:[2-9]\d{3}[\s\-]?\d{4}[\s\-]?\d{4})(?![\d.])")
 _EMAIL_PATTERN = re.compile(
     r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"
 )
@@ -70,8 +70,8 @@ _PHONE_PATTERN = re.compile(
     r"|(?<![\d.])[6-9]\d{4}[\s\-]?\d{5}(?![\d.])"
 )
 _LABELED_NAME_PATTERN = re.compile(
-    r"(?i)\b(worker_name|worker|operator_name|operator|employee_name|employee|"
-    r"crew_name|commander_name|reporter_name|reporter|citizen|caller|motorist|full_name|person|name)\s*[:=]\s*[\"']?"
+    r"\b((?i:worker_name|worker|operator_name|operator|employee_name|employee|"
+    r"crew_name|commander_name|reporter_name|reporter|citizen|caller|motorist|full_name|person|name))\s*[:=]\s*[\"']?"
     r"([A-Z][A-Za-z'.\-]+(?:\s+(?:Al\-|El\-|Bin\s+)?[A-Z][A-Za-z'.\-]+){0,2})[\"']?"
 )
 
@@ -159,9 +159,9 @@ def _scrub_with_context(raw_text: str, ctx: _RedactionContext) -> str:
         text = pattern.sub(lambda _m: ctx.next_token("TOKEN"), text)
 
     text = _EID_PATTERN.sub(lambda _m: ctx.next_token("EID"), text)
-    text = _AADHAAR_PATTERN.sub(lambda _m: ctx.next_token("AADHAAR"), text)
     text = _EMAIL_PATTERN.sub(lambda _m: ctx.next_token("EMAIL"), text)
     text = _PHONE_PATTERN.sub(lambda _m: ctx.next_token("PHONE"), text)
+    text = _AADHAAR_PATTERN.sub(lambda _m: ctx.next_token("AADHAAR"), text)
     text = _BADGE_KV_PATTERN.sub(
         lambda m: f"{m.group(1)}={ctx.next_token('BADGE')}", text
     )

@@ -6,6 +6,8 @@ import type {
   AddedResourceSpec,
   AgentName,
   AuditReportResponse,
+  CitizenReportRecord,
+  CorridorClearanceRecord,
   FleetCategory,
   FleetUnitState,
   HitlProposalPayload,
@@ -31,9 +33,11 @@ export interface LogEntry {
   source: string;
   message: string;
   step: number;
-  kind?: 'thought' | 'tool_call' | 'system' | 'decision';
+  kind?: 'thought' | 'tool_call' | 'system' | 'decision' | 'citizen_intel' | 'corridor_clearance';
   agentName?: AgentName;
   toolCall?: ToolCallLogMetadata;
+  citizenReport?: CitizenReportRecord;
+  corridorClearance?: CorridorClearanceRecord;
   piiRedacted?: boolean;
 }
 
@@ -302,6 +306,8 @@ export interface LiveSessionState {
   excludedUnits: string[];
   avoidedCorridors: string[];
   operationalTimeline: OperationalTimelineEntry[];
+  citizenReports: CitizenReportRecord[];
+  corridorClearance: CorridorClearanceRecord | null;
   liveProposal: HitlProposalPayload | null;
   liveAuditReport: AuditReportResponse | null;
   liveTelemetryReading: LiveTelemetrySnapshot | null;
@@ -311,6 +317,9 @@ export interface LiveSessionState {
   lastDecisionNote: string;
   isReplanning: boolean;
   isHazardInjectMode: boolean;
+  isCitizenPickMode: boolean;
+  autoFeedEnabled: boolean;
+  pendingCitizenCoord: [number, number] | null;
   responseTimeSeconds: number | null;
   replanLatencySeconds: number | null;
   auditId: string | null;

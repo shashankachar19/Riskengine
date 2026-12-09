@@ -9,6 +9,7 @@ import {
   getApiBaseUrl,
   getWsBaseUrl,
   injectBlockage,
+  submitCitizenReport,
   submitHitlDecision,
   triggerIncident,
 } from './riskEngineApi';
@@ -644,5 +645,59 @@ describe('riskEngineApi WebSocket adapter', () => {
 
     expect(crEvent.type).toBe('CITIZEN_REPORT_INGESTED');
     expect(clrEvent.type).toBe('CORRIDOR_CLEARANCE_DISPATCHED');
+  });
+
+  it('calls POST /api/incidents/{id}/citizen-reports with Bearer JWT and GeoJSON payload', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      createJsonResponse({
+        incident_id: 'inc-dubai-01',
+        tenant_id: 'tenant-riskengine-live',
+        site_id: 'dubai-metro-blue',
+        status: 'AWAITING_APPROVAL',
+        origin: [55.352, 25.221],
+        destination: [55.405, 25.176],
+        primary_route: null,
+        alternate_route: null,
+        proposal: null,
+        commander_note: '',
+        replan_count: 1,
+        exposed_crew_count: 14,
+        pii_redactions_count: 2,
+        tool_traces: [],
+        events: [],
+        citizen_reports: [],
+        corridor_clearance: null,
+        audit_id: null,
+        resolution: null,
+      })
+    );
+
+    const res = await submitCitizenReport(
+      'jwt-cmd-123',
+      'inc-dubai-01',
+      {
+        coord: [55.378, 25.192],
+        report_text: 'Excavator obstructing Ras Al Khor slip lane.',
+        channel_source: 'RTA MADINATI',
+        reporter_contact: '+971501112233',
+        radius_m: 120,
+        source_mode: 'manual',
+      },
+      {
+        apiBaseUrl: 'http://localhost:8000',
+        fetchFn: fetchMock,
+      }
+    );
+
+    expect(res.pii_redactions_count).toBe(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'http://localhost:8000/api/incidents/inc-dubai-01/citizen-reports'
+    );
+    const reqInit = fetchMock.mock.calls[0]?.[1];
+    expect(reqInit?.method).toBe('POST');
+    expect((reqInit?.headers as Record<string, string>)['Authorization']).toBe(
+      'Bearer jwt-cmd-123'
+    );
   });
 });

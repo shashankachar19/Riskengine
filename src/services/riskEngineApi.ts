@@ -2,6 +2,7 @@ import type {
   AuditReportResponse,
   AuthRole,
   AuthTokenResponse,
+  CitizenReportRequest,
   HealthResponse,
   HitlDecisionType,
   IncidentStateResponse,
@@ -309,6 +310,27 @@ export async function submitHitlDecision(
         decision,
         commander_note: commanderNote,
       },
+    },
+    {
+      ...options,
+      timeoutMs: options?.timeoutMs ?? DEFAULT_MUTATION_TIMEOUT_MS,
+    }
+  );
+}
+
+/** Persist citizen/operator field obstruction report and trigger CitizenIntel evaluation. */
+export async function submitCitizenReport(
+  token: string,
+  incidentId: string,
+  payload: CitizenReportRequest,
+  options?: ApiClientOptions
+): Promise<IncidentStateResponse> {
+  return apiRequest<IncidentStateResponse>(
+    `/api/incidents/${encodeURIComponent(incidentId)}/citizen-reports`,
+    {
+      method: 'POST',
+      token,
+      body: payload,
     },
     {
       ...options,

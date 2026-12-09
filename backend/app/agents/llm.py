@@ -699,7 +699,7 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
             f"{tactical_summary} Avoid {', '.join(constraints.avoid_keywords)}."
         )
 
-    if replan_count > 0 and citizen_context and citizen_context.lower() != "none":
+    if citizen_context and citizen_context.lower() != "none":
         tactical_summary = f"{tactical_summary} Per {citizen_context[:140]}."
 
     safety_rationale = (

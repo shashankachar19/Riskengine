@@ -812,10 +812,18 @@ def test_sanitizer_redacts_citizen_aadhaar_indian_mobile_and_reporter_labels() -
     assert "[PII_PHONE_2]" in scrubbed.text
     assert "[PII_EID_1]" in scrubbed.text
     assert "[PII_PERSON_1]" in scrubbed.text
-    # Ensure GPS coordinates and timestamps are preserved untouched
+    # Ensure GPS coordinates, timestamps, and trailing lowercase nouns are preserved untouched
     assert "55.37800, 25.19200" in scrubbed.text
     assert "2026-12-09T14:30:00Z" in scrubbed.text
+    assert "motorist" in scrubbed.text
     assert scrubbed.redactions_count >= 6
+
+    uae_with_noun = sanitize_text(
+        "caller: Tariq Al-Mansoor tanker leak near Creek, EID 784-1990-1234567-8, phone +971505551234"
+    )
+    assert "tanker leak near Creek" in uae_with_noun.text
+    assert "[PII_PHONE_1]" in uae_with_noun.text
+    assert "+[PII_AADHAAR" not in uae_with_noun.text
 
     nested = sanitize_payload(
         {
