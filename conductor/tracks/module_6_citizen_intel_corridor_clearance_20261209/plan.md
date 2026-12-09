@@ -9,19 +9,19 @@
 
 ## Phase 1: PII Firewall Extensions, Schema Contracts & Alembic 0003 Persistence (TDD)
 
-- [ ] Task: Extend PII Firewall for Citizen/Operator Field Reports (`backend/app/security/sanitizer.py`)
-  - [ ] Write failing unit tests in `backend/tests/test_security_and_persistence.py` covering Indian Aadhaar (`12-digit` with/without spaces or hyphens -> `[PII_AADHAAR]`), Indian mobile numbers (`+91` and bare `6-9XXXXXXXXX` -> `[PII_PHONE]`), Emirates ID (`784-...`), reporter/caller name labels, and verifying valid GeoJSON GPS `[lng, lat]` coordinates & ISO timestamps are NOT corrupted (`Red`)
-  - [ ] Implement Aadhaar, Indian mobile, and caller/reporter label rules cleanly inside `backend/app/security/sanitizer.py` (`Green`)
+- [x] Task: Extend PII Firewall for Citizen/Operator Field Reports (`backend/app/security/sanitizer.py`) [4935303]
+  - [x] Write failing unit tests in `backend/tests/test_security_and_persistence.py` covering Indian Aadhaar (`12-digit` with/without spaces or hyphens -> `[PII_AADHAAR]`), Indian mobile numbers (`+91` and bare `6-9XXXXXXXXX` -> `[PII_PHONE]`), Emirates ID (`784-...`), reporter/caller name labels, and verifying valid GeoJSON GPS `[lng, lat]` coordinates & ISO timestamps are NOT corrupted (`Red`)
+  - [x] Implement Aadhaar, Indian mobile, and caller/reporter label rules cleanly inside `backend/app/security/sanitizer.py` (`Green`)
 
-- [ ] Task: Add Shared Protocol Events #12 & #13 and REST/DB Schemas (`protocol.py`, `incidents.py`, `src/types/protocol.ts`)
-  - [ ] Write failing schema & union round-trip tests in `backend/tests/test_protocol.py` and `src/services/riskEngineApi.test.ts` validating `AgentName` additions (`"CitizenIntel"`, `"CorridorClearance"`), `CitizenReportRecord`, `CitizenReportIngestedEvent` (`type="CITIZEN_REPORT_INGESTED"`), `LacSectorSpec`, `ClearanceChannelDispatch`, `CorridorClearanceRecord`, `CorridorClearanceDispatchedEvent` (`type="CORRIDOR_CLEARANCE_DISPATCHED"`), and `CitizenReportRequest` (`Red`)
-  - [ ] Implement Pydantic v2 schemas in `backend/app/schemas/protocol.py` and `backend/app/schemas/incidents.py`, plus matching TypeScript definitions and type guards in `src/types/protocol.ts` (`Green`)
+- [x] Task: Add Shared Protocol Events #12 & #13 and REST/DB Schemas (`protocol.py`, `incidents.py`, `src/types/protocol.ts`) [4935303]
+  - [x] Write failing schema & union round-trip tests in `backend/tests/test_protocol.py` and `src/services/riskEngineApi.test.ts` validating `AgentName` additions (`"CitizenIntel"`, `"CorridorClearance"`), `CitizenReportRecord`, `CitizenReportIngestedEvent` (`type="CITIZEN_REPORT_INGESTED"`), `LacSectorSpec`, `ClearanceChannelDispatch`, `CorridorClearanceRecord`, `CorridorClearanceDispatchedEvent` (`type="CORRIDOR_CLEARANCE_DISPATCHED"`), and `CitizenReportRequest` (`Red`)
+  - [x] Implement Pydantic v2 schemas in `backend/app/schemas/protocol.py` and `backend/app/schemas/incidents.py`, plus matching TypeScript definitions and type guards in `src/types/protocol.ts` (`Green`)
 
-- [ ] Task: Add Alembic `0003_citizen_reports_and_clearance` Migration & ORM/Repository Wiring (`models.py`, `repository.py`)
-  - [ ] Write failing persistence & migration tests in `backend/tests/test_security_and_persistence.py` running `alembic upgrade head` -> `downgrade -1` -> `upgrade head` on SQLite and verifying `citizen_reports_json` and `corridor_clearance_json` round-trip inside `IncidentRepository.get_audit_bundle` (`Red`)
-  - [ ] Add `citizen_reports_json` and `corridor_clearance_json` mapped columns on `Incident` (`backend/app/db/models.py`), update `IncidentRepository` (`create_incident`, `update_incident_progress`, `update_incident_resolution`, `get_audit_bundle`), and author `backend/alembic/versions/0003_citizen_reports_and_clearance.py` (`down_revision = "0002_fleet_and_timeline_json"`) (`Green`)
+- [x] Task: Add Alembic `0003_citizen_reports_and_clearance` Migration & ORM/Repository Wiring (`models.py`, `repository.py`) [4935303]
+  - [x] Write failing persistence & migration tests in `backend/tests/test_security_and_persistence.py` running `alembic upgrade head` -> `downgrade -1` -> `upgrade head` on SQLite and verifying `citizen_reports_json` and `corridor_clearance_json` round-trip inside `IncidentRepository.get_audit_bundle` (`Red`)
+  - [x] Add `citizen_reports_json` and `corridor_clearance_json` mapped columns on `Incident` (`backend/app/db/models.py`), update `IncidentRepository` (`create_incident`, `update_incident_progress`, `update_incident_resolution`, `get_audit_bundle`), and author `backend/alembic/versions/0003_citizen_reports_and_clearance.py` (`down_revision = "0002_fleet_and_timeline_json"`) (`Green`)
 
-- [ ] Task: Phase 1 Verification & Checkpoint (Refer to `../../workflow.md` — `pytest`, `tsc --noEmit`, Vitest zero failures)
+- [x] Task: Phase 1 Verification & Checkpoint [checkpoint: 4935303] (Refer to `../../workflow.md` — 86 pytest, 0 tsc, 22 Vitest zero failures)
 
 ---
 
