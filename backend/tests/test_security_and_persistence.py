@@ -964,4 +964,146 @@ def test_repository_persists_citizen_reports_and_corridor_clearance(
         engine.dispose()
 
 
+def test_citizen_report_endpoint_enforces_rbac_pii_shield_and_clearance_audit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify POST /citizen-reports blocks OBSERVER/cross-tenant, scrubs PII, and archives clearance."""
+    db_url = f"sqlite:///{(tmp_path / 'citizen_rbac_e2e.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import (
+        get_incident_orchestrator,
+        reset_incident_orchestrator,
+    )
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+    from backend.app.schemas.protocol import RISK_ENGINE_EVENT_ADAPTER
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        cmd_tok = client.post(
+            "/api/auth/demo-token",
+            json={"role": "COMMANDER", "tenant_id": "tenant-cit-a", "username": "cmd-a"},
+        ).json()["access_token"]
+        obs_tok = client.post(
+            "/api/auth/demo-token",
+            json={"role": "OBSERVER", "tenant_id": "tenant-cit-a", "username": "obs-a"},
+        ).json()["access_token"]
+        other_tok = client.post(
+            "/api/auth/demo-token",
+            json={"role": "COMMANDER", "tenant_id": "tenant-cit-b", "username": "cmd-b"},
+        ).json()["access_token"]
+
+        cmd_h = {"Authorization": f"Bearer {cmd_tok}"}
+        obs_h = {"Authorization": f"Bearer {obs_tok}"}
+        other_h = {"Authorization": f"Bearer {other_tok}"}
+
+        created = client.post(
+            "/api/incidents",
+            json={"site_id": "flood-response", "incident_id": "inc-cit-flood"},
+            headers=cmd_h,
+        )
+        assert created.status_code == 201
+
+        trig = client.post("/api/incidents/inc-cit-flood/trigger", json={}, headers=cmd_h)
+        assert trig.status_code == 200
+        alt_pt = trig.json()["alternate_route"]["coordinates"][1]
+
+        # OBSERVER and cross-tenant COMMANDER must both receive 403
+        obs_resp = client.post(
+            "/api/incidents/inc-cit-flood/citizen-reports",
+            json={
+                "coord": alt_pt,
+                "report_text": "Boulder slide blocking approach.",
+            },
+            headers=obs_h,
+        )
+        assert obs_resp.status_code == 403
+
+        cross_resp = client.post(
+            "/api/incidents/inc-cit-flood/citizen-reports",
+            json={
+                "coord": alt_pt,
+                "report_text": "Cross-tenant report.",
+            },
+            headers=other_h,
+        )
+        assert cross_resp.status_code == 403
+
+        with client.websocket_connect(
+            f"/ws/incidents/inc-cit-flood?token={cmd_tok}"
+        ) as ws:
+            ready = ws.receive_json()
+            assert ready["type"] == "SESSION_READY"
+
+            # Valid COMMANDER citizen submission with Aadhaar, phone, EID, and reporter_contact
+            cr_resp = client.post(
+                "/api/incidents/inc-cit-flood/citizen-reports",
+                json={
+                    "coord": alt_pt,
+                    "report_text": "caller: Vikram Thapa landslide across highway; Aadhaar 4829 7310 9245, phone 9876543210, EID 784-1990-1234567-8.",
+                    "reporter_contact": "+91 98112 23344",
+                    "radius_m": 250.0,
+                    "source_mode": "manual",
+                },
+                headers=cmd_h,
+            )
+            assert cr_resp.status_code == 200
+            cr_data = cr_resp.json()
+            assert cr_data["pii_redactions_count"] >= 5
+            assert cr_data["citizen_reports"][0]["channel_source"] == "ERSS DIAL-112"
+            for secret in (
+                "Vikram Thapa",
+                "4829 7310 9245",
+                "9876543210",
+                "784-1990-1234567-8",
+                "+91 98112 23344",
+            ):
+                assert secret not in str(cr_data)
+
+            # Approve -> automatically runs CorridorClearance (NDMA SACHET / LAC / Dial-112)
+            app_resp = client.post(
+                "/api/incidents/inc-cit-flood/hitl",
+                json={"decision": "approve", "commander_note": "Authorized."},
+                headers=cmd_h,
+            )
+            assert app_resp.status_code == 200
+            app_data = app_resp.json()
+            assert app_data["status"] == "RESOLVED"
+            assert app_data["corridor_clearance"] is not None
+            assert app_data["corridor_clearance"]["authority"] == "NDMA"
+
+            ws_events = []
+            for _ in range(30):
+                ev = ws.receive_json()
+                RISK_ENGINE_EVENT_ADAPTER.validate_python(ev)
+                assert "Vikram Thapa" not in str(ev)
+                assert "4829 7310 9245" not in str(ev)
+                ws_events.append(ev)
+                if ev["type"] == "INCIDENT_RESOLVED":
+                    break
+            ev_types = [e["type"] for e in ws_events]
+            assert "CITIZEN_REPORT_INGESTED" in ev_types
+            assert "CORRIDOR_CLEARANCE_DISPATCHED" in ev_types
+
+        # Cold rehydrate audit bundle
+        get_incident_orchestrator()._incidents.clear()
+        audit = client.get("/api/incidents/inc-cit-flood/audit", headers=cmd_h)
+        assert audit.status_code == 200
+        audit_data = audit.json()
+        assert len(audit_data["citizen_reports"]) == 1
+        assert audit_data["corridor_clearance"] is not None
+        assert "Vikram Thapa" not in audit.text
+        assert "4829 7310 9245" not in audit.text
+        assert "9876543210" not in audit.text
+        assert "98112 23344" not in audit.text
+
+
 

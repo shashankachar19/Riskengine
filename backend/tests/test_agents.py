@@ -109,7 +109,7 @@ def test_tools_query_exposed_personnel_returns_anonymized_counts_and_latency(
     assert "badge_ids" not in report
     assert trace.tool_name == "query_exposed_personnel"
     assert trace.latency_ms >= 0.0001
-    assert len(ALL_AGENT_TOOLS) == 4
+    assert len(ALL_AGENT_TOOLS) == 8
 
     with pytest.raises(UnknownSiteError):
         run_query_exposed_personnel(site_id="unknown-site", hazard_zone="S4")
@@ -813,6 +813,8 @@ def test_perception_and_risk_analyst_skip_sequential_llm_and_dubai_audit_complia
     """Confirm deterministic fast perception/risk nodes and Dubai RTA/DCD audit."""
     from pathlib import Path
 
+    from langgraph.types import Command
+
     from backend.app.agents import graph as graph_mod
     from backend.app.agents.llm import invoke_structured_assessment
 
@@ -1001,6 +1003,8 @@ def test_slow_ollama_timeout_and_generic_replan_skip_never_fail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Slow/malformed Ollama falls back deterministically with visible warning; live mode never skips generic replans."""
+    from langgraph.types import Command
+
     from langgraph.types import Command
 
     from backend.app.agents import graph as graph_mod
@@ -1601,6 +1605,279 @@ def test_dual_clock_timeline_and_natural_language_fleet_sync_end_to_end(
         assert any(u["added_by_commander"] for u in audit_data["fleet_manifest"])
         assert len(audit_data["operational_timeline"]) == len(resolved_timeline)
         assert any("ras al khor" in c.lower() for c in audit_data["avoided_corridors"])
+
+
+def test_citizen_intel_and_corridor_clearance_tools_ground_on_real_graphs() -> None:
+    """Verify CitizenIntel snapping/impact & CorridorClearance LAC/dispatch tools per theater."""
+    from backend.app.agents.tools import (
+        ALL_AGENT_TOOLS,
+        get_citizen_intake_channel,
+        run_compute_route,
+        run_compute_route_lac_sectors,
+        run_dispatch_corridor_clearance,
+        run_ingest_citizen_report,
+        run_validate_corridor_impact,
+    )
+    from backend.app.routing.sites import SITE_CONFIGS
+
+    tool_names = {t.name for t in ALL_AGENT_TOOLS}
+    assert {
+        "ingest_citizen_report",
+        "validate_corridor_impact",
+        "compute_route_lac_sectors",
+        "dispatch_corridor_clearance",
+    }.issubset(tool_names)
+
+    assert get_citizen_intake_channel("dubai-metro-blue") == "RTA MADINATI"
+    assert get_citizen_intake_channel("flood-response") == "ERSS DIAL-112"
+    assert get_citizen_intake_channel("mine-crisis") == "PIT RADIO"
+
+    # Check CitizenIntel tools against real Dubai graph
+    dubai = SITE_CONFIGS["dubai-metro-blue"]
+    dubai_route, _ = run_compute_route(
+        site_id="dubai-metro-blue",
+        origin=dubai.default_origin,
+        destination=dubai.default_destination,
+    )
+    mid_coord = dubai_route.coordinates[len(dubai_route.coordinates) // 2]
+
+    rec, ingest_trace = run_ingest_citizen_report(
+        site_id="dubai-metro-blue",
+        coord=mid_coord,
+        sanitized_report="Fuel tanker jackknifed across Nad Al Hamar ramp.",
+        channel_source=None,
+        source_mode="manual",
+        radius_m=150.0,
+        reporter_contact_redacted=True,
+        pii_redactions_count=1,
+    )
+    assert rec["channel_source"] == "RTA MADINATI"
+    assert ingest_trace.tool_name == "ingest_citizen_report"
+    assert ingest_trace.latency_ms >= 0.0
+
+    impact, impact_trace = run_validate_corridor_impact(
+        site_id="dubai-metro-blue",
+        report_record=rec,
+        active_route_coords=dubai_route.coordinates,
+    )
+    assert impact["corridor_impacted"] is True
+    assert impact["invalidated_edges_count"] >= 1
+    assert impact_trace.tool_name == "validate_corridor_impact"
+
+    # Off-corridor check should mark non-impacted
+    far_rec, _ = run_ingest_citizen_report(
+        site_id="dubai-metro-blue",
+        coord=(55.3410, 25.1710),
+        sanitized_report="Minor fender-bender in distant parking bay.",
+        channel_source="RTA MADINATI",
+        source_mode="manual",
+        radius_m=60.0,
+        reporter_contact_redacted=False,
+        pii_redactions_count=0,
+    )
+    far_impact, _ = run_validate_corridor_impact(
+        site_id="dubai-metro-blue",
+        report_record=far_rec,
+        active_route_coords=dubai_route.coordinates,
+    )
+    assert far_impact["corridor_impacted"] is False
+    assert far_impact["status_label"] == "MONITORED (NO CORRIDOR IMPACT)"
+
+    # Check CorridorClearance across all 3 jurisdictions
+    expected_keywords = {
+        "dubai-metro-blue": ("Telecom LAC", "RTA ITS", "VMS", "DCAS"),
+        "flood-response": ("SACHET", "Dial-112", "DDMA"),
+        "mine-crisis": ("TETRA", "DGMS", "Ballari"),
+    }
+    for site_id, markers in expected_keywords.items():
+        cfg = SITE_CONFIGS[site_id]
+        route, _ = run_compute_route(
+            site_id=site_id,
+            origin=cfg.default_origin,
+            destination=cfg.default_destination,
+        )
+        sectors, lac_trace = run_compute_route_lac_sectors(
+            site_id=site_id,
+            route_coords=route.coordinates,
+        )
+        assert 2 <= len(sectors) <= 4
+        assert lac_trace.tool_name == "compute_route_lac_sectors"
+        assert all(s["lac_code"].startswith("LAC-") for s in sectors)
+
+        clr, clr_trace = run_dispatch_corridor_clearance(
+            site_id=site_id,
+            responder_unit="Primary Unit",
+            route_id=route.route_id,
+            lac_sectors=sectors,
+        )
+        assert clr_trace.tool_name == "dispatch_corridor_clearance"
+        joined = " ".join(
+            f"{ch['agency']} {ch['protocol']} {ch['message']}"
+            for ch in clr["clearance_channels"]
+        )
+        for kw in markers:
+            assert kw.lower() in joined.lower()
+
+
+def test_corridor_clearance_node_blocks_unapproved_and_fires_auto_post_hitl(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify CorridorClearance rejects pre-approval and executes automatically on APPROVE."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from langgraph.types import Command
+
+    from backend.app.agents import graph as graph_mod
+    from backend.app.agents.tools import run_compute_route
+    from backend.app.routing.sites import SITE_CONFIGS
+
+    cfg = SITE_CONFIGS["dubai-metro-blue"]
+    baseline, _ = run_compute_route(
+        site_id="dubai-metro-blue",
+        origin=cfg.default_origin,
+        destination=cfg.default_destination,
+    )
+    unapproved_state = graph_mod.build_initial_incident_state(
+        incident_id="inc-unauth-clr",
+        site_id="dubai-metro-blue",
+        origin=cfg.default_origin,
+        destination=cfg.default_destination,
+        primary_route=baseline,
+    )
+    with pytest.raises(PermissionError):
+        asyncio.run(graph_mod.corridor_clearance_node(unapproved_state))
+
+    graph_mod.reset_checkpointer()
+    graph = graph_mod.build_incident_graph()
+
+    async def _run_auto_clearance() -> None:
+        ev1, ints = await _drive_graph_stream(graph, unapproved_state, "inc-auto-clr-01")
+        assert len(ints) == 1
+        assert not any(e["type"] == "CORRIDOR_CLEARANCE_DISPATCHED" for e in ev1)
+
+        ev2, _ = await _drive_graph_stream(
+            graph,
+            Command(resume={"decision": "approve", "commander_note": "Cleared."}),
+            "inc-auto-clr-01",
+        )
+        types_2 = [e["type"] for e in ev2]
+        assert "CORRIDOR_CLEARANCE_DISPATCHED" in types_2
+        assert "DISPATCH_CONFIRMED" in types_2
+        assert "INCIDENT_RESOLVED" in types_2
+        clr_idx = types_2.index("CORRIDOR_CLEARANCE_DISPATCHED")
+        res_idx = types_2.index("INCIDENT_RESOLVED")
+        assert clr_idx < res_idx
+        clr_ev = next(e for e in ev2 if e["type"] == "CORRIDOR_CLEARANCE_DISPATCHED")
+        assert len(clr_ev["clearance"]["lac_sectors"]) >= 2
+        assert clr_ev["clearance"]["signal_preemptions_count"] >= 2
+        resolved_ev = next(e for e in ev2 if e["type"] == "INCIDENT_RESOLVED")
+        assert any(
+            row["phase"].startswith("corridor_clearance") or "LAC" in row["label"]
+            for row in resolved_ev["operational_timeline"]
+        )
+
+    asyncio.run(_run_auto_clearance())
+
+
+def test_citizen_report_corridor_impact_gating_and_llm_prompt_context(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Off-corridor report is MONITORED without HITL churn; on-corridor replans with citation."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    db_url = f"sqlite:///{(tmp_path / 'citizen_gating.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    from fastapi.testclient import TestClient
+
+    from langgraph.types import Command
+
+    from backend.app.agents import graph as graph_mod
+    from backend.app.agents.llm import invoke_structured_assessment
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+
+    captured_planner_prompts: list[str] = []
+
+    async def _spy_llm(**kwargs):
+        schema = kwargs.get("schema")
+        if schema is not None and schema.__name__ == "TacticalPlanDecision":
+            captured_planner_prompts.append(str(kwargs.get("user_prompt", "")))
+        return await invoke_structured_assessment(**kwargs)
+
+    monkeypatch.setattr(graph_mod, "invoke_structured_assessment", _spy_llm)
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        token = client.post(
+            "/api/auth/demo-token",
+            json={"role": "COMMANDER", "tenant_id": "tenant-cit-01", "username": "cmd"},
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        client.post(
+            "/api/incidents",
+            json={"site_id": "dubai-metro-blue", "incident_id": "inc-cit-gate"},
+            headers=headers,
+        )
+        trig = client.post(
+            "/api/incidents/inc-cit-gate/trigger",
+            json={},
+            headers=headers,
+        ).json()
+        assert trig["status"] == "AWAITING_APPROVAL"
+        assert trig["replan_count"] == 0
+
+        # 1) Far off-corridor report -> stored + monitored, NO unnecessary replan!
+        far_resp = client.post(
+            "/api/incidents/inc-cit-gate/citizen-reports",
+            json={
+                "coord": [55.3410, 25.1710],
+                "report_text": "Minor shoulder breakdown far from active corridor.",
+                "radius_m": 60.0,
+                "source_mode": "manual",
+            },
+            headers=headers,
+        )
+        assert far_resp.status_code == 200
+        far_data = far_resp.json()
+        assert far_data["replan_count"] == 0
+        assert len(far_data["citizen_reports"]) == 1
+        assert far_data["citizen_reports"][0]["corridor_impacted"] is False
+        assert far_data["citizen_reports"][0]["status_label"] == "MONITORED (NO CORRIDOR IMPACT)"
+
+        # 2) On-corridor report along alternate route -> replan + cite RTA MADINATI in prompt!
+        alt_coords = far_data["alternate_route"]["coordinates"]
+        mid_lng, mid_lat = alt_coords[len(alt_coords) // 2]
+        captured_planner_prompts.clear()
+
+        hit_resp = client.post(
+            "/api/incidents/inc-cit-gate/citizen-reports",
+            json={
+                "coord": [mid_lng, mid_lat],
+                "report_text": "Garbage truck stalled blocking both westbound lanes.",
+                "reporter_contact": "+971505559999",
+                "radius_m": 150.0,
+                "source_mode": "manual",
+            },
+            headers=headers,
+        )
+        assert hit_resp.status_code == 200
+        hit_data = hit_resp.json()
+        assert hit_data["replan_count"] == 1
+        assert hit_data["status"] == "AWAITING_APPROVAL"
+        assert len(hit_data["citizen_reports"]) == 2
+        assert hit_data["citizen_reports"][1]["corridor_impacted"] is True
+        assert "RTA MADINATI" in hit_data["citizen_reports"][1]["channel_source"]
+        assert "+971505559999" not in str(hit_data)
+        assert any(
+            "RTA MADINATI" in p and "Garbage truck stalled" in p
+            for p in captured_planner_prompts
+        )
 
 
 

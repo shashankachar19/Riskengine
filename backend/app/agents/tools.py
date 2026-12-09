@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import math
 import re
 import time
 from typing import Any
+from uuid import uuid4
 
 from langchain_core.tools import tool
 
@@ -18,7 +20,10 @@ from backend.app.routing.solver import (
     InvalidationResult,
     UnknownSiteError,
     compute_route,
+    haversine_m,
     invalidate_edges_near,
+    point_to_route_distance_m,
+    snap_coordinate_to_road_network,
 )
 from backend.app.schemas.protocol import (
     ContingencyType,
@@ -604,10 +609,13 @@ def build_operational_timeline(
     replan_count: int,
     status: str,
     tool_traces: Sequence[dict[str, Any]] | None = None,
+    citizen_reports: Sequence[dict[str, Any]] | None = None,
+    corridor_clearance: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Build chronological Dual-Clock timeline separating server AI latency from field ops."""
     profile = get_site_telemetry_profile(site_id)
     traces = list(tool_traces or [])
+    reports = list(citizen_reports or [])
 
     perception_ms = sum(
         float(tr.get("latency_ms", 0.0))
@@ -724,6 +732,87 @@ def build_operational_timeline(
             "measured_ai_ms": None,
         },
     ]
+
+    if reports:
+        citizen_ms = sum(
+            float(tr.get("latency_ms", 0.0))
+            for tr in traces
+            if tr.get("tool_name") in {"ingest_citizen_report", "validate_corridor_impact"}
+        )
+        if citizen_ms <= 0.0:
+            citizen_ms = 0.8
+        impacted_count = sum(1 for r in reports if r.get("corridor_impacted"))
+        latest = reports[-1]
+        citizen_field_offset = round(max(12.0, hitl_review_s - 6.0), 1)
+        entries.extend(
+            [
+                {
+                    "phase": "citizen_intel_report",
+                    "offset_seconds": citizen_field_offset,
+                    "label": "Citizen / Field Obstruction Reported",
+                    "detail": (
+                        f"{latest.get('channel_source', 'FIELD FEED')}: "
+                        f"{latest.get('sanitized_report', 'Road obstruction logged')} "
+                        f"({latest.get('status_label', 'MONITORED')})."
+                    ),
+                    "source": "FIELD_OPS",
+                    "measured_ai_ms": None,
+                },
+                {
+                    "phase": "ai_citizen_intel_validation",
+                    "offset_seconds": round(citizen_field_offset + max(0.05, citizen_ms / 1000.0), 3),
+                    "label": "AI CitizenIntel Corridor Impact Audit",
+                    "detail": (
+                        f"PII-scrubbed {len(reports)} report(s); {impacted_count} impacted active "
+                        f"corridor (dist {float(latest.get('distance_to_route_m', 0.0)):.0f}m)."
+                    ),
+                    "source": "AI_COMPUTE",
+                    "measured_ai_ms": round(citizen_ms, 3),
+                },
+            ]
+        )
+
+    if corridor_clearance is not None:
+        clearance_ms = sum(
+            float(tr.get("latency_ms", 0.0))
+            for tr in traces
+            if tr.get("tool_name") in {"compute_route_lac_sectors", "dispatch_corridor_clearance"}
+        )
+        if clearance_ms <= 0.0:
+            clearance_ms = 1.1
+        lac_count = len(corridor_clearance.get("lac_sectors") or [])
+        preemptions = int(corridor_clearance.get("signal_preemptions_count", 0))
+        channel_names = ", ".join(
+            str(ch.get("agency", ""))
+            for ch in (corridor_clearance.get("clearance_channels") or [])[:3]
+            if ch.get("agency")
+        )
+        entries.extend(
+            [
+                {
+                    "phase": "ai_corridor_clearance_plan",
+                    "offset_seconds": round(hitl_review_s + max(0.05, clearance_ms / 1000.0), 3),
+                    "label": "AI Telecom LAC & Preemption Sectorization",
+                    "detail": (
+                        f"Partitioned route into {lac_count} sequential LAC cell sectors "
+                        f"and {preemptions} signal/gantry checkpoint(s)."
+                    ),
+                    "source": "AI_COMPUTE",
+                    "measured_ai_ms": round(clearance_ms, 3),
+                },
+                {
+                    "phase": "corridor_clearance_propagated",
+                    "offset_seconds": round(hitl_review_s + 12.0, 1),
+                    "label": f"Corridor Clearance & LAC Broadcast Propagated across {lac_count} sectors",
+                    "detail": (
+                        f"Priority broadcasts active ({channel_names or corridor_clearance.get('authority', profile.authority)})."
+                    ),
+                    "source": "FIELD_OPS",
+                    "measured_ai_ms": None,
+                },
+            ]
+        )
+
     entries.sort(key=lambda item: (float(item["offset_seconds"]), 0 if item["source"] == "AI_COMPUTE" else 1))
     return entries
 
@@ -828,6 +917,426 @@ def run_compute_route(
     return result, trace
 
 
+SITE_CITIZEN_CHANNELS: dict[str, str] = {
+    "dubai-metro-blue": "RTA MADINATI",
+    "flood-response": "ERSS DIAL-112",
+    "mine-crisis": "PIT RADIO",
+}
+
+SITE_LAC_PROFILES: dict[str, dict[str, Any]] = {
+    "dubai-metro-blue": {
+        "lac_prefix": "LAC-4242",
+        "cell_prefix": "CELL-4242",
+        "sector_names": [
+            "Festival City Approach Sector",
+            "Ras Al Khor Creek Crossing",
+            "Nad Al Hamar Arterial Sector",
+            "Intl City 1 Tunnel Portal",
+        ],
+        "radius_m": 650.0,
+    },
+    "flood-response": {
+        "lac_prefix": "LAC-4041",
+        "cell_prefix": "CELL-4041",
+        "sector_names": [
+            "Chungthang Spillway Sector",
+            "Teesta Valley Bridge Approach",
+            "North Sikkim Highway Staging",
+        ],
+        "radius_m": 780.0,
+    },
+    "mine-crisis": {
+        "lac_prefix": "LAC-4045",
+        "cell_prefix": "CELL-4045",
+        "sector_names": [
+            "Pit Head Weighbridge Sector",
+            "Sandur Main Haulage Ramp",
+            "North Bench Quarry Approach",
+        ],
+        "radius_m": 520.0,
+    },
+}
+
+
+def get_citizen_intake_channel(site_id: str) -> str:
+    """Return canonical jurisdiction intake channel label for site_id."""
+    get_site_telemetry_profile(site_id)
+    return SITE_CITIZEN_CHANNELS.get(site_id, "FIELD REPORT")
+
+
+def normalize_citizen_channel(site_id: str, raw_channel: str | None) -> str:
+    """Normalize custom or default channel_source into a clean canonical label."""
+    canonical = get_citizen_intake_channel(site_id)
+    if not raw_channel or not raw_channel.strip():
+        return canonical
+    cleaned = sanitize_text(" ".join(raw_channel.split())).text.strip()
+    lower = cleaned.lower()
+    if "madinati" in lower or "rta" in lower or "dubai" in lower:
+        return "RTA MADINATI"
+    if "112" in lower or "erss" in lower or "district" in lower:
+        return "ERSS DIAL-112"
+    if "pit" in lower or "haul" in lower or "tablet" in lower or "radio" in lower:
+        return "PIT RADIO"
+    return cleaned.upper()[:64]
+
+
+def run_ingest_citizen_report(
+    *,
+    site_id: str,
+    coord: GeoJsonLngLat,
+    sanitized_report: str,
+    channel_source: str | None = None,
+    source_mode: str = "manual",
+    radius_m: float = 100.0,
+    reporter_contact_redacted: bool = False,
+    pii_redactions_count: int = 0,
+    report_id: str | None = None,
+) -> tuple[dict[str, Any], ToolTraceRecord]:
+    """Snap a sanitized citizen field report to the site road graph with timing trace."""
+    t0 = time.perf_counter()
+    channel = normalize_citizen_channel(site_id, channel_source)
+    snapped_coord = snap_coordinate_to_road_network(site_id, float(coord[0]), float(coord[1]))
+    safe_summary = sanitize_text(" ".join(sanitized_report.split())).text
+    rid = report_id or f"CR-{uuid4().hex[:6].upper()}"
+    clean_mode = "auto_feed" if source_mode == "auto_feed" else "manual"
+
+    record: dict[str, Any] = {
+        "report_id": rid,
+        "site_id": site_id,
+        "channel_source": channel,
+        "source_mode": clean_mode,
+        "coord": (round(float(coord[0]), 6), round(float(coord[1]), 6)),
+        "snapped_coord": snapped_coord,
+        "radius_m": round(float(radius_m), 1),
+        "sanitized_report": safe_summary,
+        "reporter_contact_redacted": bool(reporter_contact_redacted),
+        "pii_redactions_count": max(0, int(pii_redactions_count)),
+        "corridor_impacted": False,
+        "distance_to_route_m": 0.0,
+        "invalidated_edges_count": 0,
+        "impacted_road_names": [],
+        "status_label": "PENDING CORRIDOR CHECK",
+        "reported_at": datetime.now(timezone.utc).isoformat(),
+    }
+    latency_ms = _measured_latency_ms(t0)
+    trace = _sanitized_trace(
+        tool_name="ingest_citizen_report",
+        args_summary=(
+            f"site_id={site_id}, channel={channel}, mode={clean_mode}, "
+            f"coord=[{coord[0]:.5f}, {coord[1]:.5f}]"
+        ),
+        result_summary=(
+            f"report_id={rid}, snapped=[{snapped_coord[0]:.5f}, {snapped_coord[1]:.5f}], "
+            f"pii_redacted={pii_redactions_count}"
+        ),
+        latency_ms=latency_ms,
+    )
+    return record, trace
+
+
+def run_validate_corridor_impact(
+    *,
+    site_id: str,
+    report_record: dict[str, Any],
+    active_route_coords: Sequence[GeoJsonLngLat] | None = None,
+) -> tuple[dict[str, Any], ToolTraceRecord]:
+    """Validate whether a snapped field report intersects the active rescue corridor."""
+    t0 = time.perf_counter()
+    raw_coord = report_record["coord"]
+    snapped_coord = report_record["snapped_coord"]
+    radius_m = float(report_record.get("radius_m", 100.0))
+
+    route_pts = list(active_route_coords or [])
+    if route_pts:
+        raw_dist = point_to_route_distance_m(float(raw_coord[0]), float(raw_coord[1]), route_pts)
+        snap_dist = point_to_route_distance_m(
+            float(snapped_coord[0]), float(snapped_coord[1]), route_pts
+        )
+        dist_m = round(min(raw_dist, snap_dist), 2)
+        impact_threshold_m = max(radius_m + 35.0, 140.0)
+        corridor_impacted = dist_m <= impact_threshold_m
+    else:
+        dist_m = 0.0
+        corridor_impacted = False
+
+    inv_res = invalidate_edges_near(
+        site_id=site_id,
+        lng=float(raw_coord[0]),
+        lat=float(raw_coord[1]),
+        radius_m=radius_m,
+    )
+    if not route_pts:
+        corridor_impacted = inv_res.invalidated_edges_count > 0
+
+    road_names: list[str] = []
+    for edge in inv_res.invalidated_edges:
+        r_name = edge.road_name.strip()
+        if r_name and r_name not in road_names:
+            road_names.append(r_name)
+        if len(road_names) >= 4:
+            break
+
+    status_label = (
+        "CORRIDOR IMPACTED"
+        if corridor_impacted
+        else "MONITORED (NO CORRIDOR IMPACT)"
+    )
+    finalized = dict(report_record)
+    finalized["corridor_impacted"] = corridor_impacted
+    finalized["distance_to_route_m"] = dist_m if math.isfinite(dist_m) else 9999.0
+    finalized["invalidated_edges_count"] = (
+        inv_res.invalidated_edges_count if corridor_impacted else 0
+    )
+    finalized["impacted_road_names"] = road_names
+    finalized["status_label"] = status_label
+
+    latency_ms = _measured_latency_ms(t0)
+    trace = _sanitized_trace(
+        tool_name="validate_corridor_impact",
+        args_summary=(
+            f"site_id={site_id}, report_id={report_record.get('report_id', '')}, "
+            f"radius_m={radius_m:.1f}"
+        ),
+        result_summary=(
+            f"impacted={corridor_impacted}, status={status_label}, "
+            f"dist_m={finalized['distance_to_route_m']:.1f}, "
+            f"invalidated_edges={finalized['invalidated_edges_count']}"
+        ),
+        latency_ms=latency_ms,
+    )
+    return finalized, trace
+
+
+def _interpolate_route_coord(
+    coords: Sequence[GeoJsonLngLat],
+    target_fraction: float,
+) -> GeoJsonLngLat:
+    """Sample a GeoJSON [lng, lat] point along cumulative polyline arc length."""
+    if not coords:
+        return (0.0, 0.0)
+    if len(coords) == 1:
+        return (round(float(coords[0][0]), 6), round(float(coords[0][1]), 6))
+
+    cum_dists = [0.0]
+    for idx in range(len(coords) - 1):
+        seg = haversine_m(
+            coords[idx][0], coords[idx][1], coords[idx + 1][0], coords[idx + 1][1]
+        )
+        cum_dists.append(cum_dists[-1] + seg)
+    total_m = cum_dists[-1]
+    if total_m <= 1e-6:
+        mid = coords[min(len(coords) - 1, max(0, int(len(coords) * target_fraction)))]
+        return (round(float(mid[0]), 6), round(float(mid[1]), 6))
+
+    target_m = max(0.0, min(total_m, total_m * target_fraction))
+    for idx in range(len(cum_dists) - 1):
+        if cum_dists[idx] <= target_m <= cum_dists[idx + 1]:
+            span = cum_dists[idx + 1] - cum_dists[idx]
+            local_t = (target_m - cum_dists[idx]) / span if span > 1e-6 else 0.0
+            lng = coords[idx][0] + (coords[idx + 1][0] - coords[idx][0]) * local_t
+            lat = coords[idx][1] + (coords[idx + 1][1] - coords[idx][1]) * local_t
+            return (round(float(lng), 6), round(float(lat), 6))
+
+    last = coords[-1]
+    return (round(float(last[0]), 6), round(float(last[1]), 6))
+
+
+def run_compute_route_lac_sectors(
+    *,
+    site_id: str,
+    route_coords: Sequence[GeoJsonLngLat],
+) -> tuple[list[dict[str, Any]], ToolTraceRecord]:
+    """Partition solved route geometry into 2-4 Telecom LAC sectors + junction checkpoints."""
+    t0 = time.perf_counter()
+    get_site_telemetry_profile(site_id)
+    lac_cfg = SITE_LAC_PROFILES.get(site_id, SITE_LAC_PROFILES["dubai-metro-blue"])
+    coords = list(route_coords)
+
+    total_m = 0.0
+    for idx in range(len(coords) - 1):
+        total_m += haversine_m(
+            coords[idx][0], coords[idx][1], coords[idx + 1][0], coords[idx + 1][1]
+        )
+    total_km = total_m / 1000.0
+    sector_count = 4 if total_km > 8.0 else (3 if total_km > 3.5 else 2)
+
+    sectors: list[dict[str, Any]] = []
+    names = list(lac_cfg["sector_names"])
+    base_radius = float(lac_cfg["radius_m"])
+    for idx in range(sector_count):
+        frac_center = (idx + 0.5) / sector_count
+        frac_junction = min(0.95, (idx + 0.72) / sector_count)
+        center_coord = _interpolate_route_coord(coords, frac_center)
+        junction_coord = _interpolate_route_coord(coords, frac_junction)
+        sec_num = idx + 1
+        sectors.append(
+            {
+                "sector_id": f"SEC-{sec_num}",
+                "lac_code": f"{lac_cfg['lac_prefix']}-{sec_num:02d}",
+                "cell_id": f"{lac_cfg['cell_prefix']}-{100 + sec_num}",
+                "sector_name": names[idx] if idx < len(names) else f"Corridor Sector {sec_num}",
+                "center_coord": center_coord,
+                "radius_m": round(base_radius, 1),
+                "junction_coord": junction_coord,
+            }
+        )
+
+    latency_ms = _measured_latency_ms(t0)
+    trace = _sanitized_trace(
+        tool_name="compute_route_lac_sectors",
+        args_summary=f"site_id={site_id}, vertices={len(coords)}, length_km={total_km:.2f}",
+        result_summary=(
+            f"sectors={len(sectors)}: " + ", ".join(s["lac_code"] for s in sectors)
+        ),
+        latency_ms=latency_ms,
+    )
+    return sectors, trace
+
+
+def run_dispatch_corridor_clearance(
+    *,
+    site_id: str,
+    responder_unit: str,
+    route_id: str,
+    lac_sectors: Sequence[dict[str, Any]],
+) -> tuple[dict[str, Any], ToolTraceRecord]:
+    """Generate jurisdiction-authentic LAC, ITS/SACHET/TETRA clearance broadcasts."""
+    t0 = time.perf_counter()
+    profile = get_site_telemetry_profile(site_id)
+    sectors = [dict(s) for s in lac_sectors]
+    lac_list = ", ".join(str(s["lac_code"]) for s in sectors) or "LAC-LOCAL-01"
+    sector_count = len(sectors)
+    clean_unit = sanitize_text(responder_unit).text or profile.backup_unit_label
+
+    if site_id == "dubai-metro-blue":
+        channels = [
+            {
+                "channel_id": "TELECOM_LAC",
+                "agency": "Telecom LAC Motorist Broadcast",
+                "protocol": "UAE Federal Decree-Law No. 14/2024 Priority",
+                "target_scope": f"{sector_count} sector(s) ({lac_list})",
+                "message": (
+                    f"GIVE WAY — Emergency Unit {clean_unit} inbound on {route_id}. Clear left lane."
+                ),
+                "status": "DISPATCHED",
+            },
+            {
+                "channel_id": "RTA_ITS",
+                "agency": "RTA ITS Green-Wave Preemption",
+                "protocol": "SCATS Signal Override",
+                "target_scope": f"{sector_count} signalized junction checkpoint(s)",
+                "message": f"Locked priority green phase ahead of {clean_unit}.",
+                "status": "ACTIVE",
+            },
+            {
+                "channel_id": "RTA_VMS",
+                "agency": "RTA VMS Highway Gantries",
+                "protocol": "Dynamic Overhead Messaging",
+                "target_scope": "Festival City / Ras Al Khor / Nad Al Hamar gantries",
+                "message": "EMERGENCY VEHICLE APPROACHING — CLEAR PRIORITY CORRIDOR.",
+                "status": "DISPATCHED",
+            },
+            {
+                "channel_id": "DUBAI_POLICE_DCAS",
+                "agency": "Dubai Police / DCAS In-Car FM Alert",
+                "protocol": "RDS Emergency Break-In",
+                "target_scope": "Ras Al Khor & Creek corridor receivers",
+                "message": f"Yield right-of-way for DCD/RTA rescue transit ({clean_unit}).",
+                "status": "DISPATCHED",
+            },
+        ]
+    elif site_id == "flood-response":
+        channels = [
+            {
+                "channel_id": "NDMA_SACHET_LAC",
+                "agency": "NDMA SACHET (CAP) Telecom LAC",
+                "protocol": "Common Alerting Protocol Cell Broadcast",
+                "target_scope": f"{sector_count} valley sector(s) ({lac_list})",
+                "message": (
+                    f"GLACIAL SURGE EVACUATION — Keep Chungthang corridor clear for {clean_unit}."
+                ),
+                "status": "DISPATCHED",
+            },
+            {
+                "channel_id": "ERSS_DIAL_112",
+                "agency": "ERSS Dial-112 / Sikkim Traffic Police",
+                "protocol": "Highway Convoy Right-of-Way",
+                "target_scope": f"{sector_count} valley control checkpoint(s)",
+                "message": f"Hold opposing hillside civilian traffic ahead of {clean_unit}.",
+                "status": "ACTIVE",
+            },
+            {
+                "channel_id": "DDMA_VALLEY_PA",
+                "agency": "DDMA Valley PA & Siren Beacons",
+                "protocol": "District Disaster Public Warning",
+                "target_scope": "Chungthang Dam Staging & Spillway Approach",
+                "message": "High-ground clearance siren & bank evacuation warning active.",
+                "status": "DISPATCHED",
+            },
+        ]
+    else:
+        channels = [
+            {
+                "channel_id": "MINE_VHF_TETRA",
+                "agency": "Mine VHF/TETRA Haulage Dispatch",
+                "protocol": "Pit Radio Emergency Halt Order",
+                "target_scope": f"{sector_count} haulage ramp zone(s)",
+                "message": (
+                    f"ALL HAUL TRUCKS HALT & PULL CLEAR — Right-of-way granted to {clean_unit}."
+                ),
+                "status": "ACTIVE",
+            },
+            {
+                "channel_id": "DGMS_MINE_CONTROL",
+                "agency": "DGMS Pit Siren & Bench Control",
+                "protocol": "Statutory Metalliferous Emergency Code",
+                "target_scope": "Sandur Open-Cast Pit & Sector S4 Bench",
+                "message": "Emergency siren active; lock heavy blasting & grade access.",
+                "status": "DISPATCHED",
+            },
+            {
+                "channel_id": "BALLARI_POLICE_LAC",
+                "agency": "Ballari Police / Telecom LAC Broadcast",
+                "protocol": "Approach Road Cell-Sector Alert",
+                "target_scope": f"{sector_count} sector(s) ({lac_list})",
+                "message": f"Clear Sandur public approach corridor for {clean_unit}.",
+                "status": "DISPATCHED",
+            },
+        ]
+
+    clearance_id = f"CLR-{uuid4().hex[:6].upper()}"
+    preemptions_count = max(1, sector_count)
+    summary = (
+        f"[{profile.authority}] Propagated {len(channels)} clearance channel(s) across "
+        f"{sector_count} Telecom LAC sector(s) ({lac_list}) for {clean_unit}."
+    )
+    record: dict[str, Any] = {
+        "clearance_id": clearance_id,
+        "site_id": site_id,
+        "authority": profile.authority,
+        "responder_unit": clean_unit,
+        "route_id": route_id,
+        "lac_sectors": sectors,
+        "clearance_channels": channels,
+        "signal_preemptions_count": preemptions_count,
+        "summary": summary,
+        "dispatched_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    latency_ms = _measured_latency_ms(t0)
+    trace = _sanitized_trace(
+        tool_name="dispatch_corridor_clearance",
+        args_summary=(
+            f"site_id={site_id}, responder={clean_unit}, sectors={sector_count}, route_id={route_id}"
+        ),
+        result_summary=(
+            f"clearance_id={clearance_id}, channels={len(channels)}, preemptions={preemptions_count}"
+        ),
+        latency_ms=latency_ms,
+    )
+    return record, trace
+
+
 @tool("query_exposed_personnel")
 def query_exposed_personnel(
     site_id: str,
@@ -918,9 +1427,78 @@ def query_available_fleet(
     }
 
 
+@tool("ingest_citizen_report")
+def ingest_citizen_report(
+    site_id: str,
+    lng: float,
+    lat: float,
+    sanitized_report: str,
+    channel_source: str | None = None,
+    radius_m: float = 100.0,
+) -> dict[str, Any]:
+    """Snap a PII-sanitized citizen/operator road obstruction report to the road graph."""
+    record, _trace = run_ingest_citizen_report(
+        site_id=site_id,
+        coord=(lng, lat),
+        sanitized_report=sanitized_report,
+        channel_source=channel_source,
+        radius_m=radius_m,
+    )
+    return record
+
+
+@tool("validate_corridor_impact")
+def validate_corridor_impact(
+    site_id: str,
+    report_record: dict[str, Any],
+    active_route_coords: list[GeoJsonLngLat] | None = None,
+) -> dict[str, Any]:
+    """Check distance of snapped citizen report to active route and invalidate impacted edges."""
+    validated, _trace = run_validate_corridor_impact(
+        site_id=site_id,
+        report_record=report_record,
+        active_route_coords=active_route_coords,
+    )
+    return validated
+
+
+@tool("compute_route_lac_sectors")
+def compute_route_lac_sectors(
+    site_id: str,
+    route_coords: list[GeoJsonLngLat],
+) -> list[dict[str, Any]]:
+    """Compute sequential Telecom LAC sectors and signal checkpoints along approved route."""
+    sectors, _trace = run_compute_route_lac_sectors(
+        site_id=site_id,
+        route_coords=route_coords,
+    )
+    return sectors
+
+
+@tool("dispatch_corridor_clearance")
+def dispatch_corridor_clearance(
+    site_id: str,
+    responder_unit: str,
+    route_id: str,
+    lac_sectors: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Dispatch jurisdiction-specific LAC, ITS/SACHET/TETRA priority corridor clearance."""
+    clearance, _trace = run_dispatch_corridor_clearance(
+        site_id=site_id,
+        responder_unit=responder_unit,
+        route_id=route_id,
+        lac_sectors=lac_sectors,
+    )
+    return clearance
+
+
 ALL_AGENT_TOOLS = [
     query_exposed_personnel,
     query_available_fleet,
+    ingest_citizen_report,
+    validate_corridor_impact,
     invalidate_edges_near_tool,
     compute_route_tool,
+    compute_route_lac_sectors,
+    dispatch_corridor_clearance,
 ]

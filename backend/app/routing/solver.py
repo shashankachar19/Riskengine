@@ -487,6 +487,35 @@ def invalidate_edges_near(
     )
 
 
+def snap_coordinate_to_road_network(
+    site_id: str,
+    lng: float,
+    lat: float,
+) -> GeoJsonLngLat:
+    """Snap a GeoJSON [lng, lat] point to the nearest road segment or connected node."""
+    index = _get_site_index(site_id)
+    matched, snapped_pt = _find_edges_within_radius(index, lng, lat, radius_m=500.0)
+    if matched:
+        return (round(float(snapped_pt[0]), 6), round(float(snapped_pt[1]), 6))
+    nearest_node = _snap_to_main_component(index, lng, lat)
+    node_data = index.graph.nodes[nearest_node]
+    return (round(float(node_data["x"]), 6), round(float(node_data["y"]), 6))
+
+
+def point_to_route_distance_m(
+    lng: float,
+    lat: float,
+    route_coords: Sequence[GeoJsonLngLat],
+) -> float:
+    """Return minimum Haversine distance in meters from [lng, lat] to a route polyline."""
+    if not route_coords:
+        return float("inf")
+    if len(route_coords) == 1:
+        return round(haversine_m(lng, lat, route_coords[0][0], route_coords[0][1]), 2)
+    dist_m, _closest = _point_to_polyline_distance_m(lng, lat, tuple(route_coords))
+    return round(float(dist_m), 2)
+
+
 def _build_aerial_corridor(
     site_id: str,
     origin_lnglat: GeoJsonLngLat,

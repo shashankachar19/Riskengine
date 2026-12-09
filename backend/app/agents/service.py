@@ -19,9 +19,12 @@ from backend.app.agents.graph import (
     reset_checkpointer,
 )
 from backend.app.agents.tools import (
+    build_operational_timeline,
     build_site_fleet_states,
     get_site_telemetry_profile,
     run_compute_route,
+    run_ingest_citizen_report,
+    run_validate_corridor_impact,
 )
 from backend.app.db.repository import IncidentRepository
 from backend.app.db.session import get_session_factory
@@ -29,6 +32,7 @@ from backend.app.routing.sites import SITE_CONFIGS
 from backend.app.routing.solver import UnknownSiteError
 from backend.app.schemas.incidents import (
     AuditReportResponse,
+    CitizenReportRequest,
     CreateIncidentRequest,
     IncidentStateResponse,
     InjectBlockageRequest,
@@ -38,11 +42,14 @@ from backend.app.schemas.incidents import (
     TriggerIncidentRequest,
 )
 from backend.app.schemas.protocol import (
+    AgentThoughtEvent,
+    CitizenReportIngestedEvent,
     GeoJsonLngLat,
     HitlDecisionType,
     HitlRequiredEvent,
     PrimaryVsAlternateDelta,
     RISK_ENGINE_EVENT_ADAPTER,
+    ToolCallEvent,
 )
 from backend.app.security.sanitizer import sanitize_commander_note, sanitize_payload, sanitize_text
 
@@ -124,6 +131,8 @@ class IncidentRecord:
     excluded_units: list[str] = field(default_factory=list)
     avoided_corridors: list[str] = field(default_factory=list)
     operational_timeline: list[dict[str, Any]] = field(default_factory=list)
+    citizen_reports: list[dict[str, Any]] = field(default_factory=list)
+    corridor_clearance: dict[str, Any] | None = None
     audit_id: str | None = None
     resolution: dict[str, Any] | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -258,6 +267,8 @@ class IncidentOrchestrator:
             ),
             avoided_corridors=list(bundle.get("avoided_corridors") or []),
             operational_timeline=list(bundle.get("operational_timeline") or []),
+            citizen_reports=list(bundle.get("citizen_reports") or []),
+            corridor_clearance=bundle.get("corridor_clearance"),
             audit_id=inc["audit_id"],
             resolution=resolution_payload,
         )
@@ -300,6 +311,8 @@ class IncidentOrchestrator:
             excluded_units=list(record.excluded_units),
             avoided_corridors=list(record.avoided_corridors),
             operational_timeline=list(record.operational_timeline),  # type: ignore[arg-type]
+            citizen_reports=list(record.citizen_reports),  # type: ignore[arg-type]
+            corridor_clearance=record.corridor_clearance,  # type: ignore[arg-type]
             audit_id=record.audit_id,
             resolution=record.resolution,
         )
@@ -426,6 +439,8 @@ class IncidentOrchestrator:
             ),
             avoided_corridors=list(bundle.get("avoided_corridors") or []),
             operational_timeline=list(bundle.get("operational_timeline") or []),
+            citizen_reports=list(bundle.get("citizen_reports") or []),
+            corridor_clearance=bundle.get("corridor_clearance"),
         )
 
     async def _run_graph_stream(
@@ -526,7 +541,17 @@ class IncidentOrchestrator:
             record.pii_redactions_count + extra_redactions,
             int(values.get("pii_redactions_count", 0)) + extra_redactions,
         )
-        record.tool_traces = list(values.get("tool_traces", record.tool_traces))
+        preserved_citizen_traces = [
+            tr
+            for tr in record.tool_traces
+            if tr.get("tool_name") in {"ingest_citizen_report", "validate_corridor_impact"}
+        ]
+        graph_traces = list(values.get("tool_traces", record.tool_traces))
+        merged_traces = list(graph_traces)
+        for ctr in preserved_citizen_traces:
+            if ctr not in merged_traces:
+                merged_traces.insert(0, ctr)
+        record.tool_traces = merged_traces
         record.fleet_manifest = list(values.get("fleet_manifest", record.fleet_manifest))
         record.added_resources = list(values.get("added_resources", record.added_resources))
         record.excluded_units = list(values.get("excluded_units", record.excluded_units))
@@ -536,6 +561,18 @@ class IncidentOrchestrator:
         record.operational_timeline = list(
             values.get("operational_timeline", record.operational_timeline)
         )
+        if values.get("citizen_reports"):
+            merged_reports = list(record.citizen_reports)
+            seen_rids = {str(r.get("report_id", "")) for r in merged_reports if r.get("report_id")}
+            for rep in values.get("citizen_reports") or []:
+                rid = str(rep.get("report_id", ""))
+                if not rid or rid not in seen_rids:
+                    merged_reports.append(dict(rep))
+                    if rid:
+                        seen_rids.add(rid)
+            record.citizen_reports = merged_reports
+        if values.get("corridor_clearance") is not None:
+            record.corridor_clearance = values.get("corridor_clearance")
         record.audit_id = values.get("audit_id", record.audit_id)
         record.resolution = values.get("resolution", record.resolution)
 
@@ -557,6 +594,8 @@ class IncidentOrchestrator:
                 added_resources=record.added_resources,
                 avoided_corridors=record.avoided_corridors,
                 operational_timeline=record.operational_timeline,
+                citizen_reports=record.citizen_reports,
+                corridor_clearance=record.corridor_clearance,
             )
         else:
             repo.update_incident_progress(
@@ -574,6 +613,8 @@ class IncidentOrchestrator:
                 added_resources=record.added_resources,
                 avoided_corridors=record.avoided_corridors,
                 operational_timeline=record.operational_timeline,
+                citizen_reports=record.citizen_reports,
+                corridor_clearance=record.corridor_clearance,
             )
 
         return self._to_response(record)
@@ -622,6 +663,7 @@ class IncidentOrchestrator:
             sensor_reading=sensor_dict,
             blocked_points=blocked_list,
             primary_route=record.primary_route,
+            citizen_reports=list(record.citizen_reports),
         )
         return await self._run_graph_stream(
             record,
@@ -806,6 +848,221 @@ class IncidentOrchestrator:
                     }
                 ),
                 extra_redactions=label_san.redactions_count,
+            )
+
+    async def _emit_and_archive_event(
+        self,
+        record: IncidentRecord,
+        event_model: Any,
+    ) -> dict[str, Any]:
+        """Validate, store, and WebSocket-broadcast an out-of-band orchestrator event."""
+        serialized = RISK_ENGINE_EVENT_ADAPTER.validate_python(
+            event_model.model_dump(mode="json")
+        ).model_dump(mode="json")
+        record.events.append(serialized)
+        await self.ws_manager.broadcast(record.incident_id, serialized)
+        return serialized
+
+    async def submit_citizen_report(
+        self,
+        incident_id: str,
+        payload: CitizenReportRequest,
+        *,
+        tenant_id: str,
+    ) -> IncidentStateResponse:
+        """Sanitize citizen/operator report FIRST, check corridor impact, trigger replan only if hit."""
+        record = self._load_or_require_record(incident_id, tenant_id)
+        async with record.lock:
+            if record.status in ("RESOLVED", "FAILED"):
+                raise IncidentConflictError(
+                    f"Cannot ingest citizen report on incident in '{record.status}' state."
+                )
+
+            report_san = sanitize_commander_note(payload.report_text, max_length=600)
+            channel_san = (
+                sanitize_text(payload.channel_source)
+                if payload.channel_source
+                else None
+            )
+            contact_raw = (payload.reporter_contact or "").strip()
+            contact_san = sanitize_text(contact_raw) if contact_raw else None
+            contact_redacted = bool(contact_raw)
+            contact_redactions = (
+                max(1, contact_san.redactions_count)
+                if contact_redacted and contact_san is not None
+                else 0
+            )
+            total_redactions = (
+                report_san.redactions_count
+                + (channel_san.redactions_count if channel_san else 0)
+                + contact_redactions
+            )
+            sanitized_summary = report_san.text or "Reported corridor obstruction."
+
+            repo = self._repository()
+            ingest_rec, ingest_trace = run_ingest_citizen_report(
+                site_id=record.site_id,
+                coord=payload.coord,
+                sanitized_report=sanitized_summary,
+                channel_source=channel_san.text if channel_san else None,
+                source_mode=payload.source_mode,
+                radius_m=payload.radius_m,
+                reporter_contact_redacted=contact_redacted,
+                pii_redactions_count=total_redactions,
+            )
+
+            active_route = record.alternate_route or record.primary_route or {}
+            active_coords = [
+                (float(pt[0]), float(pt[1]))
+                for pt in (active_route.get("coordinates") or [])
+            ]
+            final_report, impact_trace = run_validate_corridor_impact(
+                site_id=record.site_id,
+                report_record=ingest_rec,
+                active_route_coords=active_coords,
+            )
+
+            await self._emit_and_archive_event(
+                record,
+                AgentThoughtEvent(
+                    incident_id=record.incident_id,
+                    agent_name="CitizenIntel",
+                    step="citizen_report_ingested",
+                    summary=(
+                        f"{final_report['channel_source']}: {final_report['sanitized_report']} "
+                        f"-> {final_report['status_label']} "
+                        f"({final_report['invalidated_edges_count']} edge(s) impacted)."
+                    ),
+                ),
+            )
+
+            for tr in (ingest_trace, impact_trace):
+                tr_dict = tr.to_dict()
+                record.tool_traces.append(tr_dict)
+                repo.record_tool_trace(
+                    incident_id=record.incident_id,
+                    tenant_id=record.tenant_id,
+                    agent_name="CitizenIntel",
+                    tool_name=tr.tool_name,
+                    args_summary=tr.args_summary,
+                    result_summary=tr.result_summary,
+                    latency_ms=tr.latency_ms,
+                )
+                await self._emit_and_archive_event(
+                    record,
+                    ToolCallEvent(
+                        incident_id=record.incident_id,
+                        agent_name="CitizenIntel",
+                        tool_name=tr.tool_name,
+                        args_summary=tr.args_summary,
+                        result_summary=tr.result_summary,
+                        latency_ms=tr.latency_ms,
+                    ),
+                )
+
+            repo.record_telemetry_event(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                sensor_id=f"CITIZEN-{final_report['channel_source'].replace(' ', '-')}",
+                metric_name="citizen_corridor_impact_m",
+                value=float(final_report["distance_to_route_m"]),
+                unit="m",
+                threshold=float(payload.radius_m),
+                breached=bool(final_report["corridor_impacted"]),
+            )
+
+            record.citizen_reports.append(final_report)
+            record.pii_redactions_count += total_redactions
+
+            if active_route:
+                profile = get_site_telemetry_profile(record.site_id)
+                route_mode_val = "aerial" if active_route.get("mode") == "aerial" else "ground"
+                proposal = record.proposal or {}
+                unit_label = str(proposal.get("responder_unit_label") or profile.backup_unit_label)
+                record.operational_timeline = build_operational_timeline(
+                    site_id=record.site_id,
+                    sensor_id=profile.sensor_id,
+                    reading_value=profile.default_reading,
+                    threshold_value=profile.threshold_value,
+                    unit=profile.unit,
+                    exposed_crew_count=record.exposed_crew_count,
+                    route_label=str(active_route.get("route_label", "ACTIVE CORRIDOR")),
+                    distance_km=float(active_route.get("distance_km", 0.0)),
+                    route_eta_seconds=float(active_route.get("eta_seconds", 0.0)),
+                    route_mode=route_mode_val,
+                    unit_label=unit_label,
+                    unit_capacity=6,
+                    replan_count=record.replan_count,
+                    status=record.status,
+                    tool_traces=record.tool_traces,
+                    citizen_reports=record.citizen_reports,
+                    corridor_clearance=record.corridor_clearance,
+                )
+
+            await self._emit_and_archive_event(
+                record,
+                CitizenReportIngestedEvent(
+                    incident_id=record.incident_id,
+                    report=final_report,  # type: ignore[arg-type]
+                    operational_timeline=record.operational_timeline,  # type: ignore[arg-type]
+                ),
+            )
+
+            repo.update_incident_progress(
+                incident_id=record.incident_id,
+                tenant_id=record.tenant_id,
+                status=record.status,
+                pii_redactions_count=record.pii_redactions_count,
+                operational_timeline=record.operational_timeline,
+                citizen_reports=record.citizen_reports,
+            )
+
+            # Guardrail 1: If reported pin does NOT impact active corridor, monitor cleanly without HITL churn.
+            if not final_report["corridor_impacted"]:
+                return self._to_response(record)
+
+            injected_point = {
+                "lng": float(final_report["coord"][0]),
+                "lat": float(final_report["coord"][1]),
+                "radius_m": float(payload.radius_m),
+            }
+
+            if record.status == "OPERATIONAL":
+                from backend.app.schemas.routing import BlockedPointRequest
+
+                return await self._trigger_unlocked(
+                    record,
+                    TriggerIncidentRequest(
+                        blocked_points=[
+                            BlockedPointRequest(
+                                lng=float(final_report["coord"][0]),
+                                lat=float(final_report["coord"][1]),
+                                radius_m=float(payload.radius_m),
+                            )
+                        ]
+                    ),
+                )
+
+            road_hint = (
+                f" ({', '.join(final_report['impacted_road_names'][:2])})"
+                if final_report.get("impacted_road_names")
+                else ""
+            )
+            citizen_note = (
+                f"{final_report['channel_source']} field report{road_hint}: "
+                f"{final_report['sanitized_report']}"
+            )
+            return await self._run_graph_stream(
+                record,
+                Command(
+                    resume={
+                        "decision": "reject_replan",
+                        "commander_note": citizen_note,
+                        "extra_blocked_points": [injected_point],
+                        "extra_citizen_report": final_report,
+                        "extra_tool_traces": [ingest_trace.to_dict(), impact_trace.to_dict()],
+                    }
+                ),
             )
 
 

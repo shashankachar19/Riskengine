@@ -14,6 +14,7 @@ from backend.app.agents.service import (
 from backend.app.routing.solver import UnknownSiteError
 from backend.app.schemas.incidents import (
     AuditReportResponse,
+    CitizenReportRequest,
     CreateIncidentRequest,
     HitlDecisionRequest,
     IncidentStateResponse,
@@ -153,6 +154,28 @@ async def inject_blockage(
     """Inject arbitrary clicked road hazard, recompute bypass, pause at HITL-409."""
     try:
         return await orchestrator.inject_blockage(
+            incident_id,
+            payload,
+            tenant_id=user.tenant_id,
+        )
+    except (
+        IncidentNotFoundError,
+        CrossTenantAccessError,
+        IncidentConflictError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post("/{incident_id}/citizen-reports", response_model=IncidentStateResponse)
+async def submit_citizen_report(
+    incident_id: str,
+    payload: CitizenReportRequest,
+    user: AuthenticatedUser = Depends(require_commander),
+    orchestrator: IncidentOrchestrator = Depends(get_incident_orchestrator),
+) -> IncidentStateResponse:
+    """Submit PII-redacted citizen/operator obstruction report and evaluate corridor impact."""
+    try:
+        return await orchestrator.submit_citizen_report(
             incident_id,
             payload,
             tenant_id=user.tenant_id,

@@ -529,6 +529,7 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     prior_unit_id = _extract_line_field(prompt_text, "prior_unit_id", "")
     prior_unit_label = _extract_line_field(prompt_text, "prior_unit_label", "")
     prior_route_mode = _extract_line_field(prompt_text, "prior_route_mode", "ground")
+    citizen_context = _extract_line_field(prompt_text, "citizen_reports_context", "")
     try:
         replan_count = int(_extract_line_field(prompt_text, "replan_count", "0") or 0)
     except ValueError:
@@ -697,6 +698,9 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
         tactical_summary = (
             f"{tactical_summary} Avoid {', '.join(constraints.avoid_keywords)}."
         )
+
+    if replan_count > 0 and citizen_context and citizen_context.lower() != "none":
+        tactical_summary = f"{tactical_summary} Per {citizen_context[:140]}."
 
     safety_rationale = (
         f"{chosen_name} carries {', '.join(chosen_asset['equipment'][:2])} (capacity {chosen_asset['capacity']}) "

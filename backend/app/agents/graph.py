@@ -34,6 +34,8 @@ from backend.app.agents.tools import (
     is_asset_excluded,
     resolve_responder_for_route,
     run_compute_route,
+    run_compute_route_lac_sectors,
+    run_dispatch_corridor_clearance,
     run_invalidate_edges_near,
     run_query_available_fleet,
     run_query_exposed_personnel,
@@ -47,6 +49,7 @@ from backend.app.routing.solver import (
 )
 from backend.app.schemas.protocol import (
     AgentThoughtEvent,
+    CorridorClearanceDispatchedEvent,
     DispatchConfirmedEvent,
     FleetUpdatedEvent,
     GeoJsonLngLat,
@@ -85,6 +88,8 @@ class HitlResumePayload(BaseModel):
     decision: HitlDecisionType
     commander_note: str = Field(default="")
     extra_blocked_points: list[dict[str, Any]] = Field(default_factory=list)
+    extra_citizen_report: dict[str, Any] | None = None
+    extra_tool_traces: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class IncidentState(TypedDict):
@@ -108,6 +113,8 @@ class IncidentState(TypedDict):
     avoided_corridors: list[str]
     fleet_manifest: list[dict[str, Any]]
     operational_timeline: list[dict[str, Any]]
+    citizen_reports: list[dict[str, Any]]
+    corridor_clearance: dict[str, Any] | None
     selected_unit_id: str | None
     replan_count: int
     hitl_decision: HitlDecisionType | None
@@ -323,6 +330,7 @@ def build_initial_incident_state(
     sensor_reading: dict[str, Any] | None = None,
     blocked_points: list[dict[str, Any]] | None = None,
     primary_route: ComputedRouteResult | dict[str, Any] | None = None,
+    citizen_reports: list[dict[str, Any]] | None = None,
 ) -> IncidentState:
     """Create initial LangGraph IncidentState seeded cleanly for a site."""
     profile = get_site_telemetry_profile(site_id)
@@ -359,6 +367,8 @@ def build_initial_incident_state(
         "avoided_corridors": [],
         "fleet_manifest": build_site_fleet_states(site_id),
         "operational_timeline": [],
+        "citizen_reports": list(citizen_reports or []),
+        "corridor_clearance": None,
         "selected_unit_id": None,
         "replan_count": 0,
         "hitl_decision": None,
@@ -576,6 +586,14 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     sensor = state.get("sensor_reading") or {}
     prior_mode = str(prior_alt.get("mode", "ground")) if prior_alt is not None else "ground"
     replan_count = int(state.get("replan_count", 0))
+    citizen_reports = [dict(r) for r in (state.get("citizen_reports") or [])]
+    impacted_reports = [r for r in citizen_reports if r.get("corridor_impacted")]
+    citizen_context_parts = [
+        f"[{r.get('channel_source', 'FIELD FEED')}] ({r.get('status_label', 'IMPACTED')}): "
+        f"{r.get('sanitized_report', '')}"
+        for r in impacted_reports[-3:]
+    ]
+    citizen_context = "; ".join(citizen_context_parts) if citizen_context_parts else "none"
     prior_route_note = ""
     if prior_alt is not None:
         prior_route_note = (
@@ -604,6 +622,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             f"prior_plan_summary={prior_route_note}",
             f"replan_count={replan_count}",
             f"rejected_corridors_count={len(rejected_route_batches)}",
+            f"citizen_reports_context={citizen_context}",
             f"commander_note={clean_note}",
             f"available_fleet={json.dumps(available_fleet)}",
         ]
@@ -613,8 +632,10 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         schema=TacticalPlanDecision,
         system_prompt=(
             "You are RiskEngine RouteNavigator, an autonomous tactical emergency planner. "
-            "Reason over the site situation, active hazards, available fleet manifest, cumulative "
-            "exclusions, prior rejected corridors, and the commander's free-text directive. "
+            "Reason over the site situation, active hazards, verified citizen/field obstruction reports, "
+            "available fleet manifest, cumulative exclusions, prior rejected corridors, and the commander's "
+            "free-text directive. When citizen_reports_context lists field reports, cite their intake channel "
+            "(e.g. RTA MADINATI, ERSS DIAL-112, PIT RADIO) and obstruction summary directly in tactical_summary. "
             "Choose a valid non-excluded selected_unit_id from available_fleet matching the right "
             "mode_capability (ground, staging, aerial). Put any stuck, broken, grounded, or "
             "unavailable unit IDs referenced by the commander into newly_excluded_unit_ids. "
@@ -854,6 +875,8 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         replan_count=replan_count,
         status="AWAITING_APPROVAL",
         tool_traces=all_traces,
+        citizen_reports=citizen_reports,
+        corridor_clearance=state.get("corridor_clearance"),
     )
 
     _emit_stream_event(
@@ -1019,6 +1042,11 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
     merged_blocks = _normalize_blocked_points(
         [*state.get("blocked_points", []), *parsed.extra_blocked_points]
     )
+    updated_reports = [dict(r) for r in (state.get("citizen_reports") or [])]
+    if parsed.extra_citizen_report is not None:
+        rep_id = str(parsed.extra_citizen_report.get("report_id", ""))
+        if not rep_id or not any(str(r.get("report_id", "")) == rep_id for r in updated_reports):
+            updated_reports.append(dict(parsed.extra_citizen_report))
 
     _emit_stream_event(
         HitlDecisionEvent(
@@ -1086,11 +1114,143 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
         "hitl_decision": "reject_replan",
         "commander_note": note,
         "blocked_points": merged_blocks,
+        "citizen_reports": updated_reports,
         "rejected_routes_edges": updated_rejected_routes,
         "replan_count": next_replans,
         "replan_started_at": time.perf_counter(),
         "pii_redactions_count": note_redactions,
+        "tool_traces": list(parsed.extra_tool_traces),
         "status": "REPLANNING",
+    }
+
+
+async def corridor_clearance_node(state: IncidentState) -> dict[str, Any]:
+    """Automatically compute Telecom LAC sectors & propagate corridor clearance post-HITL."""
+    if state.get("hitl_decision") != "approve":
+        raise PermissionError(
+            "CorridorClearance blocked: Protocol HITL-409 approval is required."
+        )
+
+    incident_id = state["incident_id"]
+    site_id = state["site_id"]
+    profile = get_site_telemetry_profile(site_id)
+    route = state.get("alternate_route") or state.get("primary_route") or {}
+    route_id = str(route.get("route_id", f"route-{site_id}"))
+    route_label = str(route.get("route_label", "APPROVED BYPASS"))
+    route_mode = str(route.get("mode", "ground"))
+    contingency_type = str(route.get("contingency_type", "none"))
+    raw_coords = [
+        (float(pt[0]), float(pt[1]))
+        for pt in (route.get("coordinates") or [state["origin"], state["destination"]])
+    ]
+
+    excluded_units = state.get("excluded_units") or []
+    added_resources = [dict(x) for x in (state.get("added_resources") or [])]
+    selected_uid = str(
+        state.get("selected_unit_id")
+        or (state.get("proposal") or {}).get("selected_unit_id")
+        or ""
+    ).strip()
+    chosen_asset = (
+        find_fleet_asset(site_id, selected_uid, added_resources=added_resources)
+        if selected_uid
+        else None
+    )
+    if chosen_asset is not None and not is_asset_excluded(chosen_asset, excluded_units):
+        unit_label = str(chosen_asset["name"])
+    else:
+        _, unit_label = resolve_responder_for_route(
+            site_id,
+            "aerial" if route_mode == "aerial" else "ground",
+            contingency_type  # type: ignore[arg-type]
+            if contingency_type in ("none", "aerial_fallback", "staging_extraction")
+            else "none",
+            excluded_units=excluded_units,
+        )
+        chosen_asset = find_fleet_asset(
+            site_id,
+            selected_uid or profile.backup_unit_id,
+            added_resources=added_resources,
+        )
+
+    lac_sectors, lac_trace = run_compute_route_lac_sectors(
+        site_id=site_id,
+        route_coords=raw_coords,
+    )
+    _emit_stream_event(
+        ToolCallEvent(
+            incident_id=incident_id,
+            agent_name="CorridorClearance",
+            tool_name=lac_trace.tool_name,
+            args_summary=lac_trace.args_summary,
+            result_summary=lac_trace.result_summary,
+            latency_ms=lac_trace.latency_ms,
+        )
+    )
+
+    clearance_record, dispatch_trace = run_dispatch_corridor_clearance(
+        site_id=site_id,
+        responder_unit=unit_label,
+        route_id=route_id,
+        lac_sectors=lac_sectors,
+    )
+    _emit_stream_event(
+        ToolCallEvent(
+            incident_id=incident_id,
+            agent_name="CorridorClearance",
+            tool_name=dispatch_trace.tool_name,
+            args_summary=dispatch_trace.args_summary,
+            result_summary=dispatch_trace.result_summary,
+            latency_ms=dispatch_trace.latency_ms,
+        )
+    )
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="CorridorClearance",
+            step="corridor_clearance_propagated",
+            summary=str(clearance_record["summary"]),
+        )
+    )
+
+    clearance_traces = [lac_trace.to_dict(), dispatch_trace.to_dict()]
+    all_traces = [*(state.get("tool_traces") or []), *clearance_traces]
+    sensor = state.get("sensor_reading") or {}
+    updated_timeline = build_operational_timeline(
+        site_id=site_id,
+        sensor_id=str(sensor.get("sensor_id", profile.sensor_id)),
+        reading_value=float(sensor.get("reading_value", profile.default_reading)),
+        threshold_value=profile.threshold_value,
+        unit=str(sensor.get("unit", profile.unit)),
+        exposed_crew_count=int(
+            state.get("exposed_crew_count", profile.sector_crew[profile.default_sector])
+        ),
+        route_label=route_label,
+        distance_km=float(route.get("distance_km", 0.0)),
+        route_eta_seconds=float(route.get("eta_seconds", 0.0)),
+        route_mode="aerial" if route_mode == "aerial" else "ground",
+        unit_label=unit_label,
+        unit_capacity=int((chosen_asset or {}).get("capacity", 6)),
+        replan_count=int(state.get("replan_count", 0)),
+        status="RESOLVED",
+        tool_traces=all_traces,
+        citizen_reports=state.get("citizen_reports", []),
+        corridor_clearance=clearance_record,
+    )
+
+    _emit_stream_event(
+        CorridorClearanceDispatchedEvent(
+            incident_id=incident_id,
+            clearance=clearance_record,  # type: ignore[arg-type]
+            operational_timeline=updated_timeline,  # type: ignore[arg-type]
+        )
+    )
+
+    return {
+        "corridor_clearance": clearance_record,
+        "operational_timeline": updated_timeline,
+        "tool_traces": clearance_traces,
     }
 
 
@@ -1171,6 +1331,8 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
         replan_count=int(state.get("replan_count", 0)),
         status="RESOLVED",
         tool_traces=state.get("tool_traces", []),
+        citizen_reports=state.get("citizen_reports", []),
+        corridor_clearance=state.get("corridor_clearance"),
     )
 
     _emit_stream_event(
@@ -1236,12 +1398,13 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
 def build_incident_graph(
     checkpointer: BaseCheckpointSaver[Any] | None = None,
 ) -> Any:
-    """Compile and return the 5-node RiskEngine StateGraph with HITL checkpointing."""
+    """Compile and return the 6-node RiskEngine StateGraph with HITL checkpointing."""
     builder = StateGraph(IncidentState)
     builder.add_node("perception", perception_node)
     builder.add_node("risk_analyst", risk_analyst_node)
     builder.add_node("route_navigator", route_navigator_node)
     builder.add_node("hitl_gate", hitl_gate_node)
+    builder.add_node("corridor_clearance", corridor_clearance_node)
     builder.add_node("dispatcher_and_audit", dispatcher_and_audit_node)
 
     builder.add_edge(START, "perception")
@@ -1252,11 +1415,12 @@ def build_incident_graph(
         "hitl_gate",
         _route_after_hitl,
         {
-            "approve": "dispatcher_and_audit",
+            "approve": "corridor_clearance",
             "replan": "route_navigator",
             "max_replans_exceeded": END,
         },
     )
+    builder.add_edge("corridor_clearance", "dispatcher_and_audit")
     builder.add_edge("dispatcher_and_audit", END)
 
     active_checkpointer = checkpointer or get_checkpointer()
@@ -1271,6 +1435,7 @@ __all__ = [
     "build_initial_incident_state",
     "close_checkpointer",
     "configure_checkpointer_for_settings",
+    "corridor_clearance_node",
     "dispatcher_and_audit_node",
     "get_checkpointer",
     "hitl_gate_node",
