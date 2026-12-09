@@ -6,6 +6,7 @@ import {
   createIncident,
   fetchAuditReport,
   fetchDemoToken,
+  fetchSiteTopology,
   getApiBaseUrl,
   getWsBaseUrl,
   injectBlockage,
@@ -699,5 +700,52 @@ describe('riskEngineApi WebSocket adapter', () => {
     expect((reqInit?.headers as Record<string, string>)['Authorization']).toBe(
       'Bearer jwt-cmd-123'
     );
+  });
+
+  it('fetches GET /api/sites/{site_id}/topology and surfaces HTTP 404 as RiskEngineApiError', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          site_id: 'mine-crisis',
+          bbox: [76.52, 15.06, 76.59, 15.115],
+          center: [76.555, 15.0875],
+          nodes: [{ id: '1', lon: 76.55904, lat: 15.09923 }],
+          edges: [
+            {
+              u: '1',
+              v: '2',
+              coords: [
+                [76.55904, 15.09923],
+                [76.54372, 15.0817],
+              ],
+              length_m: 120.5,
+              highway: 'unclassified',
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(createJsonResponse({ detail: "Unknown site_id 'nope'." }, 404));
+
+    const topo = await fetchSiteTopology('mine-crisis', {
+      apiBaseUrl: 'http://localhost:8000',
+      fetchFn: fetchMock,
+    });
+    expect(topo.site_id).toBe('mine-crisis');
+    expect(topo.nodes).toHaveLength(1);
+    expect(topo.edges[0]?.highway).toBe('unclassified');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'http://localhost:8000/api/sites/mine-crisis/topology'
+    );
+
+    await expect(
+      fetchSiteTopology('nope', {
+        apiBaseUrl: 'http://localhost:8000',
+        fetchFn: fetchMock,
+      })
+    ).rejects.toMatchObject({
+      name: 'RiskEngineApiError',
+      status: 404,
+    });
   });
 });

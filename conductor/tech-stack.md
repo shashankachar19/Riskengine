@@ -11,8 +11,9 @@
 | **UI Framework** | React `^19.3.0`, React DOM `^19.3.0` | Component tree, `SimContext` provider, live state rendering |
 | **Language** | TypeScript `~6.0.2` (`strict: true`) | Shared event contracts matching backend WebSocket/REST schemas |
 | **Build Tool** | Vite `^8.3.0` + `@vitejs/plugin-react` `^6.1.1` | Local HMR (`vite`) & production bundle (`vite build` → `dist/`) |
-| **Styling System** | Tailwind CSS v4 (`@tailwindcss/vite` `^4.3.3`) | Preserve `#F4F1EA` warm light-stone frosted glass Bento layout & safety tokens (`index.css`) |
-| **GIS Map Engine** | Imperative Leaflet (`leaflet` `^1.9.4`, `@types/leaflet` `^1.9.22`) | **No `react-leaflet`**. Direct `L.map`, dark CSS-inverted OSM tiles, `L.divIcon` SVG beacons, interactive click-to-block hazard placement, dynamic polyline rerouting |
+| **Styling System** | Tailwind CSS v4 (`@tailwindcss/vite` `^4.3.3`) | Locked 5-color Dune palette (`#442C1B`, `#E0D0B6`, `#CC9E4C`, `#6B2717`, `#8B9EA5`) in `index.css` |
+| **GIS Map Engine** | Imperative Leaflet (`leaflet` `^1.9.4`, `@types/leaflet` `^1.9.22`) | **No `react-leaflet`**. Direct `L.map`, Esri World Imagery / Dark Gray Canvas tiles, `L.divIcon` SVG beacons, click-to-block hazard placement, dynamic polyline rerouting |
+| **3D Digital Twin (Module 7)** | Procedural Three.js (`three` `^0.187.0`, `@types/three` `^0.187.0`) | Lazy-loaded `Mine3DTwin` scoped exclusively to `mine-crisis`: terraced open-pit terrain, `.graphml` road segments, `OrbitControls`, raycast click-to-block/CitizenIntel, and GPU `.dispose()` cleanup (zero external `.glb` files) |
 | **Motion & Icons** | Framer Motion `^13.4.6`, `lucide-react` `^1.49.0` | UI transitions, HUD controls, paired with `SvgIcons.tsx` custom tactical reticle & vehicles |
 | **Typography** | Google Fonts (`Outfit`, `JetBrains Mono`, `Inter`) | Preserved across UI headers, telemetry HUDs, logs, and compliance PDF exports |
 | **Static Hosting Config** | Netlify (`netlify.toml`, `public/_redirects`) | Frontend static bundle deployment (`dist/` with SPA `200` fallback) |

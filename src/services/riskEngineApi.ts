@@ -8,6 +8,7 @@ import type {
   IncidentStateResponse,
   InjectBlockageRequest,
   RiskEngineEvent,
+  SiteTopologyResponse,
   TriggerIncidentRequest,
 } from '../types/protocol';
 
@@ -350,6 +351,20 @@ export async function fetchAuditReport(
     {
       method: 'GET',
       token,
+    },
+    options
+  );
+}
+
+/** Fetch deduplicated .graphml road network nodes and edges for 2D/3D site rendering. */
+export async function fetchSiteTopology(
+  siteId: string,
+  options?: ApiClientOptions
+): Promise<SiteTopologyResponse> {
+  return apiRequest<SiteTopologyResponse>(
+    `/api/sites/${encodeURIComponent(siteId)}/topology`,
+    {
+      method: 'GET',
     },
     options
   );

@@ -503,3 +503,25 @@ export interface IncidentStateResponse {
   audit_id: string | null;
   resolution: Record<string, unknown> | null;
 }
+
+export interface TopologyNode {
+  id: string;
+  lon: number;
+  lat: number;
+}
+
+export interface TopologyEdge {
+  u: string;
+  v: string;
+  coords: GeoJsonLngLat[];
+  length_m: number;
+  highway: string;
+}
+
+export interface SiteTopologyResponse {
+  site_id: string;
+  bbox: [number, number, number, number];
+  center: GeoJsonLngLat;
+  nodes: TopologyNode[];
+  edges: TopologyEdge[];
+}
