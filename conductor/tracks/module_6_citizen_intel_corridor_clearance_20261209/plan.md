@@ -49,27 +49,28 @@
 
 ## Phase 3: Decoupled Citizen Intake UI, LAC/Preemption Map Layers, Command Logs & Dune Audit PDF (TDD)
 
-- [~] Task: Build Decoupled Auto-Feed Adapter, API Client & Live Store Wiring (`citizenFeedAdapter.ts`, `riskEngineApi.ts`, `SimContext.tsx`)
-  - [ ] Write failing Vitest tests in `src/services/riskEngineApi.test.ts` and `src/utils/citizenFeedAdapter.test.ts` validating `submitCitizenReport` fetch contract, `CITIZEN_REPORT_INGESTED` / `CORRIDOR_CLEARANCE_DISPATCHED` schema handling, and isolated `citizenFeedAdapter` site feeds defaulting `AUTO FEED` to `OFF` (`Red`)
-  - [ ] Create `src/utils/citizenFeedAdapter.ts`, add `submitCitizenReport` to `src/services/riskEngineApi.ts`, and wire `citizenReports`, `corridorClearance`, `autoFeedEnabled`, `submitLiveCitizenReport`, and click-to-pick citizen coordinate mode inside `src/store/SimContext.tsx` (`Green`)
+- [x] Task: Build Decoupled Auto-Feed Adapter, API Client & Live Store Wiring (`citizenFeedAdapter.ts`, `riskEngineApi.ts`, `SimContext.tsx`) [221b669]
+  - [x] Write failing Vitest tests in `src/services/riskEngineApi.test.ts` and `src/utils/citizenFeedAdapter.test.ts` validating `submitCitizenReport` fetch contract, `CITIZEN_REPORT_INGESTED` / `CORRIDOR_CLEARANCE_DISPATCHED` schema handling, and isolated `citizenFeedAdapter` site feeds defaulting `AUTO FEED` to `OFF` (`Red`)
+  - [x] Create `src/utils/citizenFeedAdapter.ts`, add `submitCitizenReport` to `src/services/riskEngineApi.ts`, and wire `citizenReports`, `corridorClearance`, `autoFeedEnabled`, `submitLiveCitizenReport`, and click-to-pick citizen coordinate mode inside `src/store/SimContext.tsx` (`Green`)
 
-- [ ] Task: Render `CITIZEN INTEL` Drawer/Auto-Feed Toggle, Citizen Pins, LAC Rings & Preemption Pulses (`GISMap.tsx`)
-  - [ ] Verify HUD clearance at `1280x580`: anchor `CITIZEN INTEL` pill (`top-[76px] left-2.5`) and `AUTO FEED: OFF | ON` toggle (`top-[108px] left-2.5`, `max-w-[140px]`) clear of `guided-status-banner` (`>= x=166`) and `SlopeDisplacementPanel` below, and register in `hudObstacles`
-  - [ ] Build compact Dune-styled Field Report Popover supporting `Snap Near Route`, `Pick Pin on Map`, report text, optional contact PII input, and channel indicator
-  - [ ] Render **Seal Brown (`#6B2717`)** citizen report markers with Bistre channel tooltips, **Cadet Gray (`#8B9EA5`)** dashed `LAC-*` rings, and **Satin Sheen Gold (`#CC9E4C`)** signal-preemption pulses along the approved corridor (verifying Leaflet layer APIs via Context7 MCP before editing as needed; strictly zero green/emerald/teal/cyan colors)
+- [x] Task: Render `CITIZEN INTEL` Drawer/Auto-Feed Toggle, Citizen Pins, LAC Rings & Preemption Pulses (`GISMap.tsx`) [221b669]
+  - [x] Verify HUD clearance at `1280x580`: anchor `CITIZEN INTEL` pill (`top-[76px] left-2.5`) and `AUTO FEED: OFF | ON` toggle (`top-[108px] left-2.5`, `max-w-[140px]`) clear of `guided-status-banner` (`>= x=166`) and `SlopeDisplacementPanel` below, and register in `hudObstacles`
+  - [x] Build compact Dune-styled Field Report Popover supporting `Snap Near Route`, `Pick Pin on Map`, report text, optional contact PII input, and channel indicator
+  - [x] Render **Seal Brown (`#6B2717`)** citizen report markers with Bistre channel tooltips, **Cadet Gray (`#8B9EA5`)** dashed `LAC-*` rings, and **Satin Sheen Gold (`#CC9E4C`)** signal-preemption pulses along the approved corridor (strictly zero green/emerald/teal/cyan colors)
 
-- [ ] Task: Add `CITIZEN INTEL` / `CORRIDOR CLEARANCE` Cards (`CommandLog.tsx`) & Audit Table (`ImpactReportModal.tsx`)
-  - [ ] Write/extend failing Vitest tests in `src/components/ImpactReportModal.test.ts` checking Citizen Reports + Corridor Clearance Broadcasts tables in `buildAuditReportPrintHtml()` alongside strict zero-green and zero-emoji assertions (`Red`)
-  - [ ] Add structured `CITIZEN INTEL` and `CORRIDOR CLEARANCE` cards in `src/components/CommandLog.tsx` (`LOGS` & `TIMELINE` tabs) and render the **Citizen Intel & Corridor Clearance Broadcasts** section inside `src/components/ImpactReportModal.tsx` modal & print HTML (`Green`)
+- [x] Task: Add `CITIZEN INTEL` / `CORRIDOR CLEARANCE` Cards (`CommandLog.tsx`) & Audit Table (`ImpactReportModal.tsx`) [221b669]
+  - [x] Write/extend failing Vitest tests in `src/components/ImpactReportModal.test.ts` checking Citizen Reports + Corridor Clearance Broadcasts tables in `buildAuditReportPrintHtml()` alongside strict zero-green and zero-emoji assertions (`Red`)
+  - [x] Add structured `CITIZEN INTEL` and `CORRIDOR CLEARANCE` cards in `src/components/CommandLog.tsx` (`LOGS` & `TIMELINE` tabs) and render the **Citizen Intel & Corridor Clearance Broadcasts** section inside `src/components/ImpactReportModal.tsx` modal & print HTML (`Green`)
 
-- [ ] Task: Full-Stack Verification Gates & Playwright `1280x580` Visual/E2E Audit
-  - [ ] Run forbidden-color source grep across `src/` confirming `0` matches for `emerald-`, `green-`, `teal-`, `cyan-`, `#10b981`, `#059669`, `#047857`, `#065f46`, `#34d399`, `#38bdf8`
-  - [ ] Start temporary isolated FastAPI (`LLM_PROVIDER=mock`, temp SQLite DB) + Vite dev server and verify via Playwright MCP at `1280x580` across `dubai-metro-blue` and `flood-response`:
+- [x] Task: Full-Stack Verification Gates & Playwright `1280x580` Visual/E2E Audit [221b669]
+  - [x] Run forbidden-color source grep across `src/` confirming `0` matches for `emerald-`, `green-`, `teal-`, `cyan-`, `#10b981`, `#059669`, `#047857`, `#065f46`, `#34d399`, `#38bdf8`
+  - [x] Start temporary isolated FastAPI (`LLM_PROVIDER=mock`, temp SQLite DB) + Vite dev server and verify via Playwright MCP at `1280x580` across `dubai-metro-blue` and `flood-response`:
     - `OBSERVER` blocked with HTTP `403` on citizen report submission
-    - Manual `CITIZEN INTEL` report with embedded PII (`784-...` / phone) masks PII cleanly, drops Seal Brown pin, invalidates corridor, and triggers `RouteNavigator` bypass + `HITL-409`
-    - `AUTO FEED: OFF | ON` toggle activates & stops cleanly with zero overlap
+    - Manual `CITIZEN INTEL` report with embedded PII (`784-...` / Aadhaar / phone) masks PII cleanly, drops Seal Brown pin, invalidates corridor, and triggers `RouteNavigator` bypass + `HITL-409`
+    - Off-corridor pin renders `MONITORED (NO CORRIDOR IMPACT)` with zero HITL halt
+    - `AUTO FEED: OFF | ON` toggle activates & stops cleanly with zero overlap (`overlaps: []` both open and closed)
     - Commander approval automatically runs `CorridorClearance`, rendering Cadet Gray `LAC-*` rings, Satin Sheen Gold preemption pulses, `CommandLog` cards, Dual-Clock timeline entries, and Audit modal/PDF Citizen & Clearance tables with zero console errors
-  - [ ] Shut down temporary servers cleanly, delete temp DB and `.playwright-mcp/` artifacts, and preserve untracked local files untouched
-  - [ ] Run final exit-0 gates: `.\backend\.venv\Scripts\python.exe -m pytest backend\tests -v`, `npm test -- --run`, `npx --no-install tsc --noEmit`, `npm run build`
+  - [x] Shut down temporary servers cleanly, delete temp DB and `.playwright-mcp/` artifacts, and preserve untracked local files untouched
+  - [x] Run final exit-0 gates: `.\backend\.venv\Scripts\python.exe -m pytest backend\tests -v` (90/90 passed), `npm test -- --run` (27/27 passed), `npx --no-install tsc --noEmit` (0 errors), `npm run build` (0 errors)
 
-- [ ] Task: Phase 3 Verification & Track Sign-Off (Refer to `../../workflow.md`; local commits only on `dubai-mvp`, zero `git push`)
+- [x] Task: Phase 3 Verification & Track Sign-Off [checkpoint: 221b669] (Refer to `../../workflow.md`; local commits only on `dubai-mvp`, zero `git push`)
