@@ -27,29 +27,29 @@
 
 ## Phase 2: `CitizenIntel` & `CorridorClearance` Agents, LangGraph 6-Node Flow & API Route (TDD)
 
-- [ ] Task: Implement Instrumented `CitizenIntel` & `CorridorClearance` Geospatial Tools (`backend/app/agents/tools.py`)
-  - [ ] Write failing tool unit tests in `backend/tests/test_agents.py` asserting:
+- [x] Task: Implement Instrumented `CitizenIntel` & `CorridorClearance` Geospatial Tools (`backend/app/agents/tools.py`) [38feef9]
+  - [x] Write failing tool unit tests in `backend/tests/test_agents.py` asserting:
     - `run_ingest_citizen_report` snaps coordinates onto real `.graphml` road graphs and enforces canonical jurisdiction channels (`RTA MADINATI`, `ERSS DIAL-112`, `PIT RADIO`)
     - `run_validate_corridor_impact` calculates distance to active route polyline, calls `invalidate_edges_near`, and logs `TOOL_CALL` traces
     - `run_compute_route_lac_sectors` partitions real solved routes into `2-4` regional LAC cell sectors + junction checkpoints anchored on route coordinates
     - `run_dispatch_corridor_clearance` produces distinct verified channels for Dubai (`Telecom LAC`, `RTA ITS`, `RTA VMS`, `Dubai Police / DCAS`), Teesta (`NDMA SACHET (CAP)`, `Telecom LAC`, `ERSS Dial-112`, `DDMA`), and Mine (`Mine VHF/TETRA`, `DGMS`, `Ballari Police / Telecom LAC`)
     - `build_operational_timeline` appends CitizenIntel and CorridorClearance `AI_COMPUTE` / `FIELD_OPS` entries (`Red`)
-  - [ ] Implement channel registry, `run_ingest_citizen_report`, `run_validate_corridor_impact`, `run_compute_route_lac_sectors`, `run_dispatch_corridor_clearance`, `@tool` wrappers in `ALL_AGENT_TOOLS`, and timeline builders inside `backend/app/agents/tools.py` (`Green`)
+  - [x] Implement channel registry, `run_ingest_citizen_report`, `run_validate_corridor_impact`, `run_compute_route_lac_sectors`, `run_dispatch_corridor_clearance`, `@tool` wrappers in `ALL_AGENT_TOOLS`, and timeline builders inside `backend/app/agents/tools.py` (`Green`)
 
-- [ ] Task: Wire `corridor_clearance_node` & Citizen State into `StateGraph`, `IncidentOrchestrator`, and `/citizen-reports` Router
-  - [ ] Write failing graph + HTTP API tests in `backend/tests/test_agents.py` and `backend/tests/test_security_and_persistence.py` proving:
+- [x] Task: Wire `corridor_clearance_node` & Citizen State into `StateGraph`, `IncidentOrchestrator`, and `/citizen-reports` Router [38feef9]
+  - [x] Write failing graph + HTTP API tests in `backend/tests/test_agents.py` and `backend/tests/test_security_and_persistence.py` proving:
     - `POST /api/incidents/{id}/citizen-reports` returns `403` for `OBSERVER` and cross-tenant tokens
     - `COMMANDER` citizen submission redacts Emirates ID + Aadhaar + phone PII before DB/WS, invalidates road edges, triggers `RouteNavigator` bypass + `HITL-409`, and emits `CITIZEN_REPORT_INGESTED`
     - Commander `APPROVE` automatically invokes `corridor_clearance_node` -> `dispatcher_and_audit_node` -> `INCIDENT_RESOLVED`, emitting `CORRIDOR_CLEARANCE_DISPATCHED` without any extra endpoint call and blocking pre-approval access (`Red`)
-  - [ ] Add `corridor_clearance_node` to `backend/app/agents/graph.py` (`hitl_gate --approve--> corridor_clearance --> dispatcher_and_audit`), track `citizen_reports` & `corridor_clearance` in `IncidentState`, wire `submit_citizen_report` in `backend/app/agents/service.py`, and add `POST /api/incidents/{incident_id}/citizen-reports` in `backend/app/routers/incidents.py` (`Green`)
+  - [x] Add `corridor_clearance_node` to `backend/app/agents/graph.py` (`hitl_gate --approve--> corridor_clearance --> dispatcher_and_audit`), track `citizen_reports` & `corridor_clearance` in `IncidentState`, wire `submit_citizen_report` in `backend/app/agents/service.py`, and add `POST /api/incidents/{incident_id}/citizen-reports` in `backend/app/routers/incidents.py` (`Green`)
 
-- [ ] Task: Phase 2 Verification & Checkpoint (Refer to `../../workflow.md` — full backend `pytest -v` green across all tests)
+- [x] Task: Phase 2 Verification & Checkpoint [checkpoint: 38feef9] (Refer to `../../workflow.md` — full backend `pytest -v` 90/90 green)
 
 ---
 
 ## Phase 3: Decoupled Citizen Intake UI, LAC/Preemption Map Layers, Command Logs & Dune Audit PDF (TDD)
 
-- [ ] Task: Build Decoupled Auto-Feed Adapter, API Client & Live Store Wiring (`citizenFeedAdapter.ts`, `riskEngineApi.ts`, `SimContext.tsx`)
+- [~] Task: Build Decoupled Auto-Feed Adapter, API Client & Live Store Wiring (`citizenFeedAdapter.ts`, `riskEngineApi.ts`, `SimContext.tsx`)
   - [ ] Write failing Vitest tests in `src/services/riskEngineApi.test.ts` and `src/utils/citizenFeedAdapter.test.ts` validating `submitCitizenReport` fetch contract, `CITIZEN_REPORT_INGESTED` / `CORRIDOR_CLEARANCE_DISPATCHED` schema handling, and isolated `citizenFeedAdapter` site feeds defaulting `AUTO FEED` to `OFF` (`Red`)
   - [ ] Create `src/utils/citizenFeedAdapter.ts`, add `submitCitizenReport` to `src/services/riskEngineApi.ts`, and wire `citizenReports`, `corridorClearance`, `autoFeedEnabled`, `submitLiveCitizenReport`, and click-to-pick citizen coordinate mode inside `src/store/SimContext.tsx` (`Green`)
 
