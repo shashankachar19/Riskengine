@@ -32,6 +32,48 @@ export interface CommanderConstraintsSummary {
 
 export type HitlDecisionType = 'approve' | 'reject_replan';
 
+export type TimelineSource = 'AI_COMPUTE' | 'FIELD_OPS';
+
+export interface OperationalTimelineEntry {
+  phase: string;
+  offset_seconds: number;
+  label: string;
+  detail: string;
+  source: TimelineSource;
+  measured_ai_ms?: number | null;
+}
+
+export type FleetUnitStatus =
+  | 'AVAILABLE'
+  | 'DISPATCHED'
+  | 'STUCK'
+  | 'NEWLY_DEPLOYED';
+
+export type FleetCategory = 'medical' | 'rescue' | 'heavy' | 'aerial';
+
+export type FleetModeCapability = 'ground' | 'staging' | 'aerial';
+
+export interface AddedResourceSpec {
+  name: string;
+  category: FleetCategory;
+  mode_capability: FleetModeCapability;
+  capacity: number;
+  note?: string;
+}
+
+export interface FleetUnitState {
+  unit_id: string;
+  name: string;
+  category: FleetCategory;
+  mode_capability: FleetModeCapability;
+  status: FleetUnitStatus;
+  capacity: number;
+  equipment: string[];
+  base_location: string;
+  added_by_commander?: boolean;
+  reason?: string;
+}
+
 export type IncidentStatus =
   | 'OPERATIONAL'
   | 'AWAITING_APPROVAL'
@@ -52,6 +94,7 @@ export type RiskEngineEventType =
   | 'AGENT_THOUGHT'
   | 'TOOL_CALL'
   | 'ROUTE_COMPUTED'
+  | 'FLEET_UPDATED'
   | 'HITL_REQUIRED'
   | 'HITL_DECISION'
   | 'DISPATCH_CONFIRMED'
@@ -112,6 +155,16 @@ export interface RouteComputedEvent extends BaseProtocolEvent {
   mode: RouteMode;
   blocked_edges_count: number;
   contingency_type?: ContingencyType;
+  operational_timeline?: OperationalTimelineEntry[];
+}
+
+export interface FleetUpdatedEvent extends BaseProtocolEvent {
+  type: 'FLEET_UPDATED';
+  fleet_manifest: FleetUnitState[];
+  excluded_unit_ids: string[];
+  added_resources: AddedResourceSpec[];
+  avoided_corridors: string[];
+  operational_timeline?: OperationalTimelineEntry[];
 }
 
 export interface PrimaryVsAlternateDelta {
@@ -153,6 +206,7 @@ export interface IncidentResolvedEvent extends BaseProtocolEvent {
   audit_id: string;
   workers_accounted: number;
   casualties: number;
+  operational_timeline?: OperationalTimelineEntry[];
 }
 
 export interface ProtocolErrorEvent extends BaseProtocolEvent {
@@ -169,6 +223,7 @@ export type RiskEngineEvent =
   | AgentThoughtEvent
   | ToolCallEvent
   | RouteComputedEvent
+  | FleetUpdatedEvent
   | HitlRequiredEvent
   | HitlDecisionEvent
   | DispatchConfirmedEvent
@@ -267,6 +322,11 @@ export interface AuditReportResponse {
   hitl_decisions: AuditHitlDecisionEntry[];
   pii_redactions_count: number;
   compliance_authority: string;
+  fleet_manifest?: FleetUnitState[];
+  added_resources?: AddedResourceSpec[];
+  excluded_units?: string[];
+  avoided_corridors?: string[];
+  operational_timeline?: OperationalTimelineEntry[];
 }
 
 export interface BlockedPointRequest {
@@ -351,6 +411,11 @@ export interface IncidentStateResponse {
   pii_redactions_count: number;
   tool_traces: ToolTraceResponse[];
   events: Array<RiskEngineEvent | Record<string, unknown>>;
+  fleet_manifest?: FleetUnitState[];
+  added_resources?: AddedResourceSpec[];
+  excluded_units?: string[];
+  avoided_corridors?: string[];
+  operational_timeline?: OperationalTimelineEntry[];
   audit_id: string | null;
   resolution: Record<string, unknown> | null;
 }

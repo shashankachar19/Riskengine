@@ -18,7 +18,11 @@ from backend.app.agents.graph import (
     get_checkpointer,
     reset_checkpointer,
 )
-from backend.app.agents.tools import get_site_telemetry_profile, run_compute_route
+from backend.app.agents.tools import (
+    build_site_fleet_states,
+    get_site_telemetry_profile,
+    run_compute_route,
+)
 from backend.app.db.repository import IncidentRepository
 from backend.app.db.session import get_session_factory
 from backend.app.routing.sites import SITE_CONFIGS
@@ -115,6 +119,11 @@ class IncidentRecord:
     pii_redactions_count: int = 0
     tool_traces: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
+    fleet_manifest: list[dict[str, Any]] = field(default_factory=list)
+    added_resources: list[dict[str, Any]] = field(default_factory=list)
+    excluded_units: list[str] = field(default_factory=list)
+    avoided_corridors: list[str] = field(default_factory=list)
+    operational_timeline: list[dict[str, Any]] = field(default_factory=list)
     audit_id: str | None = None
     resolution: dict[str, Any] | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -237,6 +246,18 @@ class IncidentOrchestrator:
                 for tr in bundle["agent_tool_traces"]
             ],
             events=[],
+            fleet_manifest=list(
+                bundle.get("fleet_manifest")
+                or build_site_fleet_states(inc["site_id"])
+            ),
+            added_resources=list(bundle.get("added_resources") or []),
+            excluded_units=list(
+                ((inc.get("proposal") or {}).get("applied_constraints") or {}).get(
+                    "excluded_unit_ids", []
+                )
+            ),
+            avoided_corridors=list(bundle.get("avoided_corridors") or []),
+            operational_timeline=list(bundle.get("operational_timeline") or []),
             audit_id=inc["audit_id"],
             resolution=resolution_payload,
         )
@@ -274,6 +295,11 @@ class IncidentOrchestrator:
             pii_redactions_count=record.pii_redactions_count,
             tool_traces=traces,
             events=list(record.events),
+            fleet_manifest=list(record.fleet_manifest),  # type: ignore[arg-type]
+            added_resources=list(record.added_resources),  # type: ignore[arg-type]
+            excluded_units=list(record.excluded_units),
+            avoided_corridors=list(record.avoided_corridors),
+            operational_timeline=list(record.operational_timeline),  # type: ignore[arg-type]
             audit_id=record.audit_id,
             resolution=record.resolution,
         )
@@ -321,6 +347,7 @@ class IncidentOrchestrator:
             "contingency_type": primary_res.contingency_type,
         }
         exposed_count = profile.sector_crew[profile.default_sector]
+        initial_fleet = build_site_fleet_states(payload.site_id)
 
         self._repository().create_incident(
             incident_id=incident_id,
@@ -331,6 +358,8 @@ class IncidentOrchestrator:
             destination=list(destination),
             primary_route=primary_dict,
             exposed_crew_count=exposed_count,
+            fleet_manifest=initial_fleet,
+            operational_timeline=[],
         )
 
         record = IncidentRecord(
@@ -342,6 +371,7 @@ class IncidentOrchestrator:
             status="OPERATIONAL",
             primary_route=primary_dict,
             exposed_crew_count=exposed_count,
+            fleet_manifest=initial_fleet,
         )
         self._incidents[incident_id] = record
         return self._to_response(record)
@@ -387,6 +417,15 @@ class IncidentOrchestrator:
                 bundle["incident"]["pii_redactions_count"]
             ),
             compliance_authority=profile.authority,
+            fleet_manifest=list(bundle.get("fleet_manifest") or []),
+            added_resources=list(bundle.get("added_resources") or []),
+            excluded_units=list(
+                ((bundle["incident"].get("proposal") or {}).get("applied_constraints") or {}).get(
+                    "excluded_unit_ids", []
+                )
+            ),
+            avoided_corridors=list(bundle.get("avoided_corridors") or []),
+            operational_timeline=list(bundle.get("operational_timeline") or []),
         )
 
     async def _run_graph_stream(
@@ -488,6 +527,15 @@ class IncidentOrchestrator:
             int(values.get("pii_redactions_count", 0)) + extra_redactions,
         )
         record.tool_traces = list(values.get("tool_traces", record.tool_traces))
+        record.fleet_manifest = list(values.get("fleet_manifest", record.fleet_manifest))
+        record.added_resources = list(values.get("added_resources", record.added_resources))
+        record.excluded_units = list(values.get("excluded_units", record.excluded_units))
+        record.avoided_corridors = list(
+            values.get("avoided_corridors", record.avoided_corridors)
+        )
+        record.operational_timeline = list(
+            values.get("operational_timeline", record.operational_timeline)
+        )
         record.audit_id = values.get("audit_id", record.audit_id)
         record.resolution = values.get("resolution", record.resolution)
 
@@ -505,6 +553,10 @@ class IncidentOrchestrator:
                 alternate_route=record.alternate_route,
                 proposal=record.proposal,
                 commander_note=record.commander_note,
+                fleet_manifest=record.fleet_manifest,
+                added_resources=record.added_resources,
+                avoided_corridors=record.avoided_corridors,
+                operational_timeline=record.operational_timeline,
             )
         else:
             repo.update_incident_progress(
@@ -518,6 +570,10 @@ class IncidentOrchestrator:
                 exposed_crew_count=record.exposed_crew_count,
                 replan_latency_s=float(values.get("replan_latency_s", 0.0001)),
                 pii_redactions_count=record.pii_redactions_count,
+                fleet_manifest=record.fleet_manifest,
+                added_resources=record.added_resources,
+                avoided_corridors=record.avoided_corridors,
+                operational_timeline=record.operational_timeline,
             )
 
         return self._to_response(record)

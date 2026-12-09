@@ -1485,6 +1485,125 @@ def test_live_llm_tactical_decision_and_json_repair_without_regex_override(
     asyncio.run(_run_live_llm_override_check())
 
 
+def test_dual_clock_timeline_and_natural_language_fleet_sync_end_to_end(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Natural-language resource addition + stuck exclusion + avoided corridor sync through DB & WS."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    db_url = f"sqlite:///{(tmp_path / 'fleet_timeline.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import (
+        get_incident_orchestrator,
+        reset_incident_orchestrator,
+    )
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        token = client.post(
+            "/api/auth/demo-token",
+            json={
+                "role": "COMMANDER",
+                "tenant_id": "tenant-dubai-5b",
+                "username": "cmd-5b",
+            },
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        created = client.post(
+            "/api/incidents",
+            json={"site_id": "dubai-metro-blue", "incident_id": "inc-fleet-5b"},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        created_data = created.json()
+        assert len(created_data["fleet_manifest"]) >= 5
+
+        trig = client.post(
+            "/api/incidents/inc-fleet-5b/trigger",
+            json={},
+            headers=headers,
+        )
+        assert trig.status_code == 200
+        trig_data = trig.json()
+        timeline_1 = trig_data["operational_timeline"]
+        assert any(row["source"] == "AI_COMPUTE" and (row["measured_ai_ms"] or 0) > 0 for row in timeline_1)
+        assert any(row["source"] == "FIELD_OPS" and row["measured_ai_ms"] is None for row in timeline_1)
+
+        with client.websocket_connect(f"/ws/incidents/inc-fleet-5b?token={token}") as ws:
+            handshake = ws.receive_json()
+            assert handshake["type"] == "SESSION_READY"
+
+            replan = client.post(
+                "/api/incidents/inc-fleet-5b/hitl",
+                json={
+                    "decision": "reject_replan",
+                    "commander_note": "deploy a mutual-aid rescue bus and mark DCD-2 stuck and avoid Ras Al Khor",
+                },
+                headers=headers,
+            )
+            assert replan.status_code == 200
+            replan_data = replan.json()
+
+            seen_frames: list[dict] = []
+            for _ in range(25):
+                frame = ws.receive_json()
+                RISK_ENGINE_EVENT_ADAPTER.validate_python(frame)
+                seen_frames.append(frame)
+                if frame["type"] == "HITL_REQUIRED":
+                    break
+
+            fleet_frames = [f for f in seen_frames if f["type"] == "FLEET_UPDATED"]
+            assert len(fleet_frames) >= 1
+            latest_fleet = fleet_frames[-1]
+            assert "DCD-2" in latest_fleet["excluded_unit_ids"]
+            assert any("ras al khor" in c.lower() for c in latest_fleet["avoided_corridors"])
+            assert any(
+                "rescue bus" in r["name"].lower() and r["added_by_commander"] is True and r["status"] == "NEWLY_DEPLOYED"
+                for r in latest_fleet["fleet_manifest"]
+            )
+            assert any(
+                tr["tool_name"] == "update_fleet_manifest"
+                for tr in replan_data["tool_traces"]
+            )
+            assert any(u["unit_id"] == "DCD-2" and u["status"] == "STUCK" for u in replan_data["fleet_manifest"])
+            assert any(u["added_by_commander"] for u in replan_data["fleet_manifest"])
+
+            approved = client.post(
+                "/api/incidents/inc-fleet-5b/hitl",
+                json={"decision": "approve", "commander_note": "Confirmed deployment."},
+                headers=headers,
+            )
+            assert approved.status_code == 200
+            approved_data = approved.json()
+            assert approved_data["status"] == "RESOLVED"
+            resolved_timeline = approved_data["operational_timeline"]
+            ai_rows = [r for r in resolved_timeline if r["source"] == "AI_COMPUTE"]
+            field_rows = [r for r in resolved_timeline if r["source"] == "FIELD_OPS"]
+            assert len(ai_rows) >= 2
+            assert len(field_rows) >= 4
+            assert field_rows[-1]["offset_seconds"] > approved_data["alternate_route"]["eta_seconds"]
+
+        # Cold rehydrate from DB + Audit endpoint
+        get_incident_orchestrator()._incidents.clear()
+        audit = client.get("/api/incidents/inc-fleet-5b/audit", headers=headers)
+        assert audit.status_code == 200
+        audit_data = audit.json()
+        assert any(u["unit_id"] == "DCD-2" and u["status"] == "STUCK" for u in audit_data["fleet_manifest"])
+        assert any(u["added_by_commander"] for u in audit_data["fleet_manifest"])
+        assert len(audit_data["operational_timeline"]) == len(resolved_timeline)
+        assert any("ras al khor" in c.lower() for c in audit_data["avoided_corridors"])
+
+
+
 
 
 

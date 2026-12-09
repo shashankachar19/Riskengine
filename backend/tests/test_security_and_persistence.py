@@ -60,7 +60,8 @@ def test_alembic_upgrade_head_creates_all_five_tables_on_sqlite(
 
     engine = create_db_engine(db_url)
     try:
-        table_names = set(inspect(engine).get_table_names())
+        inspector = inspect(engine)
+        table_names = set(inspector.get_table_names())
         assert {
             "tenants",
             "incidents",
@@ -69,6 +70,13 @@ def test_alembic_upgrade_head_creates_all_five_tables_on_sqlite(
             "hitl_decisions",
             "alembic_version",
         }.issubset(table_names)
+        incident_cols = {col["name"] for col in inspector.get_columns("incidents")}
+        assert {
+            "fleet_manifest_json",
+            "added_resources_json",
+            "avoided_corridors_json",
+            "operational_timeline_json",
+        }.issubset(incident_cols)
     finally:
         engine.dispose()
 

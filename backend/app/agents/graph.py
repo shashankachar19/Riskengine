@@ -26,6 +26,8 @@ from backend.app.agents.llm import (
 from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
     SITE_TELEMETRY_PROFILES,
+    build_operational_timeline,
+    build_site_fleet_states,
     find_fleet_asset,
     get_site_telemetry_profile,
     has_available_ground_unit,
@@ -35,6 +37,7 @@ from backend.app.agents.tools import (
     run_invalidate_edges_near,
     run_query_available_fleet,
     run_query_exposed_personnel,
+    run_update_fleet_manifest,
 )
 from backend.app.routing.solver import (
     BlockedPoint,
@@ -45,6 +48,7 @@ from backend.app.routing.solver import (
 from backend.app.schemas.protocol import (
     AgentThoughtEvent,
     DispatchConfirmedEvent,
+    FleetUpdatedEvent,
     GeoJsonLngLat,
     HitlDecisionEvent,
     HitlDecisionType,
@@ -100,6 +104,10 @@ class IncidentState(TypedDict):
     proposal: dict[str, Any] | None
     commander_note: str
     excluded_units: list[str]
+    added_resources: list[dict[str, Any]]
+    avoided_corridors: list[str]
+    fleet_manifest: list[dict[str, Any]]
+    operational_timeline: list[dict[str, Any]]
     selected_unit_id: str | None
     replan_count: int
     hitl_decision: HitlDecisionType | None
@@ -347,6 +355,10 @@ def build_initial_incident_state(
         "proposal": None,
         "commander_note": "",
         "excluded_units": [],
+        "added_resources": [],
+        "avoided_corridors": [],
+        "fleet_manifest": build_site_fleet_states(site_id),
+        "operational_timeline": [],
         "selected_unit_id": None,
         "replan_count": 0,
         "hitl_decision": None,
@@ -521,6 +533,8 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         if route_edges
     ]
     prior_excluded = list(state.get("excluded_units") or [])
+    prior_added = [dict(item) for item in (state.get("added_resources") or [])]
+    prior_avoided = [str(item) for item in (state.get("avoided_corridors") or [])]
     prior_proposal = state.get("proposal") or {}
     prior_alt = state.get("alternate_route")
     prior_unit_id = str(prior_proposal.get("responder_unit_id") or state.get("selected_unit_id") or "").strip()
@@ -545,6 +559,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     available_fleet, fleet_trace = run_query_available_fleet(
         site_id=site_id,
         excluded_unit_ids=prior_excluded,
+        added_resources=prior_added,
     )
     new_traces.append(fleet_trace.to_dict())
     _emit_stream_event(
@@ -603,9 +618,11 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             "Choose a valid non-excluded selected_unit_id from available_fleet matching the right "
             "mode_capability (ground, staging, aerial). Put any stuck, broken, grounded, or "
             "unavailable unit IDs referenced by the commander into newly_excluded_unit_ids. "
+            "If the commander asks to deploy/add extra resources (vans, buses, ambulances, cranes, helicopters), "
+            "populate added_resources using concise flat entries {name, category} (category in medical|rescue|heavy|aerial); leave [] if none. "
             "Set allow_aerial=false if aviation/helicopters are unavailable or forbidden; set "
             "allow_staging_contingency=true when surface staging fallback is required. Set "
-            "avoid_keywords for named roads/corridors to avoid, and force_alternate_corridor=true "
+            "avoid_keywords and avoided_corridors for named roads/corridors to avoid, and force_alternate_corridor=true "
             "when rejecting or bypassing the previous route. Produce 2-4 concise "
             "applied_constraint_badges, an actionable tactical_summary, and a clear safety_rationale."
         ),
@@ -625,25 +642,46 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         )
 
     # Accumulate exclusions while resolving unit names to canonical manifest unit_ids
+    merged_added: list[dict[str, Any]] = []
+    seen_added_names: set[str] = set()
+    for raw_add in [*prior_added, *[r.model_dump() for r in plan.added_resources]]:
+        add_name = " ".join(str(raw_add.get("name", "")).split()).strip()
+        if not add_name:
+            continue
+        add_key = add_name.lower()
+        if add_key in seen_added_names:
+            continue
+        seen_added_names.add(add_key)
+        merged_added.append(dict(raw_add))
+
     merged_excluded: list[str] = []
     seen_excluded_norm: set[str] = set()
     for raw_excl in [*prior_excluded, *plan.newly_excluded_unit_ids]:
-        matched_asset = find_fleet_asset(site_id, str(raw_excl))
+        matched_asset = find_fleet_asset(site_id, str(raw_excl), added_resources=merged_added)
         canonical = matched_asset["unit_id"] if matched_asset else " ".join(str(raw_excl).split()).strip()
         norm_key = re.sub(r"[^a-z0-9]+", " ", canonical.lower()).strip()
         if canonical and norm_key and norm_key not in seen_excluded_norm:
             seen_excluded_norm.add(norm_key)
             merged_excluded.append(canonical)
 
+    merged_avoided: list[str] = []
+    seen_avoided: set[str] = set()
+    for raw_cor in [*prior_avoided, *plan.avoid_keywords, *plan.avoided_corridors]:
+        cor_clean = " ".join(str(raw_cor).split()).strip()
+        cor_key = cor_clean.lower()
+        if cor_clean and cor_key not in seen_avoided:
+            seen_avoided.add(cor_key)
+            merged_avoided.append(cor_clean)
+
     excluded_display_names: list[str] = [
-        (find_fleet_asset(site_id, uid) or {}).get("name", uid)
+        (find_fleet_asset(site_id, uid, added_resources=merged_added) or {}).get("name", uid)
         for uid in merged_excluded
     ]
 
     block_constraints = CommanderConstraints(
         allow_aerial=plan.allow_aerial,
         force_aerial=plan.force_aerial,
-        avoid_keywords=list(plan.avoid_keywords),
+        avoid_keywords=list(merged_avoided),
         contingency_preference=(
             "staging_extraction"
             if plan.allow_staging_contingency or not plan.allow_aerial
@@ -718,7 +756,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         destination=destination,
         blocked_points=blocked_objs,
         allow_aerial_fallback=plan.allow_aerial,
-        avoid_keywords=plan.avoid_keywords,
+        avoid_keywords=merged_avoided,
         allow_staging_contingency=(
             plan.allow_staging_contingency
             or not plan.allow_aerial
@@ -751,6 +789,73 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         )
     )
 
+    # Reconcile LLM's selected unit against physical route mode & non-excluded fleet manifest
+    chosen_asset = find_fleet_asset(site_id, plan.selected_unit_id, added_resources=merged_added)
+    chosen_valid = (
+        chosen_asset is not None
+        and not is_asset_excluded(chosen_asset, merged_excluded)
+    )
+    chosen_cap = chosen_asset["mode_capability"] if chosen_asset else ""
+    if alt_res.mode == "aerial":
+        needs_reconcile = not chosen_valid or chosen_cap != "aerial"
+    elif alt_res.contingency_type == "staging_extraction":
+        needs_reconcile = not chosen_valid or chosen_cap != "staging"
+    else:
+        needs_reconcile = not chosen_valid or chosen_cap == "aerial"
+
+    if needs_reconcile:
+        unit_id, unit_label = resolve_responder_for_route(
+            site_id,
+            alt_res.mode,
+            alt_res.contingency_type,
+            excluded_units=merged_excluded,
+        )
+        chosen_asset = find_fleet_asset(site_id, unit_id, added_resources=merged_added)
+    else:
+        assert chosen_asset is not None
+        unit_id = str(chosen_asset["unit_id"])
+        unit_label = str(chosen_asset["name"])
+
+    fleet_states, fleet_mut_trace = run_update_fleet_manifest(
+        site_id=site_id,
+        excluded_unit_ids=merged_excluded,
+        added_resources=merged_added,
+        selected_unit_id=unit_id,
+        is_dispatched=False,
+    )
+    new_traces.append(fleet_mut_trace.to_dict())
+    _emit_stream_event(
+        ToolCallEvent(
+            incident_id=incident_id,
+            agent_name="RouteNavigator",
+            tool_name=fleet_mut_trace.tool_name,
+            args_summary=fleet_mut_trace.args_summary,
+            result_summary=fleet_mut_trace.result_summary,
+            latency_ms=fleet_mut_trace.latency_ms,
+        )
+    )
+
+    all_traces = [*(state.get("tool_traces") or []), *new_traces]
+    timeline_rows = build_operational_timeline(
+        site_id=site_id,
+        sensor_id=str(sensor.get("sensor_id", profile.sensor_id)),
+        reading_value=float(sensor.get("reading_value", profile.default_reading)),
+        threshold_value=profile.threshold_value,
+        unit=str(sensor.get("unit", profile.unit)),
+        exposed_crew_count=int(
+            state.get("exposed_crew_count", profile.sector_crew[profile.default_sector])
+        ),
+        route_label=alt_res.route_label,
+        distance_km=alt_res.distance_km,
+        route_eta_seconds=alt_res.eta_seconds,
+        route_mode=alt_res.mode,
+        unit_label=unit_label,
+        unit_capacity=int((chosen_asset or {}).get("capacity", 6)),
+        replan_count=replan_count,
+        status="AWAITING_APPROVAL",
+        tool_traces=all_traces,
+    )
+
     _emit_stream_event(
         RouteComputedEvent(
             incident_id=incident_id,
@@ -762,35 +867,20 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             mode=alt_res.mode,
             blocked_edges_count=alt_res.blocked_edges_count,
             contingency_type=alt_res.contingency_type,
+            operational_timeline=timeline_rows,  # type: ignore[arg-type]
         )
     )
 
-    # Reconcile LLM's selected unit against physical route mode & non-excluded fleet manifest
-    chosen_asset = find_fleet_asset(site_id, plan.selected_unit_id)
-    chosen_valid = (
-        chosen_asset is not None
-        and not is_asset_excluded(chosen_asset, merged_excluded)
-    )
-    chosen_cap = chosen_asset["mode_capability"] if chosen_asset else ""
-    if alt_res.mode == "aerial":
-        needs_reconcile = not chosen_valid or chosen_cap != "aerial"
-    elif alt_res.contingency_type == "staging_extraction":
-        needs_reconcile = not chosen_valid or chosen_cap != "staging"
-    else:
-        # On ground bypass, honor LLM choice for any non-excluded ground unit (or staging fallback when no ground remains)
-        needs_reconcile = not chosen_valid or chosen_cap == "aerial"
-
-    if needs_reconcile:
-        unit_id, unit_label = resolve_responder_for_route(
-            site_id,
-            alt_res.mode,
-            alt_res.contingency_type,
-            excluded_units=merged_excluded,
+    _emit_stream_event(
+        FleetUpdatedEvent(
+            incident_id=incident_id,
+            fleet_manifest=fleet_states,  # type: ignore[arg-type]
+            excluded_unit_ids=merged_excluded,
+            added_resources=merged_added,  # type: ignore[arg-type]
+            avoided_corridors=merged_avoided,
+            operational_timeline=timeline_rows,  # type: ignore[arg-type]
         )
-    else:
-        assert chosen_asset is not None
-        unit_id = str(chosen_asset["unit_id"])
-        unit_label = str(chosen_asset["name"])
+    )
 
     primary_dist = float(primary_dict["distance_km"])
     primary_eta = float(primary_dict["eta_seconds"])
@@ -875,6 +965,10 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "alternate_route": _route_result_to_dict(alt_res),
         "alternate_route_edge_keys": [list(edge) for edge in alt_res.edge_keys],
         "excluded_units": merged_excluded,
+        "added_resources": merged_added,
+        "avoided_corridors": merged_avoided,
+        "fleet_manifest": fleet_states,
+        "operational_timeline": timeline_rows,
         "selected_unit_id": unit_id,
         "proposal": proposal_payload,
         "commander_note": clean_note,
@@ -1025,12 +1119,18 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
     route_mode = str(route.get("mode", "ground"))
     contingency_type = str(route.get("contingency_type", "none"))
     excluded_units = state.get("excluded_units") or []
+    added_resources = [dict(x) for x in (state.get("added_resources") or [])]
+    avoided_corridors = [str(x) for x in (state.get("avoided_corridors") or [])]
     selected_uid = str(
         state.get("selected_unit_id")
         or (state.get("proposal") or {}).get("selected_unit_id")
         or ""
     ).strip()
-    chosen_asset = find_fleet_asset(site_id, selected_uid) if selected_uid else None
+    chosen_asset = (
+        find_fleet_asset(site_id, selected_uid, added_resources=added_resources)
+        if selected_uid
+        else None
+    )
     if chosen_asset is not None and not is_asset_excluded(chosen_asset, excluded_units):
         unit_id = str(chosen_asset["unit_id"])
         unit_label = str(chosen_asset["name"])
@@ -1043,6 +1143,46 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
             else "none",
             excluded_units=excluded_units,
         )
+        chosen_asset = find_fleet_asset(site_id, unit_id, added_resources=added_resources)
+
+    final_fleet = build_site_fleet_states(
+        site_id,
+        excluded_unit_ids=excluded_units,
+        added_resources=added_resources,
+        selected_unit_id=unit_id,
+        is_dispatched=True,
+    )
+    sensor = state.get("sensor_reading") or {}
+    final_timeline = build_operational_timeline(
+        site_id=site_id,
+        sensor_id=str(sensor.get("sensor_id", profile.sensor_id)),
+        reading_value=float(sensor.get("reading_value", profile.default_reading)),
+        threshold_value=profile.threshold_value,
+        unit=str(sensor.get("unit", profile.unit)),
+        exposed_crew_count=int(
+            state.get("exposed_crew_count", profile.sector_crew[profile.default_sector])
+        ),
+        route_label=route_label,
+        distance_km=float(route.get("distance_km", 0.0)),
+        route_eta_seconds=float(route.get("eta_seconds", 0.0)),
+        route_mode="aerial" if route_mode == "aerial" else "ground",
+        unit_label=unit_label,
+        unit_capacity=int((chosen_asset or {}).get("capacity", 6)),
+        replan_count=int(state.get("replan_count", 0)),
+        status="RESOLVED",
+        tool_traces=state.get("tool_traces", []),
+    )
+
+    _emit_stream_event(
+        FleetUpdatedEvent(
+            incident_id=incident_id,
+            fleet_manifest=final_fleet,  # type: ignore[arg-type]
+            excluded_unit_ids=list(excluded_units),
+            added_resources=added_resources,  # type: ignore[arg-type]
+            avoided_corridors=avoided_corridors,
+            operational_timeline=final_timeline,  # type: ignore[arg-type]
+        )
+    )
 
     _emit_stream_event(
         DispatchConfirmedEvent(
@@ -1080,11 +1220,14 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
         audit_id=audit_id,
         workers_accounted=profile.total_site_crew,
         casualties=0,
+        operational_timeline=final_timeline,  # type: ignore[arg-type]
     )
     _emit_stream_event(resolved_event)
 
     return {
         "status": "RESOLVED",
+        "fleet_manifest": final_fleet,
+        "operational_timeline": final_timeline,
         "audit_id": audit_id,
         "resolution": resolved_event.model_dump(mode="json"),
     }

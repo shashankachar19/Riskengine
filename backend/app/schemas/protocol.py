@@ -13,6 +13,7 @@ from pydantic import (
     ConfigDict,
     Field,
     TypeAdapter,
+    model_validator,
 )
 
 LlmProvider = Literal["ollama", "cloud", "mock"]
@@ -28,18 +29,85 @@ RouteMode = Literal["ground", "aerial"]
 ContingencyType = Literal["none", "aerial_fallback", "staging_extraction"]
 HitlDecisionType = Literal["approve", "reject_replan"]
 HealthStatus = Literal["ok", "degraded"]
+TimelineSource = Literal["AI_COMPUTE", "FIELD_OPS"]
+FleetUnitStatus = Literal["AVAILABLE", "DISPATCHED", "STUCK", "NEWLY_DEPLOYED"]
+FleetCategory = Literal["medical", "rescue", "heavy", "aerial"]
+FleetModeCapability = Literal["ground", "staging", "aerial"]
 RiskEngineEventType = Literal[
     "SESSION_READY",
     "TELEMETRY_BREACH",
     "AGENT_THOUGHT",
     "TOOL_CALL",
     "ROUTE_COMPUTED",
+    "FLEET_UPDATED",
     "HITL_REQUIRED",
     "HITL_DECISION",
     "DISPATCH_CONFIRMED",
     "INCIDENT_RESOLVED",
     "ERROR",
 ]
+
+
+class OperationalTimelineEntry(BaseModel):
+    """Single chronological event separating real AI compute ms from field ops timestamps."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase: str = Field(..., min_length=1)
+    offset_seconds: float = Field(..., ge=0.0)
+    label: str = Field(..., min_length=1)
+    detail: str = Field(..., min_length=1)
+    source: TimelineSource
+    measured_ai_ms: float | None = Field(default=None, ge=0.0)
+
+
+class AddedResourceSpec(BaseModel):
+    """Flat, minimal specification for commander-requested backup resources."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = Field(..., min_length=1)
+    category: FleetCategory = "rescue"
+    mode_capability: FleetModeCapability = "ground"
+    capacity: int = Field(default=6, ge=1)
+    note: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_flat_defaults(cls, raw: Any) -> Any:
+        if not isinstance(raw, dict):
+            return raw
+        data = dict(raw)
+        cat_raw = str(data.get("category", "rescue")).strip().lower()
+        if cat_raw not in ("medical", "rescue", "heavy", "aerial"):
+            cat_raw = "rescue"
+        data["category"] = cat_raw
+        mode_raw = str(data.get("mode_capability", "")).strip().lower()
+        if mode_raw not in ("ground", "staging", "aerial"):
+            mode_raw = "aerial" if cat_raw == "aerial" else "ground"
+        data["mode_capability"] = mode_raw
+        if data.get("capacity") in (None, ""):
+            data["capacity"] = 8 if mode_raw == "aerial" else 6
+        if data.get("note") is None:
+            data["note"] = ""
+        return data
+
+
+class FleetUnitState(BaseModel):
+    """Live operational fleet asset entry tracked across replanning cycles."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    unit_id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    category: FleetCategory
+    mode_capability: FleetModeCapability
+    status: FleetUnitStatus = "AVAILABLE"
+    capacity: int = Field(default=6, ge=1)
+    equipment: list[str] = Field(default_factory=list)
+    base_location: str = Field(..., min_length=1)
+    added_by_commander: bool = False
+    reason: str = ""
 
 
 def _validate_lng_lat(coord: tuple[float, float]) -> tuple[float, float]:
@@ -146,6 +214,18 @@ class RouteComputedEvent(BaseProtocolEvent):
     mode: RouteMode
     blocked_edges_count: int = Field(..., ge=0)
     contingency_type: ContingencyType = "none"
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
+
+
+class FleetUpdatedEvent(BaseProtocolEvent):
+    """Live fleet status, added commander units, exclusions, and corridor constraints."""
+
+    type: Literal["FLEET_UPDATED"] = "FLEET_UPDATED"
+    fleet_manifest: list[FleetUnitState] = Field(default_factory=list)
+    excluded_unit_ids: list[str] = Field(default_factory=list)
+    added_resources: list[AddedResourceSpec] = Field(default_factory=list)
+    avoided_corridors: list[str] = Field(default_factory=list)
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
 
 
 class PrimaryVsAlternateDelta(BaseModel):
@@ -199,6 +279,7 @@ class IncidentResolvedEvent(BaseProtocolEvent):
     audit_id: str = Field(..., min_length=1)
     workers_accounted: int = Field(..., ge=0)
     casualties: int = Field(..., ge=0)
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
 
 
 class ProtocolErrorEvent(BaseProtocolEvent):
@@ -218,6 +299,7 @@ RiskEngineEvent = Annotated[
         AgentThoughtEvent,
         ToolCallEvent,
         RouteComputedEvent,
+        FleetUpdatedEvent,
         HitlRequiredEvent,
         HitlDecisionEvent,
         DispatchConfirmedEvent,

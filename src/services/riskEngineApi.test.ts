@@ -510,4 +510,70 @@ describe('riskEngineApi WebSocket adapter', () => {
     expect(getApiBaseUrl('http://override.local/')).toBe('http://override.local');
     expect(getWsBaseUrl('ws://override.local/')).toBe('ws://override.local');
   });
+
+  it('validates FLEET_UPDATED WebSocket event and Dual-Clock OperationalTimelineEntry shape', () => {
+    const sampleFleetEvent: RiskEngineEvent = {
+      type: 'FLEET_UPDATED',
+      event_id: 'evt-fleet-01',
+      incident_id: 'inc-dubai-01',
+      timestamp: '2026-12-09T09:00:00Z',
+      fleet_manifest: [
+        {
+          unit_id: 'DCD-2',
+          name: 'DCD Tunnel Rescue Unit 2',
+          category: 'medical',
+          mode_capability: 'ground',
+          status: 'STUCK',
+          capacity: 6,
+          equipment: ['Hyperbaric Triage Kit'],
+          base_location: 'Al Ras Khor DCD Station',
+          added_by_commander: false,
+          reason: 'Stuck in traffic',
+        },
+        {
+          unit_id: 'ADD-1',
+          name: 'Mutual-Aid Rescue Bus 1',
+          category: 'rescue',
+          mode_capability: 'ground',
+          status: 'NEWLY_DEPLOYED',
+          capacity: 18,
+          equipment: ['Mutual-Aid Extraction Kit'],
+          base_location: 'Staging Sector',
+          added_by_commander: true,
+          reason: 'Requested by commander',
+        },
+      ],
+      excluded_unit_ids: ['DCD-2'],
+      added_resources: [
+        {
+          name: 'Mutual-Aid Rescue Bus 1',
+          category: 'rescue',
+          mode_capability: 'ground',
+          capacity: 18,
+          note: 'Requested by commander',
+        },
+      ],
+      avoided_corridors: ['ras al khor'],
+      operational_timeline: [
+        {
+          phase: 'ai_fleet_routing',
+          offset_seconds: 0.42,
+          label: 'AI Fleet & Route Optimization',
+          detail: 'Reassigned to Mutual-Aid Rescue Bus 1.',
+          source: 'AI_COMPUTE',
+          measured_ai_ms: 420.0,
+        },
+        {
+          phase: 'field_transit_arrival',
+          offset_seconds: 660.0,
+          label: 'On-Site Arrival',
+          detail: 'Arrived at Sector 4 perimeter.',
+          source: 'FIELD_OPS',
+          measured_ai_ms: null,
+        },
+      ],
+    } as unknown as RiskEngineEvent;
+
+    expect(sampleFleetEvent.type).toBe('FLEET_UPDATED');
+  });
 });

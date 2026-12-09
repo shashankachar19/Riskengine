@@ -8,9 +8,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.agents.graph import IncidentStatus
 from backend.app.schemas.protocol import (
+    AddedResourceSpec,
     ContingencyType,
+    FleetUnitState,
     GeoJsonLngLat,
     HitlDecisionType,
+    OperationalTimelineEntry,
     RouteMode,
 )
 from backend.app.schemas.routing import BlockedPointRequest
@@ -129,6 +132,11 @@ class IncidentStateResponse(BaseModel):
     pii_redactions_count: int = Field(default=0, ge=0)
     tool_traces: list[ToolTraceResponse] = Field(default_factory=list)
     events: list[dict[str, Any]] = Field(default_factory=list)
+    fleet_manifest: list[FleetUnitState] = Field(default_factory=list)
+    added_resources: list[AddedResourceSpec] = Field(default_factory=list)
+    excluded_units: list[str] = Field(default_factory=list)
+    avoided_corridors: list[str] = Field(default_factory=list)
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)
     audit_id: str | None = None
     resolution: dict[str, Any] | None = None
 
@@ -210,3 +218,8 @@ class AuditReportResponse(BaseModel):
     hitl_decisions: list[AuditHitlDecisionEntry]
     pii_redactions_count: int = Field(..., ge=0)
     compliance_authority: str = Field(..., min_length=1)
+    fleet_manifest: list[FleetUnitState] = Field(default_factory=list)
+    added_resources: list[AddedResourceSpec] = Field(default_factory=list)
+    excluded_units: list[str] = Field(default_factory=list)
+    avoided_corridors: list[str] = Field(default_factory=list)
+    operational_timeline: list[OperationalTimelineEntry] = Field(default_factory=list)

@@ -11,12 +11,16 @@ import pytest
 
 from backend.app.config import Settings
 from backend.app.schemas.protocol import (
+    AddedResourceSpec,
     AgentThoughtEvent,
     DispatchConfirmedEvent,
+    FleetUnitState,
+    FleetUpdatedEvent,
     HitlDecisionEvent,
     HitlRequiredEvent,
     HealthResponse,
     IncidentResolvedEvent,
+    OperationalTimelineEntry,
     PrimaryVsAlternateDelta,
     ProtocolErrorEvent,
     RISK_ENGINE_EVENT_ADAPTER,
@@ -202,9 +206,52 @@ def test_settings_rejects_invalid_llm_provider(
             ),
             "ERROR",
         ),
+        (
+            FleetUpdatedEvent(
+                **_base_fields(),
+                fleet_manifest=[
+                    FleetUnitState(
+                        unit_id="DCD-2",
+                        name="DCD Tunnel Rescue Unit 2",
+                        category="medical",
+                        mode_capability="ground",
+                        status="STUCK",
+                        capacity=6,
+                        equipment=["Hyperbaric Triage Kit"],
+                        base_location="Al Ras Khor DCD Station",
+                        added_by_commander=False,
+                        reason="Marked stuck by commander",
+                    ),
+                    FleetUnitState(
+                        unit_id="ADD-1",
+                        name="Mutual-Aid Rescue Bus 1",
+                        category="rescue",
+                        mode_capability="ground",
+                        status="NEWLY_DEPLOYED",
+                        capacity=18,
+                        equipment=["Commander Deployed Mutual Aid"],
+                        base_location="Staging Sector",
+                        added_by_commander=True,
+                        reason="Requested via HITL directive",
+                    ),
+                ],
+                excluded_unit_ids=["DCD-2"],
+                added_resources=[
+                    AddedResourceSpec(
+                        name="Mutual-Aid Rescue Bus 1",
+                        category="rescue",
+                        mode_capability="ground",
+                        capacity=18,
+                        note="Commander requested backup",
+                    )
+                ],
+                avoided_corridors=["ras al khor"],
+            ),
+            "FLEET_UPDATED",
+        ),
     ],
 )
-def test_all_ten_protocol_events_round_trip_json_parity(
+def test_all_eleven_protocol_events_round_trip_json_parity(
     event_model: Any,
     expected_type: str,
 ) -> None:
@@ -327,3 +374,35 @@ def test_health_response_model() -> None:
     }
     mock_resp = HealthResponse(status="ok", version="0.1.0", llm_provider="mock")
     assert mock_resp.llm_provider == "mock"
+
+
+def test_operational_timeline_entry_separates_ai_compute_and_field_ops() -> None:
+    """Validate Dual-Clock timeline entries enforce source discriminator and non-negative metrics."""
+    ai_entry = OperationalTimelineEntry(
+        phase="ai_route_solve",
+        offset_seconds=1.2,
+        label="AI Fleet & Route Optimization",
+        detail="Solved Festival City bypass cleanly.",
+        source="AI_COMPUTE",
+        measured_ai_ms=14.8,
+    )
+    field_entry = OperationalTimelineEntry(
+        phase="field_arrival",
+        offset_seconds=665.0,
+        label="On-Site Arrival",
+        detail="Unit reached Sector 4 entrance.",
+        source="FIELD_OPS",
+    )
+    assert ai_entry.source == "AI_COMPUTE"
+    assert ai_entry.measured_ai_ms == 14.8
+    assert field_entry.source == "FIELD_OPS"
+    assert field_entry.measured_ai_ms is None
+
+    with pytest.raises(ValidationError):
+        OperationalTimelineEntry(
+            phase="bad",
+            offset_seconds=-1.0,
+            label="Bad",
+            detail="Negative offset must fail.",
+            source="FIELD_OPS",
+        )

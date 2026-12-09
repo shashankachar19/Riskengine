@@ -14,7 +14,11 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.config import Settings, get_settings
-from backend.app.schemas.protocol import TelemetrySeverity
+from backend.app.schemas.protocol import (
+    AddedResourceSpec,
+    FleetCategory,
+    TelemetrySeverity,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +88,8 @@ class TacticalPlanDecision(BaseModel):
 
     selected_unit_id: str = Field(..., min_length=1)
     newly_excluded_unit_ids: list[str] = Field(default_factory=list)
+    added_resources: list[AddedResourceSpec] = Field(default_factory=list)
+    avoided_corridors: list[str] = Field(default_factory=list)
     allow_aerial: bool = True
     force_aerial: bool = False
     allow_staging_contingency: bool = False
@@ -141,17 +147,107 @@ _AVOID_CLAUSE_PATTERN = re.compile(
 
 _UNIT_MENTION_PATTERN = re.compile(
     r"\b(?:"
-    r"(?:(?:dcd|rta|sdrf|ndrf|bmrcl|bbmp|pwd)\s+)?"
+    r"(?:(?:dcd|rta|sdrf|ndrf|pwd)\s+)?"
     r"(?:tunnel\s+rescue\s+unit|rapid\s+response\s+(?:unit|team)|"
     r"rescue\s+(?:unit|squad|convoy)|recovery\s+unit|extraction\s+(?:bus|team|squad)|"
     r"trauma\s+van|ground\s+rescue\s+convoy|ambulance|unit|team|squad|convoy|van|bus|truck)"
     r"\s+(?:alpha|bravo|[0-9]+)"
-    r"|(?:amb|tru|dcd[-\s]*tru|dcd[-\s]*rru|dcd[-\s]*air|dcd[-\s]*stg|rta[-\s]*bus|"
-    r"flood[-\s]*res|ndrf[-\s]*rr|ndrf[-\s]*stg|pwd[-\s]*res|bbmp[-\s]*hr|etv|mrs|hur|"
-    r"air[-\s]*extract|stg[-\s]*res|sdrf[-\s]*stg|air)[-\s]*(?:alpha|[0-9]+)"
+    r"|(?:amb|dcd|rta|sdrf|ndrf|hur|mrs|air|tru|etv)[-\s]*(?:alpha|[0-9]+)"
     r")\b",
     flags=re.IGNORECASE,
 )
+
+_ADD_RESOURCE_CLAUSE_PATTERN = re.compile(
+    r"\b(?:deploy|add|send|dispatch|call\s+in|request|allocate|bring\s+in|mobilize|Deploy|Add)\s+"
+    r"(?:(?:a|an|two|three|four|one|[0-9]+)\s+)?"
+    r"(?:(?:extra|additional|more|new|backup)\s+)?"
+    r"([a-zA-Z0-9][a-zA-Z0-9\s\-]{2,48})",
+    flags=re.IGNORECASE,
+)
+
+_NUMBER_WORDS = {
+    "a": 1,
+    "an": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+}
+
+
+def _infer_added_category(text: str) -> tuple[FleetCategory, str, int]:
+    """Infer fleet category, mode capability, and crew capacity from natural language."""
+    lower = text.lower()
+    if any(k in lower for k in ("helicopter", "chopper", "air ", "medevac air", "uav", "drone")):
+        return "aerial", "aerial", 8
+    if any(k in lower for k in ("ambulance", "medical", "trauma", "paramedic")):
+        return "medical", "ground", 4
+    if any(k in lower for k in ("crane", "excavator", "heavy", "pump", "utility", "fire engine", "engine")):
+        return "heavy", "staging", 6
+    if "bus" in lower:
+        return "rescue", "ground", 18
+    return "rescue", "ground", 6
+
+
+def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
+    """Deterministically parse plain-language resource additions (e.g. 'deploy 2 extra DCD rescue vans')."""
+    clean_note = commander_note.strip()
+    if not clean_note or is_generic_replan_note(clean_note):
+        return []
+
+    full_pattern = re.compile(
+        r"\b(?:deploy|add|send|call\s+in|request|allocate|bring\s+in|mobilize)\s+"
+        r"(?:(?P<qty>a|an|one|two|three|four|[0-9]+)\s+)?"
+        r"(?:(?:extra|additional|more|new|backup)\s+)*"
+        r"(?P<phrase>[a-zA-Z0-9][a-zA-Z0-9\s\-]{2,48})",
+        flags=re.IGNORECASE,
+    )
+    results: list[AddedResourceSpec] = []
+    seen_names: set[str] = set()
+    for match in full_pattern.finditer(clean_note):
+        qty_raw = (match.group("qty") or "1").lower().strip()
+        qty = (
+            _NUMBER_WORDS[qty_raw]
+            if qty_raw in _NUMBER_WORDS
+            else (int(qty_raw) if qty_raw.isdigit() else 1)
+        )
+        qty = max(1, min(4, qty))
+
+        phrase = re.split(
+            r"\b(?:and\s+(?:mark|avoid|exclude|skip|block)|and\b|avoid\b|mark\b|stuck\b|because\b)\b|[,.;!?]",
+            match.group("phrase"),
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0].strip()
+        # Strip trailing plural 's' only for clean display label when qty > 1 or singularizing
+        if not phrase or len(phrase) < 3:
+            continue
+        if _UNIT_SWAP_PHRASE_PATTERN.fullmatch(phrase) or "other resources" in phrase.lower():
+            continue
+
+        category, mode_cap, default_cap = _infer_added_category(phrase)
+        formatted_base = _format_unit_mention(phrase)
+        if qty > 1 and formatted_base.lower().endswith("s") and not formatted_base.lower().endswith("bus"):
+            singular_base = formatted_base[:-1]
+        else:
+            singular_base = formatted_base
+
+        for idx in range(1, qty + 1):
+            label = f"{singular_base} {idx}" if qty > 1 else singular_base
+            norm = label.lower()
+            if norm in seen_names:
+                continue
+            seen_names.add(norm)
+            results.append(
+                AddedResourceSpec(
+                    name=label,
+                    category=category,
+                    mode_capability=mode_cap,  # type: ignore[arg-type]
+                    capacity=default_cap,
+                    note="Commander requested mutual-aid deployment",
+                )
+            )
+    return results
 
 _UNIT_UNAVAILABLE_SIGNAL_PATTERN = re.compile(
     r"\b(?:stuck|traffic|blocked|delayed|unavailable|not\s+available|busy|"
@@ -289,7 +385,7 @@ def extract_deterministic_constraints(
     for match in _AVOID_CLAUSE_PATTERN.finditer(clean_note):
         raw_clause = match.group(1)
         trimmed = re.split(
-            r"\b(?:and|or|then|use|with|come|try|instead)\b|[,.;!?]",
+            r"\b(?:and|or|then|use|with|come|try|instead|mark)\b|[,.;!?]",
             raw_clause,
             maxsplit=1,
             flags=re.IGNORECASE,
@@ -457,6 +553,11 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     constraints = extract_deterministic_constraints(
         commander_note, current_unit_label=prior_unit_label or None
     )
+    added_specs = extract_added_resources(commander_note)
+    if added_specs:
+        manifest = get_site_fleet_manifest(
+            site_id, added_resources=[spec.model_dump() for spec in added_specs]
+        )
 
     # Prior aerial route rejected without forcing aerial pivots to non-aerial staging
     allow_aerial = constraints.allow_aerial
@@ -518,15 +619,31 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
         cap_order.extend(["staging", "ground"])
 
     chosen_asset: dict[str, Any] | None = None
-    for cap in cap_order:
-        if cap == "aerial" and not allow_aerial:
-            continue
-        for asset in manifest:
-            if asset["mode_capability"] == cap and not is_asset_excluded(asset, all_excluded):
-                chosen_asset = asset
+    if added_specs:
+        for cap in cap_order:
+            if cap == "aerial" and not allow_aerial:
+                continue
+            for asset in manifest:
+                if (
+                    asset.get("added_by_commander")
+                    and asset["mode_capability"] == cap
+                    and not is_asset_excluded(asset, all_excluded)
+                ):
+                    chosen_asset = asset
+                    break
+            if chosen_asset is not None:
                 break
-        if chosen_asset is not None:
-            break
+
+    if chosen_asset is None:
+        for cap in cap_order:
+            if cap == "aerial" and not allow_aerial:
+                continue
+            for asset in manifest:
+                if asset["mode_capability"] == cap and not is_asset_excluded(asset, all_excluded):
+                    chosen_asset = asset
+                    break
+            if chosen_asset is not None:
+                break
 
     if chosen_asset is None:
         chosen_asset = manifest[-1]
@@ -536,6 +653,8 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
         matched = find_fleet_asset(site_id, uid)
         label = matched["name"] if matched else uid
         badges.append(f"Excluded: {label}")
+    if added_specs:
+        badges.append(f"+{len(added_specs)} Added: {added_specs[0].name}")
     if not allow_aerial:
         badges.append("Aerial Restricted")
     if force_aerial and allow_aerial:
@@ -554,6 +673,10 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
         tactical_summary = (
             f"Deploying {chosen_name} ({chosen_id}) on non-aerial staging extraction corridor "
             "because aviation assets are restricted."
+        )
+    elif added_specs and newly_excluded_ids:
+        tactical_summary = (
+            f"Deploying added {chosen_name} ({chosen_id}) while marking {', '.join(newly_excluded_ids)} stuck."
         )
     elif newly_excluded_ids and prior_unit_label and prior_unit_label != chosen_name:
         tactical_summary = (
@@ -583,6 +706,8 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     return TacticalPlanDecision(
         selected_unit_id=chosen_id,
         newly_excluded_unit_ids=newly_excluded_ids,
+        added_resources=added_specs,
+        avoided_corridors=list(constraints.avoid_keywords),
         allow_aerial=allow_aerial,
         force_aerial=force_aerial,
         allow_staging_contingency=allow_staging,
