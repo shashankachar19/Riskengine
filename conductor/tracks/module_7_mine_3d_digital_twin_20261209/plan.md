@@ -51,12 +51,12 @@
   - [x] Run non-test source color grep across `src/` verifying `0` hits for `emerald-`, `green-`, `teal-`, `cyan-`, `#10b981`, `#059669`, `#047857`, `#065f46`, `#34d399`, `#38bdf8`
   - [x] Run full backend `pytest` (`.\backend\.venv\Scripts\python.exe -m pytest backend\tests -v`), frontend `npm test -- --run`, `npx --no-install tsc --noEmit`, and `npm run build` — verify exit code `0`
 
-- [~] Task: Playwright MCP Visual & Functional E2E Audit (`1280x580`)
-  - [ ] Start temporary isolated FastAPI (`LLM_PROVIDER=mock`, temp SQLite DB) + Vite dev server and verify via Playwright MCP at `1280x580`:
+- [x] Task: Playwright MCP Visual & Functional E2E Audit (`1280x580`) [4d91a24]
+  - [x] Start temporary isolated FastAPI (`LLM_PROVIDER=mock`, temp SQLite DB) + Vite dev server and verify via Playwright MCP at `1280x580`:
     - Selecting `Open-Cast Iron Ore Mine` mounts `<canvas data-testid="mine-3d-canvas">` with zero `.leaflet-container` present, non-zero bounding box, and zero WebGL/console errors
     - Switching to `Dubai Metro Blue Line` and `Teesta Dam Glacial Flood` cleanly mounts 2D `GISMap` (`.leaflet-container` present, zero `mine-3d-canvas`) with zero console errors
     - Inside `mine-crisis` 3D view: verify zero HUD overlaps (`overlaps: []`) with Citizen Intel popover closed & open; verify `TOP-DOWN`, `ISOMETRIC`, and `RESET 3D VIEW` presets; collapse/expand `AI ENGINE LOGS` and confirm `mine-3d-canvas` width expands seamlessly
     - Trigger live workflow -> `MARK CORRIDOR HAZARD` -> click 3D canvas -> verify valid Ballari `[lng, lat]` reaches `POST /api/incidents/{id}/inject-blockage` -> `HITL-409` opens -> `REJECT & REPLAN` updates 3D corridor/fleet state -> Commander `APPROVE` automatically triggers `CorridorClearance` (`VHF/TETRA`, `DGMS`, `Ballari Police / Telecom LAC`) and renders the Dune Audit PDF
-  - [ ] Stop temporary servers cleanly, remove temp DB & `.playwright-mcp/` artifacts, preserve gitignored local files untouched, and re-run exit-0 verification gates
+  - [x] Stop temporary servers cleanly, remove temp DB & `.playwright-mcp/` artifacts, preserve gitignored local files untouched, and re-run exit-0 verification gates
 
-- [ ] Task: Phase 3 Verification & Track Sign-Off (Refer to `../../workflow.md`; local commits only on `dubai-mvp`, zero `git push`)
+- [x] Task: Phase 3 Verification & Track Sign-Off [checkpoint: 4d91a24] (Refer to `../../workflow.md`; local commits only on `dubai-mvp`, zero `git push`)
