@@ -13,8 +13,8 @@ export const MINE_PIT_CENTER_LNGLAT: GeoJsonLngLat = [76.54372, 15.0817];
 /** Medical HQ surface ridge dispatch depot coordinates `[lng, lat]`. */
 export const MINE_DEPOT_LNGLAT: GeoJsonLngLat = [76.55904, 15.09923];
 
-/** Total square side length (meters) for procedural open-pit terrain mesh. */
-export const MINE_TERRAIN_SPAN_M = 16500;
+/** Total square side length (meters) for procedural open-pit + mountain terrain mesh. */
+export const MINE_TERRAIN_SPAN_M = 13500;
 
 export interface WorldPointXZ {
   x: number;
@@ -87,9 +87,10 @@ export function getMinePitCenterXZ(
 }
 
 /**
- * Deterministic procedural terraced open-pit heightfield in meters relative to datum.
- * Carves 7 crisp faceted open-cast iron-ore benches dropping to Sector 4 (-112m pit sump)
- * and rising to the Medical HQ & Sandur outer quarry plateau (+36m to +54m).
+ * Deterministic procedural high-relief open-pit quarry & Sandur mountain range heightfield (m).
+ * Carves 6 steep angular benches dropping to Sector 4 (-340m deep pit sump), rising to the
+ * upper quarry rim (+132m), and exploding outward into jagged +550m Sandur mountain peaks
+ * encircling the operational canyon valley.
  */
 export function sampleMineElevation(
   x: number,
@@ -101,59 +102,68 @@ export function sampleMineElevation(
   const dx = x - pitXZ.x;
   const dz = z - pitXZ.z;
 
-  // Elongated faceted open-pit quarry strike geometry (polygonal quarry benches rather than circular ripples)
-  const rx = dx / 1.18;
+  // Elongated polygonal quarry crater alignment
+  const rx = dx / 1.14;
   const rz = dz / 0.92;
   const baseR = Math.hypot(rx, rz);
   const theta = baseR > 1e-4 ? Math.atan2(rz, rx) : 0;
   const facetScale =
     1 +
-    0.048 * Math.cos(6 * theta - 0.55) +
-    0.026 * Math.cos(10 * theta + 0.85);
+    0.055 * Math.cos(6 * theta - 0.55) +
+    0.028 * Math.cos(10 * theta + 0.85) +
+    0.032 * Math.sin(3 * theta + 0.9);
   const r = baseR * facetScale;
 
-  const rimRadiusM = 2500;
-  const pitSteps = 7;
+  const rimRadiusM = 2150;
+  const pitSteps = 6;
   const normalizedR = clamp(r / rimRadiusM, 0, 1);
 
   const scaled = normalizedR * pitSteps;
   const stepIndex = Math.min(pitSteps - 1, Math.floor(scaled));
   const frac = scaled - stepIndex;
 
-  // Flat haul bench shelf on inner 68% of each terrace, smooth steep batter wall on outer 32%
-  const riserRaw = frac <= 0.68 ? 0 : clamp((frac - 0.68) / 0.32, 0, 1);
+  // Wide flat haul ledges (72%) + crisp steep iron-ore cliff faces (28%)
+  const riserRaw = frac <= 0.72 ? 0 : clamp((frac - 0.72) / 0.28, 0, 1);
   const riserT = smoothstep01(riserRaw);
   const stepRise =
     normalizedR >= 1 ? 1 : (stepIndex + riserT) / pitSteps;
 
-  // Deep Sector 4 extraction sump bowl (-112m floor) climbing +144m across 7 quarry tiers
-  const sumpDip = 4 * (1 - smoothstep01(r / 240));
-  const benchHeight = -108 + stepRise * 144 - sumpDip;
+  // Deep Sector 4 extraction basin (-340m sump) rising +460m across 6 quarry tiers to +132m rim
+  const sumpDip = 12 * (1 - smoothstep01(r / 220));
+  const benchHeight = -328 + stepRise * 460 - sumpDip;
 
-  // Subtle ironstone quarry rock micro-relief on walls/ridges (monotonically bounded inside bench floor)
-  const benchEdgeFade = smoothstep01(Math.min(frac, 1 - frac) / 0.25);
-  const rockFacetDetail =
+  // Subtle craggy rock micro-relief on quarry cliff walls & eroded ledges
+  const benchEdgeFade = smoothstep01(Math.min(frac, 1 - frac) / 0.18);
+  const cliffCragDetail =
     normalizedR > 0.14 && normalizedR < 1
       ? (1 - benchEdgeFade) *
-        (Math.sin(x * 0.011 + 0.5) * 1.1 + Math.cos(z * 0.012 - 0.3) * 0.9)
+        (Math.sin(x * 0.013 + 0.5) * 4.6 + Math.cos(z * 0.014 - 0.3) * 3.8)
       : 0;
 
   if (r <= rimRadiusM) {
-    return benchHeight + rockFacetDetail * (frac > 0.68 ? 1 : 0.25);
+    return benchHeight + cliffCragDetail * (frac > 0.72 ? 1.1 : 0.26);
   }
 
-  // Outer Sandur laterite ridge + broad plateau relief fading softly toward the daylight horizon
+  // Outer quarry shoulder climbing monotonically beyond rim into jagged Sandur Mountain Range
   const excess = r - rimRadiusM;
-  const outerSlope = 15 * (1 - Math.exp(-excess / 950));
-  const reliefWeight =
-    smoothstep01((excess - 90) / 720) * Math.exp(-excess / 5200);
-  const ridgeRelief =
-    reliefWeight *
-    (Math.sin(x * 0.0011 + 0.35) * 6.5 +
-      Math.cos(z * 0.00125 - 0.25) * 5.2 +
-      Math.sin((x + z) * 0.00075) * 3.8);
+  const rimShoulder = 28 * (1 - Math.exp(-excess / 580));
 
-  return benchHeight + outerSlope + ridgeRelief;
+  // Keep NE Medical HQ plateau / eastern haul valley gentler while ringing SW/W/N/SE horizon with tall peaks
+  const depotDx = x - 811;
+  const depotDz = z + 971;
+  const depotClearingDist = Math.hypot(depotDx, depotDz);
+  const valleyFlatten = smoothstep01((depotClearingDist - 450) / 1450);
+
+  // Ridged multifractal Sandur mountain spines (+340m..+780m peaks crowning the northern/western backdrop)
+  const ridge1 = 1 - Math.abs(Math.sin(x * 0.00056 + Math.cos(z * 0.00048) * 1.15));
+  const ridge2 = 1 - Math.abs(Math.cos(z * 0.00066 - Math.sin(x * 0.00057) * 0.95));
+  const ridge3 = 1 - Math.abs(Math.sin((x - z) * 0.00125 + 0.4));
+  const sharpPeaks = Math.pow(ridge1 * 0.54 + ridge2 * 0.46, 1.45) * 620 + ridge3 * 135;
+
+  const mountainWeight =
+    smoothstep01((excess - 140) / 1350) * (0.34 + 0.66 * valleyFlatten);
+
+  return benchHeight + rimShoulder + mountainWeight * sharpPeaks;
 }
 
 /**

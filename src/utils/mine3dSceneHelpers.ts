@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   MINE_3D_ANCHOR,
   MINE_TERRAIN_SPAN_M,
@@ -20,10 +22,13 @@ export const MINE_3D_COLORS = {
   cadetGray: '#8B9EA5',
   skyDaylight: '#EAE1D2',
   skyFog: '#E4D7C3',
+  skyZenith: '#CFD6DA',
   hematiteRust: '#7C3322',
   hematiteOchre: '#B8733F',
   sandstone: '#D8C3A5',
   slateRock: '#7A858B',
+  mountainCrest: '#63564D',
+  crusherSteel: '#5A5048',
   haulRoadDark: '#4A423C',
 } as const;
 
@@ -102,18 +107,32 @@ export function subdivideWorldPolyline(
     yOffset?: number;
     maxSegmentStepM?: number;
     anchor?: GeoJsonLngLat;
+    sampleHeight?: (x: number, z: number) => number;
   } = {}
 ): THREE.Vector3[] {
-  const { yOffset = 3.2, maxSegmentStepM = 70, anchor = MINE_3D_ANCHOR } = options;
+  const {
+    yOffset = 3.2,
+    maxSegmentStepM = 70,
+    anchor = MINE_3D_ANCHOR,
+    sampleHeight,
+  } = options;
   if (lngLatPoints.length === 0) {
     return [];
   }
 
+  const projectVertex = (lng: number, lat: number): THREE.Vector3 => {
+    const pt = lonLatToWorld3(lng, lat, yOffset, anchor);
+    if (!sampleHeight) {
+      return new THREE.Vector3(pt.x, pt.y, pt.z);
+    }
+    return new THREE.Vector3(pt.x, sampleHeight(pt.x, pt.z) + yOffset, pt.z);
+  };
+
   const out: THREE.Vector3[] = [];
   for (let i = 0; i < lngLatPoints.length; i += 1) {
-    const curr = lonLatToWorld3(lngLatPoints[i][0], lngLatPoints[i][1], yOffset, anchor);
+    const curr = projectVertex(lngLatPoints[i][0], lngLatPoints[i][1]);
     if (i === 0) {
-      out.push(new THREE.Vector3(curr.x, curr.y, curr.z));
+      out.push(curr);
       continue;
     }
 
@@ -127,8 +146,7 @@ export function subdivideWorldPolyline(
       const t = step / subdivisions;
       const lng = prevLngLat[0] + (nextLngLat[0] - prevLngLat[0]) * t;
       const lat = prevLngLat[1] + (nextLngLat[1] - prevLngLat[1]) * t;
-      const sample = lonLatToWorld3(lng, lat, yOffset, anchor);
-      out.push(new THREE.Vector3(sample.x, sample.y, sample.z));
+      out.push(projectVertex(lng, lat));
     }
   }
   return out;
@@ -143,9 +161,15 @@ export function buildDrapedRouteArc(
     yOffset?: number;
     aerial?: boolean;
     anchor?: GeoJsonLngLat;
+    sampleHeight?: (x: number, z: number) => number;
   } = {}
 ): WorldArcPath {
-  const { yOffset = 5.5, aerial = false, anchor = MINE_3D_ANCHOR } = options;
+  const {
+    yOffset = 5.5,
+    aerial = false,
+    anchor = MINE_3D_ANCHOR,
+    sampleHeight,
+  } = options;
   if (latLngPath.length === 0) {
     return { points: [], cumDistM: [], totalLengthM: 0 };
   }
@@ -155,6 +179,7 @@ export function buildDrapedRouteArc(
     yOffset,
     maxSegmentStepM: aerial ? 95 : 65,
     anchor,
+    sampleHeight,
   });
 
   if (rawPoints.length === 0) {
@@ -262,7 +287,7 @@ export function buildTerracedTerrainResources(
   contourLines: THREE.LineSegments;
 } {
   const {
-    segments = 224,
+    segments = 112,
     spanM = MINE_TERRAIN_SPAN_M,
     anchor = MINE_3D_ANCHOR,
   } = options;
@@ -277,7 +302,7 @@ export function buildTerracedTerrainResources(
   const pitCenterXZ = getMinePitCenterXZ(anchor);
 
   for (let i = 0; i < count; i += 1) {
-    // Concentrate vertex density around pit center while keeping full terrain span
+    // Concentrate vertex density around pit walls while spanning surrounding mountain peaks
     const rawX = posAttr.getX(i);
     const rawZ = posAttr.getZ(i);
     const minX = -halfSpan;
@@ -290,8 +315,8 @@ export function buildTerracedTerrainResources(
       rawZ >= pitCenterXZ.z
         ? (rawZ - pitCenterXZ.z) / Math.max(1, maxX - pitCenterXZ.z)
         : (rawZ - pitCenterXZ.z) / Math.max(1, pitCenterXZ.z - minX);
-    const wx = tx * (0.42 + 0.58 * tx * tx);
-    const wz = tz * (0.42 + 0.58 * tz * tz);
+    const wx = tx * (0.28 + 0.72 * tx * tx);
+    const wz = tz * (0.28 + 0.72 * tz * tz);
     const x =
       rawX >= pitCenterXZ.x
         ? pitCenterXZ.x + wx * (maxX - pitCenterXZ.x)
@@ -307,17 +332,22 @@ export function buildTerracedTerrainResources(
   }
   geometry.computeVertexNormals();
 
-  // Bake razor-sharp bilinear iron-ore quarry strata into a planar DataTexture (zero diagonal vertex aliasing)
-  const texSize = segments >= 128 ? 768 : 128;
+  // Bake high-relief iron-ore quarry strata, rock roughness & crag micro-normals into PBR DataTextures
+  const texSize = segments >= 64 ? 384 : 128;
   const texData = new Uint8Array(texSize * texSize * 4);
+  const roughData = new Uint8Array(texSize * texSize * 4);
+  const normSize = segments >= 64 ? 256 : 64;
+  const normData = new Uint8Array(normSize * normSize * 4);
+
   const cSumpDeep = new THREE.Color(MINE_3D_COLORS.sealBrown);
   const cHematiteRust = new THREE.Color(MINE_3D_COLORS.hematiteRust);
   const cHematiteOchre = new THREE.Color(MINE_3D_COLORS.hematiteOchre);
   const cSandstone = new THREE.Color(MINE_3D_COLORS.sandstone);
   const cBenchLight = new THREE.Color(MINE_3D_COLORS.dun);
   const cSlateRock = new THREE.Color(MINE_3D_COLORS.slateRock);
+  const cMountainCrest = new THREE.Color(MINE_3D_COLORS.mountainCrest);
   const scratch = new THREE.Color();
-  const gradStep = 14;
+  const gradStep = 16;
 
   for (let py = 0; py < texSize; py += 1) {
     const wz = (py / (texSize - 1) - 0.5) * spanM;
@@ -333,33 +363,35 @@ export function buildTerracedTerrainResources(
           sampleMineElevation(wx, wz - gradStep, anchor)) /
         (2 * gradStep);
       const euclideanSlope = Math.hypot(gx, gz);
-      const riserBlend = smoothstep01((euclideanSlope - 0.06) / 0.14);
+      const riserBlend = smoothstep01((euclideanSlope - 0.14) / 0.34);
       const mineralGrain =
-        0.5 + 0.5 * Math.sin(wx * 0.0042 - wz * 0.0038 + y * 0.16);
+        0.5 +
+        0.34 * Math.sin(wx * 0.0085 + wz * 0.0072) +
+        0.16 * Math.cos(wx * 0.019 - wz * 0.015);
 
-      if (y < -76) {
-        const floorFade = smoothstep01((y + 112) / 36);
+      if (y < -95) {
+        const floorFade = smoothstep01((y + 340) / 245);
         scratch
-          .copy(cSumpDeep)
-          .lerp(cHematiteRust, 0.35 + floorFade * 0.45)
-          .lerp(cHematiteOchre, mineralGrain * 0.12);
-      } else if (y < 33) {
-        const benchBand = clamp((y + 76) / 109, 0, 1);
+          .copy(cHematiteRust)
+          .lerp(cHematiteOchre, 0.24 + floorFade * 0.42 + mineralGrain * 0.18)
+          .lerp(cSumpDeep, (1 - floorFade) * 0.45);
+      } else if (y < 136) {
+        const benchBand = clamp((y + 95) / 231, 0, 1);
         scratch
           .copy(cHematiteOchre)
-          .lerp(cSandstone, 0.28 + benchBand * 0.56)
-          .lerp(cBenchLight, mineralGrain * 0.12);
+          .lerp(cSandstone, 0.32 + benchBand * 0.48)
+          .lerp(cBenchLight, mineralGrain * 0.18);
         const wallTone = cHematiteRust
           .clone()
-          .lerp(cSumpDeep, (1 - benchBand) * 0.48);
-        scratch.lerp(wallTone, riserBlend * 0.92);
+          .lerp(cSumpDeep, (1 - benchBand) * 0.35);
+        scratch.lerp(wallTone, riserBlend * 0.85);
       } else {
-        const outerMix = clamp((y - 33) / 22, 0, 1);
+        const peakMix = clamp((y - 136) / 420, 0, 1);
         scratch
           .copy(cSandstone)
-          .lerp(cBenchLight, 0.36 * (1 - outerMix))
-          .lerp(cSlateRock, 0.22 + outerMix * 0.45);
-        scratch.lerp(cHematiteOchre, riserBlend * 0.38);
+          .lerp(cSlateRock, 0.36 + peakMix * 0.44)
+          .lerp(cMountainCrest, peakMix * 0.54 + mineralGrain * 0.14);
+        scratch.lerp(cHematiteRust, riserBlend * 0.3);
       }
 
       const idx = (py * texSize + px) * 4;
@@ -367,6 +399,36 @@ export function buildTerracedTerrainResources(
       texData[idx + 1] = Math.round(scratch.g * 255);
       texData[idx + 2] = Math.round(scratch.b * 255);
       texData[idx + 3] = 255;
+
+      const roughByte = Math.round(
+        clamp(0.76 + riserBlend * 0.19 + mineralGrain * 0.05, 0.65, 0.98) * 255
+      );
+      roughData[idx] = roughByte;
+      roughData[idx + 1] = roughByte;
+      roughData[idx + 2] = roughByte;
+      roughData[idx + 3] = 255;
+    }
+  }
+
+  for (let py = 0; py < normSize; py += 1) {
+    const wz = (py / (normSize - 1) - 0.5) * spanM;
+    for (let px = 0; px < normSize; px += 1) {
+      const wx = (px / (normSize - 1) - 0.5) * spanM;
+      const dnx =
+        0.24 * Math.cos(wx * 0.015 + wz * 0.008) +
+        0.14 * Math.cos(wx * 0.042 - wz * 0.036);
+      const dny =
+        0.24 * Math.sin(wz * 0.014 - wx * 0.007) +
+        0.14 * Math.sin(wz * 0.039 + wx * 0.031);
+      const nx = -dnx;
+      const ny = -dny;
+      const nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      const idx = (py * normSize + px) * 4;
+      normData[idx] = Math.round(((nx * invLen) * 0.5 + 0.5) * 255);
+      normData[idx + 1] = Math.round(((ny * invLen) * 0.5 + 0.5) * 255);
+      normData[idx + 2] = Math.round(((nz * invLen) * 0.5 + 0.5) * 255);
+      normData[idx + 3] = 255;
     }
   }
 
@@ -384,10 +446,39 @@ export function buildTerracedTerrainResources(
   strataTexture.flipY = false;
   strataTexture.needsUpdate = true;
 
+  const roughnessMap = new THREE.DataTexture(
+    roughData,
+    texSize,
+    texSize,
+    THREE.RGBAFormat
+  );
+  roughnessMap.minFilter = THREE.LinearFilter;
+  roughnessMap.magFilter = THREE.LinearFilter;
+  roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  roughnessMap.flipY = false;
+  roughnessMap.needsUpdate = true;
+
+  const normalMap = new THREE.DataTexture(
+    normData,
+    normSize,
+    normSize,
+    THREE.RGBAFormat
+  );
+  normalMap.minFilter = THREE.LinearFilter;
+  normalMap.magFilter = THREE.LinearFilter;
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.flipY = false;
+  normalMap.needsUpdate = true;
+
   const terrainMaterial = new THREE.MeshStandardMaterial({
     map: strataTexture,
-    roughness: 0.9,
-    metalness: 0.04,
+    roughnessMap,
+    normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.94,
+    metalness: 0.05,
     flatShading: false,
     polygonOffset: true,
     polygonOffsetFactor: 2,
@@ -396,14 +487,15 @@ export function buildTerracedTerrainResources(
 
   const terrainMesh = new THREE.Mesh(geometry, terrainMaterial);
   terrainMesh.name = 'mine-terraced-terrain';
+  terrainMesh.castShadow = true;
   terrainMesh.receiveShadow = true;
 
-  // Angular polygonal bench edge contours matching the exact quarry facet scale
+  // Angular polygonal bench edge contours matching the exact 6-tier quarry geometry
   const pitXZ = getMinePitCenterXZ(anchor);
   const contourVertices: number[] = [];
   const angularSteps = 72;
-  const benchCount = 7;
-  const rimRadiusM = 2500;
+  const benchCount = 6;
+  const rimRadiusM = 2150;
 
   for (let b = 1; b <= benchCount; b += 1) {
     const rTarget = ((b - 0.14) / benchCount) * rimRadiusM;
@@ -411,22 +503,22 @@ export function buildTerracedTerrainResources(
       const a0 = (s / angularSteps) * Math.PI * 2;
       const a1 = ((s + 1) / angularSteps) * Math.PI * 2;
       const f0 =
-        1 + 0.048 * Math.cos(6 * a0 - 0.55) + 0.026 * Math.cos(10 * a0 + 0.85);
+        1 + 0.055 * Math.cos(6 * a0 - 0.55) + 0.028 * Math.cos(10 * a0 + 0.85);
       const f1 =
-        1 + 0.048 * Math.cos(6 * a1 - 0.55) + 0.026 * Math.cos(10 * a1 + 0.85);
+        1 + 0.055 * Math.cos(6 * a1 - 0.55) + 0.028 * Math.cos(10 * a1 + 0.85);
       const r0 = rTarget / f0;
       const r1 = rTarget / f1;
-      const x0 = pitXZ.x + Math.cos(a0) * r0 * 1.18;
+      const x0 = pitXZ.x + Math.cos(a0) * r0 * 1.14;
       const z0 = pitXZ.z + Math.sin(a0) * r0 * 0.92;
-      const x1 = pitXZ.x + Math.cos(a1) * r1 * 1.18;
+      const x1 = pitXZ.x + Math.cos(a1) * r1 * 1.14;
       const z1 = pitXZ.z + Math.sin(a1) * r1 * 0.92;
 
       contourVertices.push(
         x0,
-        sampleMineElevation(x0, z0, anchor) + 1.9,
+        sampleMineElevation(x0, z0, anchor) + 2.4,
         z0,
         x1,
-        sampleMineElevation(x1, z1, anchor) + 1.9,
+        sampleMineElevation(x1, z1, anchor) + 2.4,
         z1
       );
     }
@@ -592,8 +684,91 @@ export function buildMedicalHqLandmark(): THREE.Group {
   const bayStripe = new THREE.Mesh(new THREE.BoxGeometry(43, 5, 27), crossMat);
   bayStripe.position.set(-64, 25, 62);
   group.add(canopyRoof, bayBody, bayStripe);
+  enableShadowFlags(group);
 
   return group;
+}
+
+/**
+ * Construct a high-detail procedural primary jaw ore crusher & silo complex for the upper pit rim.
+ */
+export function buildOreCrusherComplex(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'mine-ore-crusher-complex';
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.crusherSteel,
+    roughness: 0.62,
+    metalness: 0.35,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.slateRock,
+    roughness: 0.72,
+    metalness: 0.15,
+  });
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.sandstone,
+    roughness: 0.88,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.gold,
+    emissive: MINE_3D_COLORS.gold,
+    emissiveIntensity: 0.25,
+    roughness: 0.45,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.bistre,
+    roughness: 0.7,
+  });
+
+  // Concrete foundation apron
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(280, 18, 210), concreteMat);
+  apron.position.set(0, 9, 0);
+  group.add(apron);
+
+  // Main multi-tier crusher house + receiving dump hopper funnel
+  const house = new THREE.Mesh(new THREE.BoxGeometry(118, 86, 108), wallMat);
+  house.position.set(-48, 60, -14);
+  const hopper = new THREE.Mesh(new THREE.CylinderGeometry(54, 24, 42, 4), steelMat);
+  hopper.rotation.y = Math.PI / 4;
+  hopper.position.set(-48, 120, -14);
+  const roofFrame = new THREE.Mesh(new THREE.BoxGeometry(126, 10, 116), roofMat);
+  roofFrame.position.set(-48, 105, -14);
+  group.add(house, hopper, roofFrame);
+
+  // Twin vertical iron-ore storage silos
+  for (const offsetZ of [-42, 42]) {
+    const silo = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 104, 16), steelMat);
+    silo.position.set(66, 70, offsetZ);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(38, 22, 16), accentMat);
+    cap.position.set(66, 132, offsetZ);
+    group.add(silo, cap);
+  }
+
+  // Elevated conveyor feed bridge linking crusher house to twin silos
+  const gantry = new THREE.Mesh(new THREE.BoxGeometry(132, 16, 26), steelMat);
+  gantry.position.set(8, 106, 0);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(134, 4, 28), accentMat);
+  band.position.set(8, 114, 0);
+  group.add(gantry, band);
+
+  enableShadowFlags(group);
+  return group;
+}
+
+/**
+ * Enable castShadow / receiveShadow uniformly across structural 3D landmark meshes.
+ */
+function enableShadowFlags(root: THREE.Object3D): void {
+  root.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      const geo = child.geometry;
+      if (!(geo instanceof THREE.RingGeometry)) {
+        child.castShadow = true;
+      }
+      child.receiveShadow = true;
+    }
+  });
 }
 
 /**
@@ -655,6 +830,7 @@ export function buildPitBenchEquipmentGroup(
     group.add(chassis, dumpBed, cab);
   }
 
+  enableShadowFlags(group);
   return group;
 }
 
@@ -704,6 +880,7 @@ export function buildRockfallHazardCluster(radiusM: number): {
     })
   );
 
+  enableShadowFlags(cluster);
   return { cluster, hazardRing };
 }
 
@@ -856,28 +1033,306 @@ export function buildProceduralResponderRig(options: {
   haloMesh.position.set(0, 3, 12);
   group.add(haloMesh);
 
+  enableShadowFlags(group);
   return { group, beaconMesh, rotorMesh };
 }
 
 /**
- * Recursively dispose every BufferGeometry, Material, and Texture in a Three.js subtree.
+ * Construct a warm daylight plateau sky dome shader mesh (`BackSide`, depthWrite false)
+ * so the 3D quarry horizon blends naturally into distant Sandur ridge atmosphere.
+ */
+export function buildDaylightSkyDome(): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(16500, 32, 20);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      horizonColor: { value: new THREE.Color(MINE_3D_COLORS.skyFog) },
+      midColor: { value: new THREE.Color(MINE_3D_COLORS.skyDaylight) },
+      zenithColor: { value: new THREE.Color(MINE_3D_COLORS.skyZenith) },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 horizonColor;
+      uniform vec3 midColor;
+      uniform vec3 zenithColor;
+      varying vec3 vWorldPos;
+      void main() {
+        float h = clamp(normalize(vWorldPos).y, 0.0, 1.0);
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.22, h));
+        col = mix(col, zenithColor, smoothstep(0.22, 0.78, h));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyDome = new THREE.Mesh(geo, mat);
+  skyDome.name = 'mine-daylight-sky-dome';
+  skyDome.renderOrder = -10;
+  return skyDome;
+}
+
+const _surfaceRaycaster = new THREE.Raycaster();
+const _surfaceRayOrigin = new THREE.Vector3();
+const _surfaceRayDir = new THREE.Vector3(0, -1, 0);
+
+/**
+ * Sample true 3D surface elevation at `(x, z)` by raycasting down onto active terrain meshes
+ * (loaded `.glb` or procedural quarry mesh), falling back cleanly to analytical `sampleMineElevation`.
+ */
+export function sampleTerrainSurfaceY(
+  x: number,
+  z: number,
+  terrainTargets: ReadonlyArray<THREE.Object3D>,
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): number {
+  if (terrainTargets.length > 0) {
+    _surfaceRayOrigin.set(x, 2800, z);
+    _surfaceRaycaster.set(_surfaceRayOrigin, _surfaceRayDir);
+    _surfaceRaycaster.near = 0;
+    _surfaceRaycaster.far = 5600;
+    const hits = _surfaceRaycaster.intersectObjects(
+      terrainTargets as THREE.Object3D[],
+      true
+    );
+    if (hits.length > 0 && Number.isFinite(hits[0].point.y)) {
+      return hits[0].point.y;
+    }
+  }
+  return sampleMineElevation(x, z, anchor);
+}
+
+/**
+ * Sample signed pitch (`rotation.x`, YXZ order, `+Z` forward) matching haul-road slope along `yawRad`.
+ */
+export function sampleTerrainSlopePitch(
+  x: number,
+  z: number,
+  yawRad: number,
+  terrainTargets: ReadonlyArray<THREE.Object3D>,
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR,
+  stepM = 20
+): number {
+  const dx = Math.sin(yawRad) * stepM;
+  const dz = Math.cos(yawRad) * stepM;
+  const yAhead = sampleTerrainSurfaceY(x + dx, z + dz, terrainTargets, anchor);
+  const yBehind = sampleTerrainSurfaceY(x - dx, z - dz, terrainTargets, anchor);
+  const rawPitch = -Math.atan2(yAhead - yBehind, 2 * stepM);
+  return clamp(rawPitch, -0.45, 0.45);
+}
+
+export interface MineGlbManifest {
+  terrainGlb: string | null;
+  rescueVehicleGlb: string | null;
+  rescueHelicopterGlb: string | null;
+  haulTruckGlb: string | null;
+  excavatorGlb: string | null;
+  conveyorGlb: string | null;
+}
+
+export interface MineGlbAssetBundle {
+  terrainGroup: THREE.Group | null;
+  rescueVehicleTemplate: THREE.Group | null;
+  rescueHelicopterTemplate: THREE.Group | null;
+  haulTruckTemplate: THREE.Group | null;
+  excavatorTemplate: THREE.Group | null;
+  conveyorTemplate: THREE.Group | null;
+  disposeAll: () => void;
+}
+
+/**
+ * Normalize an arbitrary loaded glTF scene so its largest dimension matches `targetSpanM`,
+ * its bottom rests at `y = 0`, and its XZ footprint centers on `(0, 0)`.
+ */
+export function normalizeLoadedGlbAsset(
+  root: THREE.Object3D,
+  options: {
+    targetSpanM: number;
+    yawOffsetRad?: number;
+    enableShadows?: boolean;
+  }
+): THREE.Group {
+  const { targetSpanM, yawOffsetRad = 0, enableShadows = true } = options;
+  root.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  rawBox.getSize(size);
+  rawBox.getCenter(center);
+
+  const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
+  const uniformScale = targetSpanM / maxDim;
+
+  root.scale.multiplyScalar(uniformScale);
+  root.position.set(
+    -center.x * uniformScale,
+    -rawBox.min.y * uniformScale,
+    -center.z * uniformScale
+  );
+
+  const container = new THREE.Group();
+  const pivot = new THREE.Group();
+  pivot.rotation.y = yawOffsetRad;
+  pivot.add(root);
+  container.add(pivot);
+
+  if (enableShadows) {
+    container.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+  }
+  return container;
+}
+
+/**
+ * Build a Three.js `GLTFLoader` pre-wired with local `/draco/` WASM decoder files.
+ */
+export function createConfiguredGltfLoader(): {
+  loader: GLTFLoader;
+  draco: DRACOLoader;
+} {
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+  return { loader, draco };
+}
+
+async function safeLoadGlbNormalized(
+  loader: GLTFLoader,
+  url: string | null | undefined,
+  targetSpanM: number,
+  yawOffsetRad = 0
+): Promise<THREE.Group | null> {
+  if (!url) return null;
+  try {
+    const gltf = await loader.loadAsync(url);
+    return normalizeLoadedGlbAsset(gltf.scene, {
+      targetSpanM,
+      yawOffsetRad,
+      enableShadows: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Load `/models/manifest.json` and hydrate all configured local `.glb` assets cleanly
+ * without firing 404 requests for unconfigured entries (`terrainGlb: null`).
+ */
+export async function loadMineAssetBundle(
+  manifestUrl = '/models/manifest.json',
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): Promise<MineGlbAssetBundle> {
+  const emptyBundle: MineGlbAssetBundle = {
+    terrainGroup: null,
+    rescueVehicleTemplate: null,
+    rescueHelicopterTemplate: null,
+    haulTruckTemplate: null,
+    excavatorTemplate: null,
+    conveyorTemplate: null,
+    disposeAll: () => undefined,
+  };
+
+  let manifest: Partial<MineGlbManifest> = {};
+  try {
+    const res = await fetch(manifestUrl);
+    if (!res.ok) return emptyBundle;
+    manifest = (await res.json()) as Partial<MineGlbManifest>;
+  } catch {
+    return emptyBundle;
+  }
+
+  const { loader, draco } = createConfiguredGltfLoader();
+  try {
+    const pitCenterXZ = getMinePitCenterXZ(anchor);
+    const [
+      terrainRaw,
+      rescueVehicleTemplate,
+      rescueHelicopterTemplate,
+      haulTruckTemplate,
+      excavatorTemplate,
+      conveyorTemplate,
+    ] = await Promise.all([
+      safeLoadGlbNormalized(loader, manifest.terrainGlb, 5600, 0),
+      safeLoadGlbNormalized(loader, manifest.rescueVehicleGlb, 165, 0),
+      safeLoadGlbNormalized(loader, manifest.rescueHelicopterGlb, 220, 0),
+      safeLoadGlbNormalized(loader, manifest.haulTruckGlb, 145, 0),
+      safeLoadGlbNormalized(loader, manifest.excavatorGlb, 220, 0),
+      safeLoadGlbNormalized(loader, manifest.conveyorGlb, 320, 0),
+    ]);
+
+    if (terrainRaw) {
+      terrainRaw.name = 'mine-external-terrain-glb';
+      terrainRaw.position.set(pitCenterXZ.x, -340, pitCenterXZ.z);
+    }
+
+    const templates = [
+      terrainRaw,
+      rescueVehicleTemplate,
+      rescueHelicopterTemplate,
+      haulTruckTemplate,
+      excavatorTemplate,
+      conveyorTemplate,
+    ];
+
+    return {
+      terrainGroup: terrainRaw,
+      rescueVehicleTemplate,
+      rescueHelicopterTemplate,
+      haulTruckTemplate,
+      excavatorTemplate,
+      conveyorTemplate,
+      disposeAll: () => {
+        for (const tpl of templates) {
+          if (tpl) disposeObjectTree(tpl);
+        }
+      },
+    };
+  } finally {
+    draco.dispose();
+  }
+}
+
+/**
+ * Recursively dispose every BufferGeometry, Material, and Texture in a Three.js subtree,
+ * skipping subtrees explicitly tagged `userData.sharedGlbClone` (owned by the template bundle).
  */
 export function disposeObjectTree(root: THREE.Object3D): void {
-  root.traverse((obj) => {
-    const meshLike = obj as THREE.Mesh | THREE.Line | THREE.Points;
-    if (meshLike.geometry && typeof meshLike.geometry.dispose === 'function') {
-      meshLike.geometry.dispose();
-    }
-    const rawMat = (meshLike as { material?: THREE.Material | THREE.Material[] }).material;
-    if (!rawMat) {
-      return;
-    }
+  if (root.userData?.sharedGlbClone) {
+    return;
+  }
+  const meshLike = root as THREE.Mesh | THREE.Line | THREE.Points;
+  if (meshLike.geometry && typeof meshLike.geometry.dispose === 'function') {
+    meshLike.geometry.dispose();
+  }
+  const rawMat = (meshLike as { material?: THREE.Material | THREE.Material[] }).material;
+  if (rawMat) {
     const materials = Array.isArray(rawMat) ? rawMat : [rawMat];
     for (const mat of materials) {
       const matWithMaps = mat as THREE.MeshStandardMaterial;
       matWithMaps.map?.dispose?.();
+      matWithMaps.normalMap?.dispose?.();
+      matWithMaps.roughnessMap?.dispose?.();
+      matWithMaps.bumpMap?.dispose?.();
+      matWithMaps.metalnessMap?.dispose?.();
+      matWithMaps.aoMap?.dispose?.();
+      matWithMaps.alphaMap?.dispose?.();
       matWithMaps.emissiveMap?.dispose?.();
       mat.dispose();
     }
-  });
+  }
+  for (const child of root.children) {
+    disposeObjectTree(child);
+  }
 }

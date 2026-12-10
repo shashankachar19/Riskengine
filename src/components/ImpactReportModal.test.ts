@@ -261,6 +261,24 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     expect(summary).toContain('13 blocked segment(s)');
     expect(summary).toContain('21m 11s drive');
 
+    const mineClearanceSummary = summarizeToolTracePlainEnglish({
+      tool_name: 'dispatch_corridor_clearance',
+      args_summary: 'site_id=mine-crisis, unit=Mine Rescue Squad Alpha',
+      result_summary: 'signals=4, dms=2, saved_s=95.0',
+    });
+    expect(mineClearanceSummary).toBe(
+      'Cleared 4 haulage ramp checkpoint(s) and 2 pit dispatch signboard(s) (~1m 35s saved)'
+    );
+
+    const dubaiClearanceSummary = summarizeToolTracePlainEnglish({
+      tool_name: 'dispatch_corridor_clearance',
+      args_summary: 'site_id=dubai-metro-blue, unit=DCD Tunnel Rescue Unit 2',
+      result_summary: 'signals=12, dms=5, saved_s=214.0',
+    });
+    expect(dubaiClearanceSummary).toBe(
+      'Cleared 12 traffic signal(s) and 5 highway sign(s) (~3m 34s saved)'
+    );
+
     const html = buildAuditReportPrintHtml({
       ...baseInput,
       toolTraces: [

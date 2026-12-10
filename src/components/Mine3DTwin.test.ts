@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MINE_3D_COLORS,
+  buildDaylightSkyDome,
   buildDrapedRouteArc,
   buildMedicalHqLandmark,
+  buildOreCrusherComplex,
   buildPitBenchEquipmentGroup,
   buildRoadRibbonMesh,
   buildRockfallHazardCluster,
@@ -12,6 +14,9 @@ import {
   clampProjectedScreenPoint,
   disposeObjectTree,
   isRaycastClickWithinThreshold,
+  normalizeLoadedGlbAsset,
+  sampleTerrainSlopePitch,
+  sampleTerrainSurfaceY,
   sampleWorldArcAtDistance,
 } from '../utils/mine3dSceneHelpers';
 import { sampleMineElevation } from '../utils/mine3dProjection';
@@ -144,5 +149,76 @@ describe('Mine3DTwin scene & interaction helpers', () => {
       y: 250,
       clamped: false,
     });
+  });
+
+  it('samples terrain Y via downward Raycaster against meshes and computes signed ramp pitch', () => {
+    const slabGeo = new THREE.PlaneGeometry(400, 400);
+    slabGeo.rotateX(-Math.PI / 2);
+    // Incline slab linearly along +Z by 0.2 rad
+    slabGeo.rotateX(-0.2);
+    const slab = new THREE.Mesh(slabGeo, new THREE.MeshBasicMaterial());
+    slab.position.set(0, 42, 0);
+    slab.updateMatrixWorld(true);
+
+    expect(sampleTerrainSurfaceY(0, 0, [slab])).toBeCloseTo(42, 1);
+    const uphillPitch = sampleTerrainSlopePitch(0, 0, 0, [slab]);
+    expect(uphillPitch).toBeLessThan(-0.1);
+
+    // Off-mesh coordinates fall back cleanly to analytical quarry elevation
+    const fallbackY = sampleTerrainSurfaceY(9500, 9500, [slab]);
+    expect(fallbackY).toBeCloseTo(sampleMineElevation(9500, 9500), 3);
+    disposeObjectTree(slab);
+  });
+
+  it('constructs sky dome, ore crusher complex, normalizes glTF scenes, and skips sharedGlbClone on dispose', () => {
+    const sky = buildDaylightSkyDome();
+    const skyMat = sky.material as THREE.ShaderMaterial;
+    expect(skyMat.side).toBe(THREE.BackSide);
+    expect(skyMat.depthWrite).toBe(false);
+
+    const crusher = buildOreCrusherComplex();
+    expect(crusher.children.length).toBeGreaterThanOrEqual(8);
+
+    const rawBoxGroup = new THREE.Group();
+    const rawMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 20, 40),
+      new THREE.MeshStandardMaterial({
+        normalMap: new THREE.DataTexture(new Uint8Array(16), 2, 2),
+        roughnessMap: new THREE.DataTexture(new Uint8Array(16), 2, 2),
+      })
+    );
+    rawMesh.position.set(50, -30, 10);
+    rawBoxGroup.add(rawMesh);
+
+    const normalized = normalizeLoadedGlbAsset(rawBoxGroup, { targetSpanM: 200 });
+    normalized.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(normalized);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    expect(Math.max(size.x, size.y, size.z)).toBeCloseTo(200, 1);
+    expect(box.min.y).toBeCloseTo(0, 1);
+
+    // Verify sharedGlbClone skips child disposal, while direct disposal hits normalMap & roughnessMap
+    const normDisposeSpy = vi.spyOn(
+      (rawMesh.material as THREE.MeshStandardMaterial).normalMap!,
+      'dispose'
+    );
+    const roughDisposeSpy = vi.spyOn(
+      (rawMesh.material as THREE.MeshStandardMaterial).roughnessMap!,
+      'dispose'
+    );
+    const cloneWrapper = new THREE.Group();
+    const cloned = normalized.clone();
+    cloned.userData.sharedGlbClone = true;
+    cloneWrapper.add(cloned);
+    disposeObjectTree(cloneWrapper);
+    expect(normDisposeSpy).toHaveBeenCalledTimes(0);
+
+    disposeObjectTree(normalized);
+    expect(normDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(roughDisposeSpy).toHaveBeenCalledTimes(1);
+
+    disposeObjectTree(sky);
+    disposeObjectTree(crusher);
   });
 });

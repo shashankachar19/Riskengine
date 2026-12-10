@@ -101,6 +101,9 @@ export function summarizeToolTracePlainEnglish(trace: {
       const dms = res.match(/dms=(\d+)/)?.[1] ?? '0';
       const saved = res.match(/saved_s=([0-9.]+)/)?.[1];
       const savedTxt = saved ? `~${formatExecutiveDuration(Number(saved))} saved` : 'priority active';
+      if (/\bsite_id=mine-crisis\b/.test(args)) {
+        return `Cleared ${sigs} haulage ramp checkpoint(s) and ${dms} pit dispatch signboard(s) (${savedTxt})`;
+      }
       return `Cleared ${sigs} traffic signal(s) and ${dms} highway sign(s) (${savedTxt})`;
     }
     default:
