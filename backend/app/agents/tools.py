@@ -742,7 +742,9 @@ def build_operational_timeline(
         if citizen_ms <= 0.0:
             citizen_ms = 0.8
         impacted_count = sum(1 for r in reports if r.get("corridor_impacted"))
+        verified_cnt = sum(1 for r in reports if r.get("verified", True))
         latest = reports[-1]
+        latest_conf_pct = round(float(latest.get("confidence_score", 0.85)) * 100)
         citizen_field_offset = round(max(12.0, hitl_review_s - 6.0), 1)
         entries.extend(
             [
@@ -751,7 +753,8 @@ def build_operational_timeline(
                     "offset_seconds": citizen_field_offset,
                     "label": "Citizen / Field Obstruction Reported",
                     "detail": (
-                        f"{latest.get('channel_source', 'FIELD FEED')}: "
+                        f"{latest.get('channel_source', 'FIELD FEED')} "
+                        f"[{latest_conf_pct}%]: "
                         f"{latest.get('sanitized_report', 'Road obstruction logged')} "
                         f"({latest.get('status_label', 'MONITORED')})."
                     ),
@@ -761,10 +764,10 @@ def build_operational_timeline(
                 {
                     "phase": "ai_citizen_intel_validation",
                     "offset_seconds": round(citizen_field_offset + max(0.05, citizen_ms / 1000.0), 3),
-                    "label": "AI CitizenIntel Corridor Impact Audit",
+                    "label": "AI CitizenIntel Confidence & Corridor Audit",
                     "detail": (
-                        f"PII-scrubbed {len(reports)} report(s); {impacted_count} impacted active "
-                        f"corridor (dist {float(latest.get('distance_to_route_m', 0.0)):.0f}m)."
+                        f"PII-scrubbed {len(reports)} report(s) ({verified_cnt} verified >=75%); "
+                        f"{impacted_count} impacted corridor (dist {float(latest.get('distance_to_route_m', 0.0)):.0f}m)."
                     ),
                     "source": "AI_COMPUTE",
                     "measured_ai_ms": round(citizen_ms, 3),
@@ -781,11 +784,23 @@ def build_operational_timeline(
         if clearance_ms <= 0.0:
             clearance_ms = 1.1
         lac_count = len(corridor_clearance.get("lac_sectors") or [])
-        preemptions = int(corridor_clearance.get("signal_preemptions_count", 0))
+        preemptions = int(
+            corridor_clearance.get(
+                "signals_preempted",
+                corridor_clearance.get("signal_preemptions_count", 0),
+            )
+        )
+        dms_cnt = int(corridor_clearance.get("dms_gantries_updated", 0))
+        time_saved_s = float(corridor_clearance.get("estimated_time_saved_s", 0.0))
+        escort_ref = str(corridor_clearance.get("escort_dispatch_ref", "") or "").strip()
         channel_names = ", ".join(
             str(ch.get("agency", ""))
             for ch in (corridor_clearance.get("clearance_channels") or [])[:3]
             if ch.get("agency")
+        )
+        metrics_note = (
+            f"{preemptions} signal(s) preempted, {dms_cnt} DMS gantries, ~{time_saved_s:.0f}s transit saved"
+            + (f", escort {escort_ref}" if escort_ref else "")
         )
         entries.extend(
             [
@@ -794,8 +809,7 @@ def build_operational_timeline(
                     "offset_seconds": round(hitl_review_s + max(0.05, clearance_ms / 1000.0), 3),
                     "label": "AI Telecom LAC & Preemption Sectorization",
                     "detail": (
-                        f"Partitioned route into {lac_count} sequential LAC cell sectors "
-                        f"and {preemptions} signal/gantry checkpoint(s)."
+                        f"Partitioned route into {lac_count} sequential LAC sectors; planned {metrics_note}."
                     ),
                     "source": "AI_COMPUTE",
                     "measured_ai_ms": round(clearance_ms, 3),
@@ -805,7 +819,7 @@ def build_operational_timeline(
                     "offset_seconds": round(hitl_review_s + 12.0, 1),
                     "label": f"Corridor Clearance & LAC Broadcast Propagated across {lac_count} sectors",
                     "detail": (
-                        f"Priority broadcasts active ({channel_names or corridor_clearance.get('authority', profile.authority)})."
+                        f"{metrics_note}. Active broadcasts: {channel_names or corridor_clearance.get('authority', profile.authority)}."
                     ),
                     "source": "FIELD_OPS",
                     "measured_ai_ms": None,
@@ -964,6 +978,68 @@ def get_citizen_intake_channel(site_id: str) -> str:
     return SITE_CITIZEN_CHANNELS.get(site_id, "FIELD REPORT")
 
 
+_VALID_CITIZEN_HAZARD_TYPES = (
+    "vehicle_obstruction",
+    "debris",
+    "flooding",
+    "structural_crack",
+)
+_NOISE_SPOOF_KEYWORDS = (
+    "rumor",
+    "unconfirmed",
+    "maybe",
+    "prank",
+    "fake",
+    "test ping",
+    "unclear",
+    "someone said",
+    "spam",
+    "hoax",
+)
+_CORROBORATING_HAZARD_KEYWORDS = (
+    "block",
+    "stall",
+    "stalled",
+    "tanker",
+    "jackknifed",
+    "truck",
+    "crash",
+    "rollover",
+    "boulder",
+    "landslide",
+    "debris",
+    "flood",
+    "water",
+    "submerged",
+    "crack",
+    "fissure",
+    "collapse",
+    "lane",
+    "ramp",
+    "highway",
+    "bridge",
+    "sector",
+    "road",
+    "approach",
+    "corridor",
+    "conveyor",
+    "berm",
+    "spilled",
+    "obstruction",
+    "e44",
+    "nh",
+    "bench",
+    "crane",
+    "counterweight",
+    "excavator",
+    "breakdown",
+    "barrier",
+    "fender",
+    "bender",
+    "shoulder",
+)
+
+
 def normalize_citizen_channel(site_id: str, raw_channel: str | None) -> str:
     """Normalize custom or default channel_source into a clean canonical label."""
     canonical = get_citizen_intake_channel(site_id)
@@ -971,6 +1047,8 @@ def normalize_citizen_channel(site_id: str, raw_channel: str | None) -> str:
         return canonical
     cleaned = sanitize_text(" ".join(raw_channel.split())).text.strip()
     lower = cleaned.lower()
+    if "police" in lower or "eye" in lower:
+        return "DUBAI POLICE EYE" if site_id == "dubai-metro-blue" else cleaned.upper()[:64]
     if "madinati" in lower or "rta" in lower or "dubai" in lower:
         return "RTA MADINATI"
     if "112" in lower or "erss" in lower or "district" in lower:
@@ -978,6 +1056,84 @@ def normalize_citizen_channel(site_id: str, raw_channel: str | None) -> str:
     if "pit" in lower or "haul" in lower or "tablet" in lower or "radio" in lower:
         return "PIT RADIO"
     return cleaned.upper()[:64]
+
+
+def _normalize_hazard_type(raw_hazard_type: str | None) -> str:
+    """Normalize incoming hazard_type string to one of the 4 canonical literals."""
+    val = str(raw_hazard_type or "vehicle_obstruction").strip().lower()
+    if val in _VALID_CITIZEN_HAZARD_TYPES:
+        return val
+    return "vehicle_obstruction"
+
+
+def _score_citizen_report_confidence(
+    *,
+    site_id: str,
+    channel: str,
+    sanitized_report: str,
+    hazard_type: str,
+    media_ref: str | None,
+    reporter_contact_redacted: bool,
+    has_route_pts: bool,
+    dist_m: float,
+    impact_threshold_m: float,
+    snap_gap_m: float,
+) -> tuple[float, list[str]]:
+    """Compute deterministic anti-spoofing confidence score (0..1) and signals."""
+    signals: list[str] = []
+    if channel == "DUBAI POLICE EYE":
+        score = 0.48
+        signals.append("Dubai Police Eye Verified Feed")
+    elif channel == "ERSS DIAL-112":
+        score = 0.46
+        signals.append("ERSS Dial-112 Dispatch Channel")
+    elif channel == "PIT RADIO":
+        score = 0.46
+        signals.append("Pit Dispatch Radio Telemetry")
+    elif channel == "RTA MADINATI":
+        score = 0.44
+        signals.append("RTA Madinati Official Channel")
+    else:
+        score = 0.24
+
+    if has_route_pts and dist_m <= 60.0:
+        score += 0.25
+        signals.append("Route Proximity <= 60m")
+    elif has_route_pts and dist_m <= impact_threshold_m:
+        score += 0.22
+        signals.append("Corridor Buffer Intersection")
+    elif snap_gap_m <= 1500.0:
+        score += 0.12
+        signals.append("Calibrated Site Bounding Snap")
+    else:
+        score += 0.06
+
+    if site_id in SITE_TELEMETRY_PROFILES:
+        score += 0.06
+        signals.append("Active Site Sensor Zone Match")
+
+    lower_txt = sanitized_report.lower()
+    has_noise_marker = any(tok in lower_txt for tok in _NOISE_SPOOF_KEYWORDS)
+    has_hazard_kw = any(kw in lower_txt for kw in _CORROBORATING_HAZARD_KEYWORDS)
+
+    if has_noise_marker:
+        score -= 0.24
+    elif has_hazard_kw and len(sanitized_report.strip()) >= 16:
+        score += 0.18
+        signals.append(f"Corroborated {hazard_type.replace('_', ' ').title()}")
+    elif not (media_ref and media_ref.strip()):
+        score -= 0.14
+
+    if media_ref and media_ref.strip():
+        score += 0.10
+        signals.append("Media Artifact Attached")
+
+    if reporter_contact_redacted:
+        score += 0.04
+        signals.append("PII-Scoped Reporter ID")
+
+    bounded = round(max(0.05, min(0.99, score)), 2)
+    return bounded, signals
 
 
 def run_ingest_citizen_report(
@@ -988,6 +1144,8 @@ def run_ingest_citizen_report(
     channel_source: str | None = None,
     source_mode: str = "manual",
     radius_m: float = 100.0,
+    hazard_type: str = "vehicle_obstruction",
+    media_ref: str | None = None,
     reporter_contact_redacted: bool = False,
     pii_redactions_count: int = 0,
     report_id: str | None = None,
@@ -997,6 +1155,12 @@ def run_ingest_citizen_report(
     channel = normalize_citizen_channel(site_id, channel_source)
     snapped_coord = snap_coordinate_to_road_network(site_id, float(coord[0]), float(coord[1]))
     safe_summary = sanitize_text(" ".join(sanitized_report.split())).text
+    clean_hazard_type = _normalize_hazard_type(hazard_type)
+    clean_media_ref = (
+        sanitize_text(" ".join(str(media_ref).split())).text[:160]
+        if media_ref and str(media_ref).strip()
+        else None
+    )
     rid = report_id or f"CR-{uuid4().hex[:6].upper()}"
     clean_mode = "auto_feed" if source_mode == "auto_feed" else "manual"
 
@@ -1015,6 +1179,11 @@ def run_ingest_citizen_report(
         "distance_to_route_m": 0.0,
         "invalidated_edges_count": 0,
         "impacted_road_names": [],
+        "hazard_type": clean_hazard_type,
+        "media_ref": clean_media_ref,
+        "verified": False,
+        "confidence_score": 0.0,
+        "corroborating_signals": [],
         "status_label": "PENDING CORRIDOR CHECK",
         "reported_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -1022,8 +1191,8 @@ def run_ingest_citizen_report(
     trace = _sanitized_trace(
         tool_name="ingest_citizen_report",
         args_summary=(
-            f"site_id={site_id}, channel={channel}, mode={clean_mode}, "
-            f"coord=[{coord[0]:.5f}, {coord[1]:.5f}]"
+            f"site_id={site_id}, channel={channel}, hazard_type={clean_hazard_type}, "
+            f"mode={clean_mode}, coord=[{coord[0]:.5f}, {coord[1]:.5f}]"
         ),
         result_summary=(
             f"report_id={rid}, snapped=[{snapped_coord[0]:.5f}, {snapped_coord[1]:.5f}], "
@@ -1040,11 +1209,12 @@ def run_validate_corridor_impact(
     report_record: dict[str, Any],
     active_route_coords: Sequence[GeoJsonLngLat] | None = None,
 ) -> tuple[dict[str, Any], ToolTraceRecord]:
-    """Validate whether a snapped field report intersects the active rescue corridor."""
+    """Validate confidence (>= 0.75 gate) and active corridor impact before severing edges."""
     t0 = time.perf_counter()
     raw_coord = report_record["coord"]
     snapped_coord = report_record["snapped_coord"]
     radius_m = float(report_record.get("radius_m", 100.0))
+    impact_threshold_m = max(radius_m + 35.0, 140.0)
 
     route_pts = list(active_route_coords or [])
     if route_pts:
@@ -1053,41 +1223,69 @@ def run_validate_corridor_impact(
             float(snapped_coord[0]), float(snapped_coord[1]), route_pts
         )
         dist_m = round(min(raw_dist, snap_dist), 2)
-        impact_threshold_m = max(radius_m + 35.0, 140.0)
-        corridor_impacted = dist_m <= impact_threshold_m
+        spatial_hit = dist_m <= impact_threshold_m
     else:
         dist_m = 0.0
-        corridor_impacted = False
+        spatial_hit = False
 
-    inv_res = invalidate_edges_near(
-        site_id=site_id,
-        lng=float(raw_coord[0]),
-        lat=float(raw_coord[1]),
-        radius_m=radius_m,
+    snap_gap_m = haversine_m(
+        float(raw_coord[0]),
+        float(raw_coord[1]),
+        float(snapped_coord[0]),
+        float(snapped_coord[1]),
     )
-    if not route_pts:
-        corridor_impacted = inv_res.invalidated_edges_count > 0
+    confidence_score, corroborating_signals = _score_citizen_report_confidence(
+        site_id=site_id,
+        channel=str(report_record.get("channel_source", "")),
+        sanitized_report=str(report_record.get("sanitized_report", "")),
+        hazard_type=str(report_record.get("hazard_type", "vehicle_obstruction")),
+        media_ref=report_record.get("media_ref"),
+        reporter_contact_redacted=bool(report_record.get("reporter_contact_redacted")),
+        has_route_pts=bool(route_pts),
+        dist_m=dist_m,
+        impact_threshold_m=impact_threshold_m,
+        snap_gap_m=snap_gap_m,
+    )
+    verified = confidence_score >= 0.75
 
     road_names: list[str] = []
-    for edge in inv_res.invalidated_edges:
-        r_name = edge.road_name.strip()
-        if r_name and r_name not in road_names:
-            road_names.append(r_name)
-        if len(road_names) >= 4:
-            break
+    invalidated_edges_count = 0
+    corridor_impacted = False
 
-    status_label = (
-        "CORRIDOR IMPACTED"
-        if corridor_impacted
-        else "MONITORED (NO CORRIDOR IMPACT)"
-    )
+    if verified:
+        inv_res = invalidate_edges_near(
+            site_id=site_id,
+            lng=float(raw_coord[0]),
+            lat=float(raw_coord[1]),
+            radius_m=radius_m,
+        )
+        corridor_impacted = (
+            spatial_hit if route_pts else inv_res.invalidated_edges_count > 0
+        )
+        if corridor_impacted:
+            invalidated_edges_count = inv_res.invalidated_edges_count
+            for edge in inv_res.invalidated_edges:
+                r_name = edge.road_name.strip()
+                if r_name and r_name not in road_names:
+                    road_names.append(r_name)
+                if len(road_names) >= 4:
+                    break
+        status_label = (
+            "CORRIDOR IMPACTED"
+            if corridor_impacted
+            else "MONITORED (NO CORRIDOR IMPACT)"
+        )
+    else:
+        status_label = "UNVERIFIED_NOISE"
+
     finalized = dict(report_record)
     finalized["corridor_impacted"] = corridor_impacted
     finalized["distance_to_route_m"] = dist_m if math.isfinite(dist_m) else 9999.0
-    finalized["invalidated_edges_count"] = (
-        inv_res.invalidated_edges_count if corridor_impacted else 0
-    )
+    finalized["invalidated_edges_count"] = invalidated_edges_count
     finalized["impacted_road_names"] = road_names
+    finalized["verified"] = verified
+    finalized["confidence_score"] = confidence_score
+    finalized["corroborating_signals"] = corroborating_signals
     finalized["status_label"] = status_label
 
     latency_ms = _measured_latency_ms(t0)
@@ -1095,12 +1293,12 @@ def run_validate_corridor_impact(
         tool_name="validate_corridor_impact",
         args_summary=(
             f"site_id={site_id}, report_id={report_record.get('report_id', '')}, "
-            f"radius_m={radius_m:.1f}"
+            f"radius_m={radius_m:.1f}, channel={report_record.get('channel_source', '')}"
         ),
         result_summary=(
-            f"impacted={corridor_impacted}, status={status_label}, "
-            f"dist_m={finalized['distance_to_route_m']:.1f}, "
-            f"invalidated_edges={finalized['invalidated_edges_count']}"
+            f"verified={verified}, confidence={confidence_score:.2f}, impacted={corridor_impacted}, "
+            f"status={status_label}, dist_m={finalized['distance_to_route_m']:.1f}, "
+            f"invalidated_edges={invalidated_edges_count}"
         ),
         latency_ms=latency_ms,
     )
@@ -1199,17 +1397,46 @@ def run_dispatch_corridor_clearance(
     responder_unit: str,
     route_id: str,
     lac_sectors: Sequence[dict[str, Any]],
+    route_distance_km: float | None = None,
 ) -> tuple[dict[str, Any], ToolTraceRecord]:
-    """Generate jurisdiction-authentic LAC, ITS/SACHET/TETRA clearance broadcasts."""
+    """Generate jurisdiction-authentic LAC, RTA EC3 / SACHET / TETRA clearance broadcasts."""
     t0 = time.perf_counter()
     profile = get_site_telemetry_profile(site_id)
     sectors = [dict(s) for s in lac_sectors]
     lac_list = ", ".join(str(s["lac_code"]) for s in sectors) or "LAC-LOCAL-01"
-    sector_count = len(sectors)
+    sector_count = max(1, len(sectors))
     clean_unit = sanitize_text(responder_unit).text or profile.backup_unit_label
+    effective_km = (
+        float(route_distance_km)
+        if route_distance_km is not None and route_distance_km > 0.0
+        else max(2.2, sector_count * 2.4)
+    )
+
+    clearance_id = f"CLR-{uuid4().hex[:6].upper()}"
+    dms_gantries_updated = max(2, sector_count + 1)
 
     if site_id == "dubai-metro-blue":
+        signals_preempted = max(
+            sector_count * 3,
+            min(28, int(round(effective_km * 2.1)) + sector_count),
+        )
+        v2x_buffer_radius_m = 500
+        escort_dispatch_ref = f"ESC-DXB-{clearance_id[-4:]}"
+        agencies_notified = [
+            "RTA_EC3",
+            "DUBAI_POLICE_TRAFFIC",
+            "DUBAI_CIVIL_DEFENCE",
+            "DCAS",
+        ]
         channels = [
+            {
+                "channel_id": "RTA_EC3_ITS",
+                "agency": "RTA ITS / EC3 iTraffic Green-Wave EVP",
+                "protocol": "SCATS Emergency Vehicle Preemption (EVP)",
+                "target_scope": f"{signals_preempted} signalized junctions across {sector_count} sector(s)",
+                "message": f"Locked iTraffic Green-Wave EVP ahead of {clean_unit}.",
+                "status": "ACTIVE",
+            },
             {
                 "channel_id": "TELECOM_LAC",
                 "agency": "Telecom LAC Motorist Broadcast",
@@ -1221,31 +1448,32 @@ def run_dispatch_corridor_clearance(
                 "status": "DISPATCHED",
             },
             {
-                "channel_id": "RTA_ITS",
-                "agency": "RTA ITS Green-Wave Preemption",
-                "protocol": "SCATS Signal Override",
-                "target_scope": f"{sector_count} signalized junction checkpoint(s)",
-                "message": f"Locked priority green phase ahead of {clean_unit}.",
-                "status": "ACTIVE",
-            },
-            {
-                "channel_id": "RTA_VMS",
-                "agency": "RTA VMS Highway Gantries",
-                "protocol": "Dynamic Overhead Messaging",
-                "target_scope": "Festival City / Ras Al Khor / Nad Al Hamar gantries",
+                "channel_id": "RTA_VMS_DMS",
+                "agency": "RTA V2X & VMS/DMS Gantries",
+                "protocol": "V2X 500m Buffer + Dynamic Overhead DMS",
+                "target_scope": f"{dms_gantries_updated} overhead DMS/VMS gantries (Festival City / E44)",
                 "message": "EMERGENCY VEHICLE APPROACHING — CLEAR PRIORITY CORRIDOR.",
                 "status": "DISPATCHED",
             },
             {
                 "channel_id": "DUBAI_POLICE_DCAS",
-                "agency": "Dubai Police / DCAS In-Car FM Alert",
-                "protocol": "RDS Emergency Break-In",
+                "agency": "Dubai Police Traffic & DCD / DCAS Advance Escort",
+                "protocol": f"Advance Motorcade Escort ({escort_dispatch_ref}) + RDS Break-In",
                 "target_scope": "Ras Al Khor & Creek corridor receivers",
                 "message": f"Yield right-of-way for DCD/RTA rescue transit ({clean_unit}).",
                 "status": "DISPATCHED",
             },
         ]
     elif site_id == "flood-response":
+        signals_preempted = max(sector_count, int(round(effective_km * 0.9)) + 1)
+        v2x_buffer_radius_m = 750
+        escort_dispatch_ref = f"ESC-SKM-{clearance_id[-4:]}"
+        agencies_notified = [
+            "NDMA_SACHET",
+            "ERSS_DIAL_112",
+            "SIKKIM_TRAFFIC_POLICE",
+            "DDMA",
+        ]
         channels = [
             {
                 "channel_id": "NDMA_SACHET_LAC",
@@ -1260,27 +1488,35 @@ def run_dispatch_corridor_clearance(
             {
                 "channel_id": "ERSS_DIAL_112",
                 "agency": "ERSS Dial-112 / Sikkim Traffic Police",
-                "protocol": "Highway Convoy Right-of-Way",
-                "target_scope": f"{sector_count} valley control checkpoint(s)",
+                "protocol": f"Highway Convoy Escort ({escort_dispatch_ref})",
+                "target_scope": f"{signals_preempted} valley control gate(s)",
                 "message": f"Hold opposing hillside civilian traffic ahead of {clean_unit}.",
                 "status": "ACTIVE",
             },
             {
                 "channel_id": "DDMA_VALLEY_PA",
-                "agency": "DDMA Valley PA & Siren Beacons",
+                "agency": "DDMA Valley PA & Variable Sign Boards",
                 "protocol": "District Disaster Public Warning",
-                "target_scope": "Chungthang Dam Staging & Spillway Approach",
+                "target_scope": f"{dms_gantries_updated} Chungthang staging & spillway boards",
                 "message": "High-ground clearance siren & bank evacuation warning active.",
                 "status": "DISPATCHED",
             },
         ]
     else:
+        signals_preempted = max(sector_count, int(round(effective_km * 1.1)) + 1)
+        v2x_buffer_radius_m = 450
+        escort_dispatch_ref = f"ESC-BLR-{clearance_id[-4:]}"
+        agencies_notified = [
+            "DGMS_CONTROL",
+            "MINE_VHF_TETRA",
+            "BALLARI_POLICE",
+        ]
         channels = [
             {
                 "channel_id": "MINE_VHF_TETRA",
                 "agency": "Mine VHF/TETRA Haulage Dispatch",
                 "protocol": "Pit Radio Emergency Halt Order",
-                "target_scope": f"{sector_count} haulage ramp zone(s)",
+                "target_scope": f"{signals_preempted} haulage ramp gate(s)",
                 "message": (
                     f"ALL HAUL TRUCKS HALT & PULL CLEAR — Right-of-way granted to {clean_unit}."
                 ),
@@ -1290,25 +1526,29 @@ def run_dispatch_corridor_clearance(
                 "channel_id": "DGMS_MINE_CONTROL",
                 "agency": "DGMS Pit Siren & Bench Control",
                 "protocol": "Statutory Metalliferous Emergency Code",
-                "target_scope": "Sandur Open-Cast Pit & Sector S4 Bench",
+                "target_scope": f"{dms_gantries_updated} pit dispatch signboards & Sector S4 bench",
                 "message": "Emergency siren active; lock heavy blasting & grade access.",
                 "status": "DISPATCHED",
             },
             {
                 "channel_id": "BALLARI_POLICE_LAC",
                 "agency": "Ballari Police / Telecom LAC Broadcast",
-                "protocol": "Approach Road Cell-Sector Alert",
+                "protocol": f"Approach Road Escort ({escort_dispatch_ref}) + Cell Alert",
                 "target_scope": f"{sector_count} sector(s) ({lac_list})",
                 "message": f"Clear Sandur public approach corridor for {clean_unit}.",
                 "status": "DISPATCHED",
             },
         ]
 
-    clearance_id = f"CLR-{uuid4().hex[:6].upper()}"
-    preemptions_count = max(1, sector_count)
+    estimated_time_saved_s = round(
+        signals_preempted * (14.5 if site_id == "dubai-metro-blue" else 11.0)
+        + dms_gantries_updated * 8.0,
+        1,
+    )
     summary = (
         f"[{profile.authority}] Propagated {len(channels)} clearance channel(s) across "
-        f"{sector_count} Telecom LAC sector(s) ({lac_list}) for {clean_unit}."
+        f"{len(sectors)} Telecom LAC sector(s) ({lac_list}), preempted {signals_preempted} signals & "
+        f"{dms_gantries_updated} DMS boards (~{estimated_time_saved_s:.0f}s saved) for {clean_unit}."
     )
     record: dict[str, Any] = {
         "clearance_id": clearance_id,
@@ -1318,7 +1558,13 @@ def run_dispatch_corridor_clearance(
         "route_id": route_id,
         "lac_sectors": sectors,
         "clearance_channels": channels,
-        "signal_preemptions_count": preemptions_count,
+        "signal_preemptions_count": signals_preempted,
+        "signals_preempted": signals_preempted,
+        "dms_gantries_updated": dms_gantries_updated,
+        "estimated_time_saved_s": estimated_time_saved_s,
+        "v2x_buffer_radius_m": v2x_buffer_radius_m,
+        "escort_dispatch_ref": escort_dispatch_ref,
+        "agencies_notified": agencies_notified,
         "summary": summary,
         "dispatched_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -1327,10 +1573,11 @@ def run_dispatch_corridor_clearance(
     trace = _sanitized_trace(
         tool_name="dispatch_corridor_clearance",
         args_summary=(
-            f"site_id={site_id}, responder={clean_unit}, sectors={sector_count}, route_id={route_id}"
+            f"site_id={site_id}, responder={clean_unit}, sectors={len(sectors)}, route_id={route_id}"
         ),
         result_summary=(
-            f"clearance_id={clearance_id}, channels={len(channels)}, preemptions={preemptions_count}"
+            f"clearance_id={clearance_id}, signals={signals_preempted}, dms={dms_gantries_updated}, "
+            f"saved_s={estimated_time_saved_s:.1f}, escort={escort_dispatch_ref}"
         ),
         latency_ms=latency_ms,
     )

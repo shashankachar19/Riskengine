@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useSimulation } from '../store/SimContext';
+import type { CitizenHazardType } from '../types/protocol';
 import { getDefaultChannelForSite } from '../utils/citizenFeedAdapter';
 import { getMarkerSvgHtml } from './icons/SvgIcons';
 
@@ -273,11 +274,17 @@ export default function MapHudOverlays({
   const [citizenReportText, setCitizenReportText] = useState('');
   const [citizenContactInput, setCitizenContactInput] = useState('');
   const [citizenRadiusM, setCitizenRadiusM] = useState(120);
+  const [selectedChannel, setSelectedChannel] = useState<string>(() =>
+    getDefaultChannelForSite(activeScenario.id)
+  );
+  const [hazardType, setHazardType] = useState<CitizenHazardType>('vehicle_obstruction');
 
   useEffect(() => {
     onSetCitizenPopoverOpen(false);
     setCitizenReportText('');
     setCitizenContactInput('');
+    setSelectedChannel(getDefaultChannelForSite(activeScenario.id));
+    setHazardType('vehicle_obstruction');
   }, [activeScenario.id, liveSession.incidentId, onSetCitizenPopoverOpen]);
 
   useEffect(() => {
@@ -293,6 +300,10 @@ export default function MapHudOverlays({
 
   const isLive = engineMode === 'live';
   const defaultCitizenChannel = getDefaultChannelForSite(activeScenario.id);
+  const effectiveChannel =
+    activeScenario.id === 'dubai-metro-blue'
+      ? selectedChannel
+      : defaultCitizenChannel;
   const autoFeedAllowed =
     isLive && authRole === 'COMMANDER' && missionStarted && state.step < 4;
 
@@ -320,16 +331,17 @@ export default function MapHudOverlays({
           ]));
     const text =
       citizenReportText.trim() ||
-      `${defaultCitizenChannel}: Heavy obstruction blocking active rescue lane.`;
+      `${effectiveChannel}: Heavy obstruction blocking active rescue lane.`;
     onSetCitizenPopoverOpen(false);
     await submitLiveCitizenReport({
       lat: coord[0],
       lng: coord[1],
       reportText: text,
-      channelSource: defaultCitizenChannel,
+      channelSource: effectiveChannel,
       reporterContact: citizenContactInput.trim() || undefined,
       radiusM: citizenRadiusM,
       sourceMode: 'manual',
+      hazardType,
     });
     setCitizenReportText('');
     setCitizenContactInput('');
@@ -439,7 +451,7 @@ export default function MapHudOverlays({
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#8B9EA5]/40">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-mono font-black uppercase tracking-wider shrink-0">
-                {defaultCitizenChannel}
+                {effectiveChannel}
               </span>
               <span className="text-[11px] font-black uppercase tracking-wide truncate">
                 Field Obstruction Report
@@ -489,12 +501,45 @@ export default function MapHudOverlays({
             </div>
           )}
 
+          <div
+            className={
+              activeScenario.id === 'dubai-metro-blue'
+                ? 'grid grid-cols-2 gap-1.5'
+                : 'flex items-center gap-1.5'
+            }
+          >
+            {activeScenario.id === 'dubai-metro-blue' && (
+              <select
+                aria-label="Dubai Citizen Intake Channel"
+                data-testid="citizen-channel-select"
+                value={selectedChannel}
+                onChange={(e) => setSelectedChannel(e.target.value)}
+                className="w-full px-1.5 py-1 rounded-lg bg-[#EFE4D0] border border-[#8B9EA5]/70 text-[10px] font-mono font-bold text-[#442C1B]"
+              >
+                <option value="RTA MADINATI">RTA Madinati</option>
+                <option value="DUBAI POLICE EYE">Dubai Police Eye</option>
+              </select>
+            )}
+            <select
+              aria-label="Reported Hazard Type"
+              data-testid="citizen-hazard-type-select"
+              value={hazardType}
+              onChange={(e) => setHazardType(e.target.value as CitizenHazardType)}
+              className="w-full px-1.5 py-1 rounded-lg bg-[#EFE4D0] border border-[#8B9EA5]/70 text-[10px] font-mono font-bold text-[#442C1B]"
+            >
+              <option value="vehicle_obstruction">Vehicle Obstruction</option>
+              <option value="debris">Debris</option>
+              <option value="flooding">Flooding</option>
+              <option value="structural_crack">Structural Crack</option>
+            </select>
+          </div>
+
           <textarea
             data-testid="citizen-report-text-input"
             rows={2}
             value={citizenReportText}
             onChange={(e) => setCitizenReportText(e.target.value)}
-            placeholder={`Describe road obstruction (${defaultCitizenChannel})...`}
+            placeholder={`Describe road obstruction (${effectiveChannel})...`}
             className="w-full px-2.5 py-1.5 rounded-xl bg-[#EFE4D0]/65 border border-[#8B9EA5]/70 text-xs font-mono text-[#442C1B] placeholder:text-[#5C422E]/65 focus:outline-none focus:border-[#CC9E4C]"
           />
 

@@ -1193,6 +1193,7 @@ async def corridor_clearance_node(state: IncidentState) -> dict[str, Any]:
         responder_unit=unit_label,
         route_id=route_id,
         lac_sectors=lac_sectors,
+        route_distance_km=float(route.get("distance_km", 0.0) or 0.0),
     )
     _emit_stream_event(
         ToolCallEvent(

@@ -18,15 +18,24 @@ describe('citizenFeedAdapter decoupled field-report module', () => {
     expect(getDefaultChannelForSite('flood-response')).toBe('ERSS DIAL-112');
     expect(getDefaultChannelForSite('mine-crisis')).toBe('PIT RADIO');
 
+    const allowedChannelsBySite: Record<string, string[]> = {
+      'dubai-metro-blue': ['RTA MADINATI', 'DUBAI POLICE EYE'],
+      'flood-response': ['ERSS DIAL-112'],
+      'mine-crisis': ['PIT RADIO'],
+    };
+
     for (const siteId of ['dubai-metro-blue', 'flood-response', 'mine-crisis']) {
       const samples = getSampleCitizenReportsForSite(siteId);
       expect(samples.length).toBeGreaterThanOrEqual(2);
       for (const sample of samples) {
-        expect(sample.channel_source).toBe(getDefaultChannelForSite(siteId));
+        expect(allowedChannelsBySite[siteId]).toContain(sample.channel_source);
         expect(sample.source_mode).toBe('auto_feed');
         expect(sample.coord).toHaveLength(2);
       }
     }
+    expect(
+      getSampleCitizenReportsForSite('dubai-metro-blue').map((s) => s.channel_source)
+    ).toContain('DUBAI POLICE EYE');
   });
 
   it('prevents auto-feed firing under OBSERVER, OFFLINE DRILL, disabled, or RESOLVED states', () => {

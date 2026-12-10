@@ -679,10 +679,12 @@ describe('riskEngineApi WebSocket adapter', () => {
       {
         coord: [55.378, 25.192],
         report_text: 'Excavator obstructing Ras Al Khor slip lane.',
-        channel_source: 'RTA MADINATI',
+        channel_source: 'DUBAI POLICE EYE',
         reporter_contact: '+971501112233',
         radius_m: 120,
         source_mode: 'manual',
+        hazard_type: 'debris',
+        media_ref: 'cam-ras-al-khor-01',
       },
       {
         apiBaseUrl: 'http://localhost:8000',
@@ -697,6 +699,8 @@ describe('riskEngineApi WebSocket adapter', () => {
     );
     const reqInit = fetchMock.mock.calls[0]?.[1];
     expect(reqInit?.method).toBe('POST');
+    expect(String(reqInit?.body)).toContain('DUBAI POLICE EYE');
+    expect(String(reqInit?.body)).toContain('"hazard_type":"debris"');
     expect((reqInit?.headers as Record<string, string>)['Authorization']).toBe(
       'Bearer jwt-cmd-123'
     );

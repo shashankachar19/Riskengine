@@ -34,7 +34,9 @@ const SITE_SAMPLE_FEEDS: Record<string, CitizenReportRequest[]> = {
     },
     {
       coord: [55.394, 25.184],
-      channel_source: 'RTA MADINATI',
+      channel_source: 'DUBAI POLICE EYE',
+      hazard_type: 'debris',
+      media_ref: 'eye-cam-nad-al-hamar-04',
       report_text:
         'Construction barrier debris spilled across Nad Al Hamar roundabout westbound.',
       radius_m: 110,

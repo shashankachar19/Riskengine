@@ -251,30 +251,43 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
         <table class="audit-table">
           <colgroup>
             <col style="width: 14%" />
-            <col style="width: 18%" />
-            <col style="width: 22%" />
-            <col style="width: 46%" />
+            <col style="width: 19%" />
+            <col style="width: 24%" />
+            <col style="width: 43%" />
           </colgroup>
           <thead>
             <tr>
               <th>Report ID</th>
-              <th>Channel / Mode</th>
-              <th>Corridor Status</th>
-              <th>PII-Sanitized Obstruction Summary</th>
+              <th>Channel / Hazard</th>
+              <th>Verification &amp; Status</th>
+              <th>PII-Sanitized Summary &amp; Signals</th>
             </tr>
           </thead>
           <tbody>
             ${citizenReports
-              .map(
-                (rep) => `
+              .map((rep) => {
+                const isVerified = rep.verified ?? rep.status_label !== 'UNVERIFIED_NOISE';
+                const confPct = Math.round((rep.confidence_score ?? 0.85) * 100);
+                const verifyTag = isVerified
+                  ? `VERIFIED · ${confPct}%`
+                  : `UNVERIFIED NOISE · ${confPct}%`;
+                const verifyPill = isVerified
+                  ? `<span class="decision-pill pill-approve">${verifyTag}</span>`
+                  : `<span class="decision-pill" style="background:#8B9EA5;color:#442C1B;border:1px solid #442C1B;">${verifyTag}</span>`;
+                const hazardLabel = (rep.hazard_type ?? 'vehicle_obstruction').replace(/_/g, ' ').toUpperCase();
+                const sigList =
+                  rep.corroborating_signals && rep.corroborating_signals.length > 0
+                    ? `<div style="margin-top:3px;font-size:10px;color:#465B63;">Signals: ${escapeHtml(rep.corroborating_signals.join(' · '))}</div>`
+                    : '';
+                return `
               <tr>
                 <td class="cell-strong">${escapeHtml(rep.report_id)}</td>
-                <td class="manual">${escapeHtml(rep.channel_source)} (${escapeHtml(rep.source_mode.toUpperCase())})</td>
-                <td><span class="decision-pill ${rep.corridor_impacted ? 'pill-reject' : 'pill-approve'}">${escapeHtml(rep.status_label)}</span></td>
-                <td class="manual">${escapeHtml(rep.sanitized_report)}</td>
+                <td class="manual">${escapeHtml(rep.channel_source)}<br/>${escapeHtml(hazardLabel)}</td>
+                <td>${verifyPill}<div style="margin-top:4px;"><span class="decision-pill ${rep.corridor_impacted ? 'pill-reject' : 'pill-approve'}">${escapeHtml(rep.status_label)}</span></div></td>
+                <td class="manual">${escapeHtml(rep.sanitized_report)}${sigList}</td>
               </tr>
-            `
-              )
+            `;
+              })
               .join('')}
           </tbody>
         </table>
@@ -301,6 +314,12 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td class="cell-strong">Quantified Clearance KPIs</td>
+              <td class="ai">Signals Preempted: ${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count}<br/>DMS Gantries: ${corridorClearance.dms_gantries_updated ?? 0}</td>
+              <td class="manual">Est. Time Saved: ~${Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s<br/>V2X Buffer: ${corridorClearance.v2x_buffer_radius_m ?? 500}m · Escort: ${escapeHtml(corridorClearance.escort_dispatch_ref || 'N/A')}</td>
+              <td class="manual">Agencies Notified: ${escapeHtml((corridorClearance.agencies_notified ?? []).join(', ') || corridorClearance.authority)}</td>
+            </tr>
             ${corridorClearance.clearance_channels
               .map(
                 (ch) => `
@@ -318,7 +337,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
                 ? `
               <tr>
                 <td class="cell-strong">Telecom LAC Coverage</td>
-                <td class="ai">${corridorClearance.signal_preemptions_count} Signal Preemption(s)</td>
+                <td class="ai">${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count} Signal Preemption(s)</td>
                 <td class="manual">${corridorClearance.lac_sectors.map((s) => escapeHtml(s.lac_code)).join(', ')}</td>
                 <td class="manual">${escapeHtml(corridorClearance.summary)}</td>
               </tr>
@@ -897,46 +916,94 @@ export default function ImpactReportModal() {
                 </span>
               </div>
               <div className="divide-y divide-[var(--re-border-subtle)] text-xs font-mono">
-                {citizenReports.map((rep) => (
-                  <div
-                    key={rep.report_id}
-                    className="px-5 py-2.5 flex items-start justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-black uppercase">
-                          {rep.channel_source}
-                        </span>
-                        <span className="font-black text-[var(--re-ink)]">
-                          {rep.report_id}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${
-                            rep.corridor_impacted ? 're-pill-danger' : 're-pill-info'
-                          }`}
-                        >
-                          {rep.status_label}
-                        </span>
+                {citizenReports.map((rep) => {
+                  const isVerified = rep.verified ?? rep.status_label !== 'UNVERIFIED_NOISE';
+                  const confPct = Math.round((rep.confidence_score ?? 0.85) * 100);
+                  const hazardLabel = (rep.hazard_type ?? 'vehicle_obstruction').replace(/_/g, ' ').toUpperCase();
+                  return (
+                    <div
+                      key={rep.report_id}
+                      className="px-5 py-2.5 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-black uppercase">
+                            {rep.channel_source}
+                          </span>
+                          <span className="font-black text-[var(--re-ink)]">
+                            {rep.report_id}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${
+                              isVerified
+                                ? 'bg-[#CC9E4C] text-[#442C1B] border-[#B88A3B]'
+                                : 'bg-[#8B9EA5]/25 text-[#442C1B] border-[#8B9EA5]'
+                            }`}
+                          >
+                            {isVerified
+                              ? `VERIFIED · ${confPct}%`
+                              : `UNVERIFIED NOISE · ${confPct}%`}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[#442C1B] text-[9px] font-black">
+                            {hazardLabel}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${
+                              rep.corridor_impacted ? 're-pill-danger' : 're-pill-info'
+                            }`}
+                          >
+                            {rep.status_label}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[var(--re-ink-muted)] mt-0.5">
+                          {rep.sanitized_report}
+                        </div>
+                        {rep.corroborating_signals && rep.corroborating_signals.length > 0 && (
+                          <div className="text-[10px] text-[#465B63]">
+                            Signals: {rep.corroborating_signals.join(' · ')}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-[11px] text-[var(--re-ink-muted)] mt-0.5">
-                        {rep.sanitized_report}
-                      </div>
+                      <span className="text-[10px] font-black text-[var(--re-ink-subtle)] shrink-0">
+                        {rep.source_mode.toUpperCase()}
+                      </span>
                     </div>
-                    <span className="text-[10px] font-black text-[var(--re-ink-subtle)] shrink-0">
-                      {rep.source_mode.toUpperCase()}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {corridorClearance && (
-                  <div className="px-5 py-2.5 space-y-1.5 bg-[var(--re-surface-alt)]/50">
+                  <div className="px-5 py-2.5 space-y-2 bg-[var(--re-surface-alt)]/50">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-black text-[var(--re-ink)]">
                         {corridorClearance.summary}
                       </span>
                       <span className="px-2 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
-                        {corridorClearance.signal_preemptions_count} SIGNAL PREEMPTIONS
+                        {corridorClearance.signals_preempted ??
+                          corridorClearance.signal_preemptions_count}{' '}
+                        SIGNALS PREEMPTED
                       </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[10px] font-mono font-bold text-[#442C1B]">
+                      <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
+                        DMS Gantries: {corridorClearance.dms_gantries_updated ?? 0}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#CC9E4C]/30 border border-[#CC9E4C]">
+                        Est. Time Saved: ~{Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
+                        V2X Buffer: {corridorClearance.v2x_buffer_radius_m ?? 500}m
+                      </span>
+                      {corridorClearance.escort_dispatch_ref && (
+                        <span className="px-2 py-0.5 rounded bg-[#442C1B] text-[#F6EFE2]">
+                          Escort Ref: {corridorClearance.escort_dispatch_ref}
+                        </span>
+                      )}
+                      {corridorClearance.agencies_notified &&
+                        corridorClearance.agencies_notified.length > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
+                            Agencies Notified: {corridorClearance.agencies_notified.join(', ')}
+                          </span>
+                        )}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {corridorClearance.lac_sectors.map((sec) => (

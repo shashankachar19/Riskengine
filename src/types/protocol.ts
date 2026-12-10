@@ -47,6 +47,12 @@ export interface OperationalTimelineEntry {
 
 export type CitizenSourceMode = 'manual' | 'auto_feed';
 
+export type CitizenHazardType =
+  | 'vehicle_obstruction'
+  | 'debris'
+  | 'flooding'
+  | 'structural_crack';
+
 export type FleetUnitStatus =
   | 'AVAILABLE'
   | 'DISPATCHED'
@@ -188,6 +194,11 @@ export interface CitizenReportRecord {
   distance_to_route_m: number;
   invalidated_edges_count: number;
   impacted_road_names: string[];
+  hazard_type?: CitizenHazardType;
+  media_ref?: string | null;
+  verified?: boolean;
+  confidence_score?: number;
+  corroborating_signals?: string[];
   status_label: string;
   reported_at: string;
 }
@@ -226,6 +237,12 @@ export interface CorridorClearanceRecord {
   lac_sectors: LacSectorSpec[];
   clearance_channels: ClearanceChannelDispatch[];
   signal_preemptions_count: number;
+  signals_preempted?: number;
+  dms_gantries_updated?: number;
+  estimated_time_saved_s?: number;
+  v2x_buffer_radius_m?: number;
+  escort_dispatch_ref?: string;
+  agencies_notified?: string[];
   summary: string;
   dispatched_at: string;
 }
@@ -243,6 +260,8 @@ export interface CitizenReportRequest {
   reporter_contact?: string | null;
   radius_m?: number;
   source_mode?: CitizenSourceMode;
+  hazard_type?: CitizenHazardType;
+  media_ref?: string | null;
 }
 
 export interface PrimaryVsAlternateDelta {

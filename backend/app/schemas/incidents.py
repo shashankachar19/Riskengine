@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.app.agents.graph import IncidentStatus
 from backend.app.schemas.protocol import (
     AddedResourceSpec,
+    CitizenHazardType,
     CitizenReportRecord,
     CitizenSourceMode,
     ContingencyType,
@@ -98,6 +99,8 @@ class CitizenReportRequest(BaseModel):
     reporter_contact: str | None = Field(default=None, max_length=160)
     radius_m: float = Field(default=100.0, gt=0.0, le=5000.0)
     source_mode: CitizenSourceMode = "manual"
+    hazard_type: CitizenHazardType = "vehicle_obstruction"
+    media_ref: str | None = Field(default=None, max_length=200)
 
 
 class ToolTraceResponse(BaseModel):

@@ -1880,6 +1880,124 @@ def test_citizen_report_corridor_impact_gating_and_llm_prompt_context(
         )
 
 
+def test_citizen_intel_confidence_gate_and_dubai_police_eye_and_ec3_clearance(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Verify <0.75 anti-spoofing gate skips invalidation/HITL, Dubai Police Eye replans, and EC3 metrics populate."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    db_url = f"sqlite:///{(tmp_path / 'citizen_conf_ec3.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        token = client.post(
+            "/api/auth/demo-token",
+            json={"role": "COMMANDER", "tenant_id": "tenant-ec3-01", "username": "cmd"},
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        client.post(
+            "/api/incidents",
+            json={"site_id": "dubai-metro-blue", "incident_id": "inc-ec3-dubai"},
+            headers=headers,
+        )
+        trig = client.post(
+            "/api/incidents/inc-ec3-dubai/trigger",
+            json={},
+            headers=headers,
+        ).json()
+        assert trig["status"] == "AWAITING_APPROVAL"
+        alt_coords = trig["alternate_route"]["coordinates"]
+        mid_lng, mid_lat = alt_coords[len(alt_coords) // 2]
+
+        # 1) Low-confidence uncorroborated noise report (< 0.75) even on corridor:
+        # Must sanitize PII, persist, and tag UNVERIFIED_NOISE without edge invalidation or replanning.
+        noise_resp = client.post(
+            "/api/incidents/inc-ec3-dubai/citizen-reports",
+            json={
+                "coord": [mid_lng, mid_lat],
+                "report_text": "unconfirmed rumor maybe slow near EID 784-1992-7654321-1",
+                "hazard_type": "structural_crack",
+                "radius_m": 150.0,
+                "source_mode": "manual",
+            },
+            headers=headers,
+        )
+        assert noise_resp.status_code == 200
+        noise_data = noise_resp.json()
+        assert noise_data["replan_count"] == 0
+        assert noise_data["pii_redactions_count"] >= 1
+        assert "784-1992-7654321-1" not in str(noise_data)
+        noise_rep = noise_data["citizen_reports"][0]
+        assert noise_rep["verified"] is False
+        assert noise_rep["confidence_score"] < 0.75
+        assert noise_rep["status_label"] == "UNVERIFIED_NOISE"
+        assert noise_rep["corridor_impacted"] is False
+        assert noise_rep["invalidated_edges_count"] == 0
+
+        # 2) Verified DUBAI POLICE EYE report with corroborating obstruction detail + media_ref (>= 0.75):
+        eye_resp = client.post(
+            "/api/incidents/inc-ec3-dubai/citizen-reports",
+            json={
+                "coord": [mid_lng, mid_lat],
+                "channel_source": "DUBAI POLICE EYE",
+                "hazard_type": "debris",
+                "media_ref": "eye-cam-ras-al-khor-09",
+                "report_text": "Verified crane counterweights & debris blocking Ras Al Khor slip road.",
+                "radius_m": 160.0,
+                "source_mode": "manual",
+            },
+            headers=headers,
+        )
+        assert eye_resp.status_code == 200
+        eye_data = eye_resp.json()
+        assert eye_data["replan_count"] == 1
+        assert eye_data["status"] == "AWAITING_APPROVAL"
+        eye_rep = eye_data["citizen_reports"][1]
+        assert eye_rep["channel_source"] == "DUBAI POLICE EYE"
+        assert eye_rep["hazard_type"] == "debris"
+        assert eye_rep["verified"] is True
+        assert eye_rep["confidence_score"] >= 0.75
+        assert eye_rep["corridor_impacted"] is True
+        assert eye_rep["invalidated_edges_count"] >= 1
+        assert len(eye_rep["corroborating_signals"]) >= 1
+
+        # 3) Approve -> automatic CorridorClearance emits quantified RTA EC3 metrics + LAC sectors
+        app_resp = client.post(
+            "/api/incidents/inc-ec3-dubai/hitl",
+            json={"decision": "approve", "commander_note": "Authorize bypass + EC3 preemption."},
+            headers=headers,
+        )
+        assert app_resp.status_code == 200
+        app_data = app_resp.json()
+        assert app_data["status"] == "RESOLVED"
+        clr = app_data["corridor_clearance"]
+        assert clr is not None
+        assert clr["signals_preempted"] > 0
+        assert clr["dms_gantries_updated"] > 0
+        assert clr["estimated_time_saved_s"] > 0.0
+        assert clr["v2x_buffer_radius_m"] == 500
+        assert len(clr["escort_dispatch_ref"]) >= 4
+        assert "RTA_EC3" in clr["agencies_notified"]
+        assert "DUBAI_POLICE_TRAFFIC" in clr["agencies_notified"]
+        assert len(clr["lac_sectors"]) >= 2
+        assert any(
+            row["phase"] == "corridor_clearance_propagated"
+            and ("saved" in row["detail"].lower() or "preempt" in row["detail"].lower())
+            for row in app_data["operational_timeline"]
+        )
+
+
 
 
 

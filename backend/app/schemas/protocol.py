@@ -33,6 +33,12 @@ HitlDecisionType = Literal["approve", "reject_replan"]
 HealthStatus = Literal["ok", "degraded"]
 TimelineSource = Literal["AI_COMPUTE", "FIELD_OPS"]
 CitizenSourceMode = Literal["manual", "auto_feed"]
+CitizenHazardType = Literal[
+    "vehicle_obstruction",
+    "debris",
+    "flooding",
+    "structural_crack",
+]
 FleetUnitStatus = Literal["AVAILABLE", "DISPATCHED", "STUCK", "NEWLY_DEPLOYED"]
 FleetCategory = Literal["medical", "rescue", "heavy", "aerial"]
 FleetModeCapability = Literal["ground", "staging", "aerial"]
@@ -252,6 +258,11 @@ class CitizenReportRecord(BaseModel):
     distance_to_route_m: float = Field(default=0.0, ge=0.0)
     invalidated_edges_count: int = Field(default=0, ge=0)
     impacted_road_names: list[str] = Field(default_factory=list)
+    hazard_type: CitizenHazardType = "vehicle_obstruction"
+    media_ref: str | None = None
+    verified: bool = True
+    confidence_score: float = Field(default=0.85, ge=0.0, le=1.0)
+    corroborating_signals: list[str] = Field(default_factory=list)
     status_label: str = Field(..., min_length=1)
     reported_at: str = Field(..., min_length=1)
 
@@ -304,6 +315,12 @@ class CorridorClearanceRecord(BaseModel):
     lac_sectors: list[LacSectorSpec] = Field(default_factory=list)
     clearance_channels: list[ClearanceChannelDispatch] = Field(default_factory=list)
     signal_preemptions_count: int = Field(default=0, ge=0)
+    signals_preempted: int = Field(default=0, ge=0)
+    dms_gantries_updated: int = Field(default=0, ge=0)
+    estimated_time_saved_s: float = Field(default=0.0, ge=0.0)
+    v2x_buffer_radius_m: int = Field(default=500, ge=0)
+    escort_dispatch_ref: str = ""
+    agencies_notified: list[str] = Field(default_factory=list)
     summary: str = Field(..., min_length=1)
     dispatched_at: str = Field(..., min_length=1)
 

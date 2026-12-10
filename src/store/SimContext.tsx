@@ -82,6 +82,8 @@ interface SimContextType {
     reporterContact?: string;
     radiusM?: number;
     sourceMode?: 'manual' | 'auto_feed';
+    hazardType?: 'vehicle_obstruction' | 'debris' | 'flooding' | 'structural_crack';
+    mediaRef?: string;
   }) => Promise<void>;
   injectLiveBlockage: (
     lat: number,
@@ -598,12 +600,13 @@ export function SimProvider({ children }: { children: ReactNode }) {
                   : prev.operationalTimeline,
             };
           });
+          const confPct = Math.round((rep.confidence_score ?? 0.85) * 100);
           appendLiveLog({
             id: event.event_id,
             timestamp: timeStr,
             level: 'risk',
             source: `CITIZEN INTEL // ${rep.channel_source}`,
-            message: `${rep.sanitized_report} (${rep.status_label})`,
+            message: `${rep.sanitized_report} (${rep.status_label} · ${confPct}%)`,
             step: stateRef.current.step,
             kind: 'citizen_intel',
             agentName: 'CitizenIntel',
@@ -1197,6 +1200,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
       reporterContact,
       radiusM = 120,
       sourceMode = 'manual',
+      hazardType = 'vehicle_obstruction',
+      mediaRef,
     }: {
       lat: number;
       lng: number;
@@ -1205,6 +1210,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
       reporterContact?: string;
       radiusM?: number;
       sourceMode?: 'manual' | 'auto_feed';
+      hazardType?: 'vehicle_obstruction' | 'debris' | 'flooding' | 'structural_crack';
+      mediaRef?: string;
     }) => {
       if (engineModeRef.current !== 'live') {
         return;
@@ -1227,6 +1234,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
         reporter_contact: reporterContact?.trim() || undefined,
         radius_m: radiusM,
         source_mode: sourceMode,
+        hazard_type: hazardType,
+        media_ref: mediaRef?.trim() || undefined,
       };
 
       const previousPhase = workflowPhaseRef.current;
@@ -1325,6 +1334,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
           reporterContact: sample.reporter_contact ?? undefined,
           radiusM: sample.radius_m ?? 120,
           sourceMode: 'auto_feed',
+          hazardType: sample.hazard_type ?? 'vehicle_obstruction',
+          mediaRef: sample.media_ref ?? undefined,
         });
       },
     });

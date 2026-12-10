@@ -286,11 +286,18 @@ export default function CommandLog({
           {visibleLogs.map((log) => {
             if (log.kind === 'citizen_intel' && log.citizenReport) {
               const rep = log.citizenReport;
+              const isVerified = rep.verified ?? rep.status_label !== 'UNVERIFIED_NOISE';
+              const confPct = Math.round((rep.confidence_score ?? 0.85) * 100);
+              const hazardLabel = (rep.hazard_type ?? 'vehicle_obstruction').replace(/_/g, ' ');
               return (
                 <div
                   key={log.id}
                   data-testid="citizen-intel-log-card"
-                  className="px-2.5 py-2 rounded-xl bg-[var(--re-danger-soft)] shadow-[0_2px_6px_rgba(44,26,14,0.06)] border border-[var(--re-danger-border)] flex gap-2 animate-in slide-in-from-bottom-2 fade-in duration-200"
+                  className={`px-2.5 py-2 rounded-xl shadow-[0_2px_6px_rgba(44,26,14,0.06)] border flex gap-2 animate-in slide-in-from-bottom-2 fade-in duration-200 ${
+                    isVerified
+                      ? 'bg-[var(--re-danger-soft)] border-[var(--re-danger-border)]'
+                      : 'bg-[var(--re-surface-alt)] border-[#8B9EA5]/70'
+                  }`}
                 >
                   <span className="text-[var(--re-ink-subtle)] shrink-0 mt-0.5 text-[10px] font-mono font-bold">
                     {log.timestamp}
@@ -302,8 +309,20 @@ export default function CommandLog({
                           <Megaphone className="w-2.5 h-2.5" />
                           {rep.channel_source}
                         </span>
+                        <span
+                          data-testid="citizen-confidence-pill"
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-black uppercase ${
+                            isVerified
+                              ? 'bg-[#CC9E4C] text-[#442C1B] border-[#B88A3B]'
+                              : 'bg-[#8B9EA5]/25 text-[#442C1B] border-[#8B9EA5]'
+                          }`}
+                        >
+                          {isVerified
+                            ? `VERIFIED · ${confPct}%`
+                            : `UNVERIFIED NOISE · ${confPct}%`}
+                        </span>
                         <span className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] border border-[var(--re-border)] text-[var(--re-ink-strong)] text-[9px] font-black uppercase">
-                          CitizenIntel
+                          {hazardLabel}
                         </span>
                         {log.piiRedacted && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
@@ -330,6 +349,18 @@ export default function CommandLog({
                         <span>Road: {rep.impacted_road_names.slice(0, 2).join(', ')}</span>
                       )}
                     </div>
+                    {rep.corroborating_signals && rep.corroborating_signals.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {rep.corroborating_signals.slice(0, 3).map((sig) => (
+                          <span
+                            key={sig}
+                            className="px-1.5 py-0.2 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[9px] font-mono font-bold text-[#442C1B]"
+                          >
+                            {sig}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -337,6 +368,11 @@ export default function CommandLog({
 
             if (log.kind === 'corridor_clearance' && log.corridorClearance) {
               const clr = log.corridorClearance;
+              const sigCount = clr.signals_preempted ?? clr.signal_preemptions_count;
+              const dmsCount = clr.dms_gantries_updated ?? 0;
+              const timeSaved = clr.estimated_time_saved_s ?? 0;
+              const escortRef = clr.escort_dispatch_ref;
+              const agencies = clr.agencies_notified ?? [];
               return (
                 <div
                   key={log.id}
@@ -358,12 +394,34 @@ export default function CommandLog({
                         </span>
                       </div>
                       <span className="px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
-                        {clr.signal_preemptions_count} PREEMPTIONS
+                        {sigCount} SIGNALS PREEMPTED
                       </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1 text-[9px] font-mono font-bold text-[#442C1B]">
+                      {dmsCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/70">
+                          DMS GANTRIES: {dmsCount}
+                        </span>
+                      )}
+                      {timeSaved > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/70">
+                          EST. TIME SAVED: ~{Math.round(timeSaved)}s
+                        </span>
+                      )}
+                      {escortRef && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#442C1B] text-[#F6EFE2]">
+                          ESCORT: {escortRef}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] font-mono font-semibold text-[var(--re-ink)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
                       {clr.summary}
                     </div>
+                    {agencies.length > 0 && (
+                      <div className="text-[9px] font-mono font-bold text-[var(--re-ink-muted)]">
+                        Agencies Notified: {agencies.join(' · ')}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {clr.clearance_channels.map((ch) => (
                         <span

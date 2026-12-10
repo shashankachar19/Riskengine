@@ -947,12 +947,14 @@ export default function Mine3DTwin() {
 
     if (isLive && liveSession.citizenReports.length > 0) {
       liveSession.citizenReports.forEach((rep, rIdx) => {
+        const isVerified = rep.verified ?? rep.status_label !== 'UNVERIFIED_NOISE';
+        const confPct = Math.round((rep.confidence_score ?? 0.85) * 100);
         const cw = lonLatToWorld3(rep.coord[0], rep.coord[1], 6, MINE_3D_ANCHOR);
         const beacon = new THREE.Mesh(
           new THREE.OctahedronGeometry(36, 0),
           new THREE.MeshStandardMaterial({
-            color: MINE_3D_COLORS.sealBrown,
-            emissive: MINE_3D_COLORS.gold,
+            color: isVerified ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.cadetGray,
+            emissive: isVerified ? MINE_3D_COLORS.gold : MINE_3D_COLORS.cadetGray,
             emissiveIntensity: rep.corridor_impacted ? 0.5 : 0.2,
           })
         );
@@ -968,10 +970,12 @@ export default function Mine3DTwin() {
         labels.push({
           id: `citizen-${rep.report_id}`,
           testId: 'map-citizen-report-marker',
-          text: rep.corridor_impacted
-            ? `${rep.channel_source} · IMPACTED`
-            : `${rep.channel_source} · MONITORED`,
-          variant: rep.corridor_impacted ? 'hazard' : 'lac',
+          text: !isVerified
+            ? `${rep.channel_source} · UNVERIFIED ${confPct}%`
+            : rep.corridor_impacted
+              ? `${rep.channel_source} · VERIFIED ${confPct}%`
+              : `${rep.channel_source} · MONITORED ${confPct}%`,
+          variant: isVerified && rep.corridor_impacted ? 'hazard' : 'lac',
           worldPos: new THREE.Vector3(cw.x, cw.y + 128, cw.z),
         });
       });

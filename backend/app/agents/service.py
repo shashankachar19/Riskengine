@@ -892,9 +892,12 @@ class IncidentOrchestrator:
                 if contact_redacted and contact_san is not None
                 else 0
             )
+            media_raw = (payload.media_ref or "").strip()
+            media_san = sanitize_text(media_raw) if media_raw else None
             total_redactions = (
                 report_san.redactions_count
                 + (channel_san.redactions_count if channel_san else 0)
+                + (media_san.redactions_count if media_san else 0)
                 + contact_redactions
             )
             sanitized_summary = report_san.text or "Reported corridor obstruction."
@@ -907,6 +910,8 @@ class IncidentOrchestrator:
                 channel_source=channel_san.text if channel_san else None,
                 source_mode=payload.source_mode,
                 radius_m=payload.radius_m,
+                hazard_type=payload.hazard_type,
+                media_ref=media_san.text[:160] if media_san and media_san.text else None,
                 reporter_contact_redacted=contact_redacted,
                 pii_redactions_count=total_redactions,
             )
@@ -1017,8 +1022,8 @@ class IncidentOrchestrator:
                 citizen_reports=record.citizen_reports,
             )
 
-            # Guardrail 1: If reported pin does NOT impact active corridor, monitor cleanly without HITL churn.
-            if not final_report["corridor_impacted"]:
+            # Anti-spoofing gate (< 0.75) + off-corridor check: never sever edges or trigger HITL-409.
+            if not final_report.get("verified", True) or not final_report["corridor_impacted"]:
                 return self._to_response(record)
 
             injected_point = {

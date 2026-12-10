@@ -1797,27 +1797,44 @@ export default function GISMap() {
       for (const rep of liveSession.citizenReports) {
         const repLatLng: [number, number] = [rep.coord[1], rep.coord[0]];
         const isHit = rep.corridor_impacted;
-        const pinBg = isHit ? '#6B2717' : '#442C1B';
-        const badgeText = isHit
-          ? `${rep.channel_source} · IMPACTED`
-          : `${rep.channel_source} · MONITORED (NO CORRIDOR IMPACT)`;
+        const isVerified = rep.verified ?? rep.status_label !== 'UNVERIFIED_NOISE';
+        const confPct = Math.round((rep.confidence_score ?? 0.85) * 100);
+        const hazardLabel = (rep.hazard_type ?? 'vehicle_obstruction').replace(/_/g, ' ').toUpperCase();
+        const pinBg = !isVerified ? '#442C1B' : isHit ? '#6B2717' : '#442C1B';
+        const pinBorder = !isVerified ? '#8B9EA5' : '#CC9E4C';
+        const badgeText = !isVerified
+          ? `${rep.channel_source} · UNVERIFIED ${confPct}%`
+          : isHit
+            ? `${rep.channel_source} · VERIFIED ${confPct}%`
+            : `${rep.channel_source} · MONITORED ${confPct}%`;
+        const verifyPill = isVerified
+          ? `<span style="background:#CC9E4C;color:#442C1B;padding:1px 5px;border-radius:4px;font-weight:900">VERIFIED · ${confPct}%</span>`
+          : `<span style="background:#8B9EA5;color:#442C1B;padding:1px 5px;border-radius:4px;font-weight:900">UNVERIFIED NOISE · ${confPct}%</span>`;
+        const signalsLine =
+          rep.corroborating_signals && rep.corroborating_signals.length > 0
+            ? `<div style="font-size:9px;color:#E0D0B6;margin-top:4px">Signals: ${escapeHtmlAttr(rep.corroborating_signals.slice(0, 3).join(' · '))}</div>`
+            : '';
         const citHtml = `
           <div data-testid="map-citizen-report-marker" style="position:relative;display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer">
-            <div style="width:34px;height:34px;border-radius:50%;background:${pinBg};border:2.5px solid #CC9E4C;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(107,39,23,0.55)">
+            <div style="width:34px;height:34px;border-radius:50%;background:${pinBg};border:2.5px solid ${pinBorder};display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(107,39,23,0.45)">
               ${getMarkerSvgHtml('hazard', '#F6EFE2', 17)}
             </div>
-            <div style="margin-top:2px;background:#442C1B;color:#F6EFE2;border:1.5px solid #6B2717;font-size:8px;font-weight:900;padding:1px 6px;border-radius:5px;white-space:nowrap;font-family:monospace;box-shadow:0 2px 8px rgba(68,44,27,0.38)">
+            <div style="margin-top:2px;background:#442C1B;color:#F6EFE2;border:1.5px solid ${pinBorder};font-size:8px;font-weight:900;padding:1px 6px;border-radius:5px;white-space:nowrap;font-family:monospace;box-shadow:0 2px 8px rgba(68,44,27,0.38)">
               ${escapeHtmlAttr(badgeText)}
             </div>
           </div>
         `;
-        L.marker(repLatLng, { icon: createIcon(citHtml, [160, 52]) })
+        L.marker(repLatLng, { icon: createIcon(citHtml, [175, 52]) })
           .addTo(layers)
           .bindTooltip(
-            `<div style="font-family:'Outfit',sans-serif;width:236px;white-space:normal;word-break:break-word">
-              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:0.8px">${escapeHtmlAttr(rep.channel_source)} · ${escapeHtmlAttr(rep.source_mode.toUpperCase())}</div>
-              <div style="font-size:10px;font-weight:800;color:${isHit ? '#E5BC6E' : '#8B9EA5'};margin-top:2px">${escapeHtmlAttr(rep.status_label)} · ${rep.distance_to_route_m.toFixed(0)}m</div>
+            `<div style="font-family:'Outfit',sans-serif;width:246px;white-space:normal;word-break:break-word">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:0.6px">
+                <span>${escapeHtmlAttr(rep.channel_source)}</span>
+                ${verifyPill}
+              </div>
+              <div style="font-size:10px;font-weight:800;color:${isHit ? '#E5BC6E' : '#8B9EA5'};margin-top:3px">${escapeHtmlAttr(hazardLabel)} · ${escapeHtmlAttr(rep.status_label)} · ${rep.distance_to_route_m.toFixed(0)}m</div>
               <div style="font-size:11px;font-weight:600;color:#F6EFE2;line-height:1.35;margin-top:4px">${escapeHtmlAttr(rep.sanitized_report)}</div>
+              ${signalsLine}
             </div>`,
             { ...tooltipOpts }
           );

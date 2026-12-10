@@ -154,7 +154,33 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
           invalidated_edges_count: 3,
           impacted_road_names: ['Nad Al Hamar Rd'],
           status_label: 'CORRIDOR IMPACTED',
+          hazard_type: 'debris',
+          verified: true,
+          confidence_score: 0.91,
+          corroborating_signals: ['RTA Madinati Official Channel', 'Route Proximity <= 60m'],
           reported_at: '2026-12-09T14:32:00Z',
+        },
+        {
+          report_id: 'CR-002',
+          site_id: 'dubai-metro-blue',
+          channel_source: 'DUBAI POLICE EYE',
+          source_mode: 'manual',
+          coord: [55.379, 25.193],
+          snapped_coord: [55.3791, 25.1931],
+          radius_m: 120,
+          sanitized_report: 'Unconfirmed rumor near service lane.',
+          reporter_contact_redacted: false,
+          pii_redactions_count: 0,
+          corridor_impacted: false,
+          distance_to_route_m: 18.0,
+          invalidated_edges_count: 0,
+          impacted_road_names: [],
+          hazard_type: 'structural_crack',
+          verified: false,
+          confidence_score: 0.58,
+          corroborating_signals: ['Dubai Police Eye Verified Feed'],
+          status_label: 'UNVERIFIED_NOISE',
+          reported_at: '2026-12-09T14:32:30Z',
         },
       ],
       corridorClearance: {
@@ -176,15 +202,21 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
         ],
         clearance_channels: [
           {
-            channel_id: 'RTA_ITS',
-            agency: 'RTA ITS Green-Wave Preemption',
-            protocol: 'SCATS Signal Override',
-            target_scope: '1 signalized junction checkpoint',
+            channel_id: 'RTA_EC3_ITS',
+            agency: 'RTA ITS / EC3 iTraffic Green-Wave EVP',
+            protocol: 'SCATS Emergency Vehicle Preemption (EVP)',
+            target_scope: '12 signalized junctions',
             message: 'Priority emergency green phase active.',
             status: 'ACTIVE',
           },
         ],
-        signal_preemptions_count: 1,
+        signal_preemptions_count: 12,
+        signals_preempted: 12,
+        dms_gantries_updated: 5,
+        estimated_time_saved_s: 214,
+        v2x_buffer_radius_m: 500,
+        escort_dispatch_ref: 'ESC-DXB-001',
+        agencies_notified: ['RTA_EC3', 'DUBAI_POLICE_TRAFFIC', 'DUBAI_CIVIL_DEFENCE', 'DCAS'],
         summary: 'Propagated clearance across 1 LAC sector.',
         dispatched_at: '2026-12-09T14:33:00Z',
       },
@@ -192,9 +224,16 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
 
     expect(html).toContain('Citizen Intel');
     expect(html).toContain('RTA MADINATI');
+    expect(html).toContain('DUBAI POLICE EYE');
+    expect(html).toContain('VERIFIED · 91%');
+    expect(html).toContain('UNVERIFIED NOISE · 58%');
     expect(html).toContain('Corridor Clearance Broadcasts');
     expect(html).toContain('LAC-4242-01');
-    expect(html).toContain('RTA ITS Green-Wave Preemption');
+    expect(html).toContain('Signals Preempted: 12');
+    expect(html).toContain('DMS Gantries: 5');
+    expect(html).toContain('Est. Time Saved: ~214s');
+    expect(html).toContain('ESC-DXB-001');
+    expect(html).toContain('RTA_EC3');
 
     const lowered = html.toLowerCase();
     for (const token of FORBIDDEN_GREENS_AND_TEALS) {

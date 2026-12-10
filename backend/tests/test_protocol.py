@@ -502,3 +502,74 @@ def test_citizen_report_and_corridor_clearance_events_round_trip_and_rest_schema
     assert clr_json["type"] == "CORRIDOR_CLEARANCE_DISPATCHED"
     parsed_clr = RISK_ENGINE_EVENT_ADAPTER.validate_json(json.dumps(clr_json))
     assert isinstance(parsed_clr, CorridorClearanceDispatchedEvent)
+
+
+def test_citizen_and_clearance_new_verification_and_rta_ec3_fields() -> None:
+    """Validate confidence verification, hazard_type, media_ref, and RTA EC3 metrics round-trip."""
+    from backend.app.schemas.incidents import CitizenReportRequest
+    from backend.app.schemas.protocol import (
+        CitizenReportRecord,
+        CorridorClearanceRecord,
+    )
+
+    req = CitizenReportRequest(
+        coord=(55.378, 25.192),
+        report_text="Verified construction debris across Ras Al Khor ramp.",
+        channel_source="DUBAI POLICE EYE",
+        hazard_type="debris",
+        media_ref="eye-clip-9910",
+    )
+    assert req.hazard_type == "debris"
+    assert req.media_ref == "eye-clip-9910"
+
+    rep = CitizenReportRecord(
+        report_id="CR-EYE-01",
+        site_id="dubai-metro-blue",
+        channel_source="DUBAI POLICE EYE",
+        source_mode="manual",
+        coord=(55.378, 25.192),
+        snapped_coord=(55.3781, 25.1921),
+        radius_m=120.0,
+        sanitized_report="Construction debris across Ras Al Khor ramp.",
+        reporter_contact_redacted=False,
+        pii_redactions_count=0,
+        corridor_impacted=False,
+        distance_to_route_m=18.0,
+        invalidated_edges_count=0,
+        impacted_road_names=[],
+        status_label="UNVERIFIED_NOISE",
+        reported_at="2026-12-10T06:00:00Z",
+        hazard_type="structural_crack",
+        media_ref=None,
+        verified=False,
+        confidence_score=0.58,
+        corroborating_signals=["On-Graph Road Snap"],
+    )
+    assert rep.verified is False
+    assert rep.confidence_score == 0.58
+    assert rep.hazard_type == "structural_crack"
+
+    clr = CorridorClearanceRecord(
+        clearance_id="CLR-DXB-99",
+        site_id="dubai-metro-blue",
+        authority="RTA / Dubai Civil Defence (DCD)",
+        responder_unit="DCD Tunnel Rescue Unit 2",
+        route_id="ground-bypass-dubai-metro-blue",
+        lac_sectors=[],
+        clearance_channels=[],
+        signal_preemptions_count=12,
+        signals_preempted=12,
+        dms_gantries_updated=5,
+        estimated_time_saved_s=214.0,
+        v2x_buffer_radius_m=500,
+        escort_dispatch_ref="ESC-DXB-99",
+        agencies_notified=["RTA_EC3", "DUBAI_POLICE_TRAFFIC", "DUBAI_CIVIL_DEFENCE", "DCAS"],
+        summary="RTA EC3 green-wave clearance across 12 junctions.",
+        dispatched_at="2026-12-10T06:01:00Z",
+    )
+    assert clr.signals_preempted == 12
+    assert clr.dms_gantries_updated == 5
+    assert clr.estimated_time_saved_s == 214.0
+    assert clr.v2x_buffer_radius_m == 500
+    assert "RTA_EC3" in clr.agencies_notified
+
