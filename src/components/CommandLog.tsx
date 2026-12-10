@@ -79,8 +79,8 @@ export default function CommandLog({
             type="button"
             data-testid="toggle-logs-drawer-btn"
             onClick={onToggleCollapse}
-            title="Expand AI Engine Logs"
-            aria-label="Expand AI Engine Logs"
+            title="Expand AI Activity"
+            aria-label="Expand AI Activity"
             aria-expanded={false}
             className="w-8 h-8 rounded-xl border border-[var(--re-border)] bg-[var(--re-surface-card)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink)] flex items-center justify-center shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
           >
@@ -123,12 +123,12 @@ export default function CommandLog({
         <button
           type="button"
           onClick={onToggleCollapse}
-          aria-label="Expand AI Engine Logs drawer"
+          aria-label="Expand AI Activity drawer"
           className="flex-1 w-full flex flex-col items-center justify-center gap-2 py-2 cursor-pointer group"
         >
           <Terminal className="w-3.5 h-3.5 text-[var(--re-accent-text)] group-hover:scale-110 transition-transform shrink-0" />
           <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-mono font-black tracking-[0.28em] uppercase text-[var(--re-ink-muted)] group-hover:text-[var(--re-ink)] transition-colors select-none">
-            LOGS
+            ACTIVITY
           </span>
         </button>
       </div>
@@ -141,7 +141,7 @@ export default function CommandLog({
         <div className="flex items-center justify-between gap-1.5">
           <h2 className="text-xs font-black tracking-widest text-[var(--re-ink)] flex items-center gap-1.5 uppercase min-w-0">
             <Terminal className="w-3.5 h-3.5 text-[var(--re-accent-text)] shrink-0" />
-            <span className="truncate">AI Engine Console</span>
+            <span className="truncate">AI Activity</span>
             <EqualizerVisualizer active={state.isProcessing} />
           </h2>
 
@@ -159,7 +159,7 @@ export default function CommandLog({
               {state.isProcessing
                 ? 'PROCESSING...'
                 : engineMode === 'live' && liveSession.toolCallsCount > 0
-                  ? `${liveSession.toolCallsCount} TOOLS`
+                  ? `${liveSession.toolCallsCount} ACTIONS`
                   : `${visibleLogs.length} EVENTS`}
             </span>
             {onToggleCollapse && (
@@ -167,8 +167,8 @@ export default function CommandLog({
                 type="button"
                 data-testid="toggle-logs-drawer-btn"
                 onClick={onToggleCollapse}
-                title="Collapse AI Engine Logs"
-                aria-label="Collapse AI Engine Logs"
+                title="Collapse AI Activity"
+                aria-label="Collapse AI Activity"
                 aria-expanded={true}
                 className="p-1 rounded-lg border border-[var(--re-border)] bg-[var(--re-surface-card)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] transition-colors cursor-pointer shrink-0"
               >
@@ -178,7 +178,7 @@ export default function CommandLog({
           </div>
         </div>
 
-        {/* Segmented LOGS | TIMELINE Tab Bar */}
+        {/* Segmented ACTIVITY | TIMELINE Tab Bar */}
         <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[var(--re-surface-card)] border border-[var(--re-border)]">
           <button
             type="button"
@@ -191,7 +191,7 @@ export default function CommandLog({
             }`}
           >
             <Terminal className="w-3 h-3" />
-            <span>Logs ({visibleLogs.length})</span>
+            <span>Activity ({visibleLogs.length})</span>
           </button>
           <button
             type="button"
@@ -405,7 +405,7 @@ export default function CommandLog({
                       )}
                       {timeSaved > 0 && (
                         <span className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/70">
-                          EST. TIME SAVED: ~{Math.round(timeSaved)}s
+                          EST. TIME SAVED: ~{timeSaved >= 60 ? `${Math.floor(timeSaved / 60)}m ${Math.round(timeSaved % 60)}s (~${Math.round(timeSaved)}s)` : `${Math.round(timeSaved)}s`}
                         </span>
                       )}
                       {escortRef && (

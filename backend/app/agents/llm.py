@@ -11,7 +11,7 @@ from typing import Any, Generic, TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.app.config import Settings, get_settings
 from backend.app.schemas.protocol import (
@@ -98,6 +98,14 @@ class TacticalPlanDecision(BaseModel):
     applied_constraint_badges: list[str] = Field(default_factory=list)
     tactical_summary: str = Field(..., min_length=1)
     safety_rationale: str = Field(..., min_length=1)
+
+    @field_validator("added_resources", mode="after")
+    @classmethod
+    def _reject_generic_added_resources(
+        cls, value: list[AddedResourceSpec]
+    ) -> list[AddedResourceSpec]:
+        """Filter vague placeholder phrases so fake units never enter the fleet."""
+        return [item for item in value if not is_generic_resource_phrase(item.name)]
 
 
 _LAST_LLM_FALLBACK_USED: ContextVar[bool] = ContextVar(
@@ -189,8 +197,140 @@ def _infer_added_category(text: str) -> tuple[FleetCategory, str, int]:
     return "rescue", "ground", 6
 
 
+_GENERIC_FILLER_TOKENS = {
+    "some",
+    "any",
+    "other",
+    "another",
+    "different",
+    "alternate",
+    "alternative",
+    "available",
+    "remaining",
+    "existing",
+    "ready",
+    "spare",
+    "nearby",
+    "free",
+    "additional",
+    "extra",
+    "more",
+    "new",
+    "backup",
+    "all",
+    "the",
+    "a",
+    "an",
+    "mutual",
+    "aid",
+    "which",
+    "is",
+    "are",
+    "please",
+    "workaround",
+    "none",
+    "unknown",
+    "default",
+}
+
+_GENERIC_PLACEHOLDER_NOUNS = {
+    "resource",
+    "resources",
+    "unit",
+    "units",
+    "team",
+    "teams",
+    "vehicle",
+    "vehicles",
+    "responder",
+    "responders",
+    "asset",
+    "assets",
+    "option",
+    "options",
+    "workaround",
+    "workarounds",
+    "alternative",
+    "alternatives",
+    "backup",
+    "backups",
+    "way",
+    "ways",
+    "solution",
+    "solutions",
+    "help",
+    "support",
+    "crew",
+    "crews",
+    "staff",
+    "equipment",
+}
+
+_VAGUE_MODIFIER_TOKENS = {
+    "some",
+    "any",
+    "other",
+    "another",
+    "different",
+    "alternative",
+    "alternate",
+    "available",
+    "remaining",
+    "existing",
+}
+
+
+def is_generic_resource_phrase(phrase: str) -> bool:
+    """Return True if phrase is a non-specific placeholder (e.g. 'some other available resources')."""
+    cleaned = " ".join(re.sub(r"[^a-zA-Z0-9\-\s]", " ", phrase).split()).strip().lower()
+    if not cleaned or len(cleaned) < 3:
+        return True
+    tokens = [tok for tok in re.split(r"[\s\-]+", cleaned) if tok]
+    if not tokens:
+        return True
+    meaningful = [tok for tok in tokens if tok not in _GENERIC_FILLER_TOKENS]
+    if not meaningful:
+        return True
+    # Phrases like "other available resources" or "some backup units" only carry generic nouns
+    if all(tok in (_GENERIC_FILLER_TOKENS | _GENERIC_PLACEHOLDER_NOUNS) for tok in tokens):
+        return True
+    if any(tok in _VAGUE_MODIFIER_TOKENS for tok in tokens) and all(
+        tok in (_GENERIC_FILLER_TOKENS | _GENERIC_PLACEHOLDER_NOUNS) for tok in meaningful
+    ):
+        return True
+    return False
+
+
+def extract_unavailable_categories(commander_note: str) -> list[str]:
+    """Identify site fleet categories marked unavailable (e.g. plural 'ambulances are not available')."""
+    clean_note = commander_note.strip()
+    if not clean_note or is_generic_replan_note(clean_note):
+        return []
+    categories: list[str] = []
+    # Match plural or blanket class unavailability ("ambulances are not available", "no ambulances", "all ambulances"),
+    # never single numbered unit mentions like "Ambulance 2 is stuck".
+    has_plural_medical = bool(
+        re.search(
+            r"\b(?:ambulances|all\s+ambulances?|no\s+ambulances?|medical\s+(?:units|vans|vehicles)|medevac\s+vans)\b",
+            clean_note,
+            flags=re.IGNORECASE,
+        )
+    )
+    if has_plural_medical and (
+        _NEGATION_SIGNAL_PATTERN.search(clean_note)
+        or _UNIT_UNAVAILABLE_SIGNAL_PATTERN.search(clean_note)
+    ):
+        categories.append("medical")
+    return categories
+
+
+def sanitize_added_resources(specs: list[AddedResourceSpec]) -> list[AddedResourceSpec]:
+    """Drop non-specific placeholder resource specs cleanly."""
+    return [spec for spec in specs if not is_generic_resource_phrase(spec.name)]
+
+
 def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
-    """Deterministically parse plain-language resource additions (e.g. 'deploy 2 extra DCD rescue vans')."""
+    """Deterministically parse plain-language concrete resource additions (never vague phrases)."""
     clean_note = commander_note.strip()
     if not clean_note or is_generic_replan_note(clean_note):
         return []
@@ -219,10 +359,9 @@ def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
             maxsplit=1,
             flags=re.IGNORECASE,
         )[0].strip()
-        # Strip trailing plural 's' only for clean display label when qty > 1 or singularizing
         if not phrase or len(phrase) < 3:
             continue
-        if _UNIT_SWAP_PHRASE_PATTERN.fullmatch(phrase) or "other resources" in phrase.lower():
+        if is_generic_resource_phrase(phrase) or _UNIT_SWAP_PHRASE_PATTERN.fullmatch(phrase):
             continue
 
         category, mode_cap, default_cap = _infer_added_category(phrase)
@@ -234,6 +373,8 @@ def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
 
         for idx in range(1, qty + 1):
             label = f"{singular_base} {idx}" if qty > 1 else singular_base
+            if is_generic_resource_phrase(label):
+                continue
             norm = label.lower()
             if norm in seen_names:
                 continue
@@ -258,8 +399,9 @@ _UNIT_UNAVAILABLE_SIGNAL_PATTERN = re.compile(
 
 _UNIT_SWAP_PHRASE_PATTERN = re.compile(
     r"\b(?:"
-    r"(?:other|another|different|alternate|alternative|spare|backup)\s+"
-    r"(?:resources?|units?|teams?|vehicles?|responders?|ambulances?|crews?|squads?|vans?|buses?)"
+    r"(?:some\s+|any\s+)?(?:other|another|different|alternate|alternative|remaining|spare|backup)"
+    r"(?:\s+(?:available|remaining|ready|nearby|free|existing))*"
+    r"\s+(?:resources?|units?|teams?|vehicles?|responders?|ambulances?|crews?|squads?|assets?|vans?|buses?)"
     r"|(?:swap|switch|change|replace|reallocate|reassign)\s+"
     r"(?:the\s+)?(?:responder|unit|team|vehicle|ambulance|resource|squad)"
     r")\b",
@@ -378,7 +520,12 @@ def extract_deterministic_constraints(
             if not _unit_matches_existing(cur_clean, excluded_units):
                 excluded_units.append(cur_clean)
 
-    switch_resource = bool(has_swap_phrase or excluded_units)
+    unavailable_cats = extract_unavailable_categories(clean_note)
+    if unavailable_cats and current_unit_label is not None:
+        # Category-level exclusion marker will be expanded against site manifest downstream
+        pass
+
+    switch_resource = bool(has_swap_phrase or excluded_units or unavailable_cats)
 
     avoid_keywords: list[str] = []
     seen_kw: set[str] = set()
@@ -554,7 +701,7 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     constraints = extract_deterministic_constraints(
         commander_note, current_unit_label=prior_unit_label or None
     )
-    added_specs = extract_added_resources(commander_note)
+    added_specs = sanitize_added_resources(extract_added_resources(commander_note))
     if added_specs:
         manifest = get_site_fleet_manifest(
             site_id, added_resources=[spec.model_dump() for spec in added_specs]
@@ -575,6 +722,17 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
 
     # Resolve any newly excluded units cleanly into canonical unit_ids
     newly_excluded_ids: list[str] = []
+    unavailable_cats = extract_unavailable_categories(commander_note)
+    if unavailable_cats:
+        for asset in manifest:
+            if (
+                asset.get("category") in unavailable_cats
+                or ("medical" in unavailable_cats and "ambulance" in str(asset.get("name", "")).lower())
+            ):
+                uid = str(asset["unit_id"])
+                if uid not in prior_excluded and uid not in newly_excluded_ids:
+                    newly_excluded_ids.append(uid)
+
     for raw_ex in constraints.excluded_units:
         matched_asset = find_fleet_asset(site_id, raw_ex)
         canonical = matched_asset["unit_id"] if matched_asset else raw_ex
@@ -941,8 +1099,7 @@ async def invoke_structured_assessment(
         SystemMessage(
             content=(
                 f"{system_prompt}\n"
-                f"Respond ONLY with valid JSON matching schema fields: "
-                f"{list(schema.model_fields.keys())}."
+                f"Return ONLY valid JSON with keys: {', '.join(schema.model_fields.keys())}."
             )
         ),
         HumanMessage(content=user_prompt),

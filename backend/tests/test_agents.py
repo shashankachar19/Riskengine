@@ -1998,6 +1998,122 @@ def test_citizen_intel_confidence_gate_and_dubai_police_eye_and_ec3_clearance(
         )
 
 
+def test_generic_phrase_never_creates_fake_unit_and_excludes_unavailable_ambulances(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Generic swap directives must exclude unavailable units and pick a real manifest asset."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    db_url = f"sqlite:///{(tmp_path / 'generic_phrase_replan.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    from fastapi.testclient import TestClient
+    from backend.app.agents.llm import TacticalPlanDecision, extract_added_resources
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.agents.tools import SITE_FLEET_MANIFEST
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+    from backend.app.schemas.protocol import AddedResourceSpec
+
+    directive = "ambulances are not available so please deploy some other available resources"
+
+    # Unit checks: extractor and post-LLM validator both reject vague placeholder phrases
+    assert extract_added_resources(directive) == []
+    assert extract_added_resources("unit 2 is busy, use another available resource") == []
+    concrete = extract_added_resources("deploy 2 extra DCD rescue vans")
+    assert len(concrete) == 2
+
+    validated_plan = TacticalPlanDecision(
+        selected_unit_id="DCD-4",
+        newly_excluded_unit_ids=["DCD-2"],
+        added_resources=[
+            AddedResourceSpec(
+                name="Some Other Available Resources",
+                category="rescue",
+                mode_capability="ground",
+                capacity=6,
+                note="fake phrase",
+            )
+        ],
+        avoided_corridors=[],
+        allow_aerial=True,
+        force_aerial=False,
+        allow_staging_contingency=False,
+        avoid_keywords=[],
+        force_alternate_corridor=True,
+        applied_constraint_badges=["Switched Resource"],
+        tactical_summary="Switched to DCD Rapid Response Unit 4.",
+        safety_rationale="All ground capacities verified.",
+    )
+    assert validated_plan.added_resources == []
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        for idx, site_id in enumerate(["dubai-metro-blue", "mine-crisis"], start=1):
+            token = client.post(
+                "/api/auth/demo-token",
+                json={
+                    "role": "COMMANDER",
+                    "tenant_id": f"tenant-generic-{idx}",
+                    "username": "cmd-generic",
+                },
+            ).json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+
+            inc_id = f"inc-generic-{site_id}"
+            assert (
+                client.post(
+                    "/api/incidents",
+                    json={"site_id": site_id, "incident_id": inc_id},
+                    headers=headers,
+                ).status_code
+                == 201
+            )
+            assert (
+                client.post(f"/api/incidents/{inc_id}/trigger", json={}, headers=headers).status_code
+                == 200
+            )
+
+            replan_resp = client.post(
+                f"/api/incidents/{inc_id}/hitl",
+                json={"decision": "reject_replan", "commander_note": directive},
+                headers=headers,
+            )
+            assert replan_resp.status_code == 200
+            replan_data = replan_resp.json()
+
+            # Zero fake added units created from vague phrasing
+            assert replan_data["added_resources"] == []
+            assert not any(
+                "other available" in str(u.get("name", "")).lower()
+                or str(u.get("unit_id", "")).startswith("CMD-ADD-")
+                for u in replan_data["fleet_manifest"]
+            )
+
+            # At least 1 unit marked STUCK / excluded (and for mine-crisis both AMB-2 and AMB-1)
+            stuck_ids = [
+                u["unit_id"] for u in replan_data["fleet_manifest"] if u["status"] == "STUCK"
+            ]
+            assert len(stuck_ids) >= 1
+
+            # Assigned responder is a real non-excluded asset from SITE_FLEET_MANIFEST
+            proposal = replan_data["proposal"]
+            chosen_id = proposal["responder_unit_id"]
+            chosen_name = proposal["responder_unit_label"]
+            canonical_ids = {a["unit_id"] for a in SITE_FLEET_MANIFEST[site_id]}
+            assert chosen_id in canonical_ids
+            assert chosen_id not in stuck_ids
+            assert "other available" not in chosen_name.lower()
+            if site_id == "dubai-metro-blue":
+                assert chosen_id != "DCD-2"
+            else:
+                assert chosen_id == "MRS-ALPHA"
+
+
+
 
 
 

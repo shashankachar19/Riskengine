@@ -160,7 +160,7 @@ export function SlopeDisplacementPanel({
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Radio className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
-          <span className="text-[10px] font-black tracking-wider text-[var(--re-danger-text)] uppercase truncate">
+          <span className="text-[9.5px] font-black tracking-tight text-[var(--re-danger-text)] uppercase truncate">
             {title}
           </span>
           <span className="w-1.5 h-1.5 bg-[var(--re-danger)] rounded-full animate-pulse shrink-0" />
@@ -371,11 +371,11 @@ export default function MapHudOverlays({
       {/* Contextual Top-Left Controls (2D Basemap Toggle or 3D Camera Presets) */}
       {topLeftControls}
 
-      {/* Citizen Intel Trigger & Opt-In Auto-Feed Controls (top-left below toggle, clear of banner) */}
+      {/* Citizen Reports Trigger & Live Reports Feed Controls (top-left below toggle, clear of banner) */}
       {isLive && missionStarted && state.step < 4 && (
         <div
           data-testid="citizen-intel-controls"
-          className="absolute top-[76px] left-2.5 z-[1000] flex flex-col items-start gap-1.5 pointer-events-auto select-none w-[140px]"
+          className="absolute top-[76px] left-2.5 z-[1000] flex flex-col items-start gap-1.5 pointer-events-auto select-none w-[158px]"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -394,12 +394,12 @@ export default function MapHudOverlays({
                 ? 're-btn-accent border-[#442C1B]/50'
                 : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-danger)] text-[var(--re-map-hud-fg)] border-[var(--re-map-hud-border)] backdrop-blur-md'
             }`}
-            title={`Report field obstruction via ${defaultCitizenChannel}`}
+            title={`Submit road obstruction report via ${defaultCitizenChannel}`}
           >
             <span className="flex items-center gap-1.5 truncate">
               <Megaphone className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
               <span className="truncate">
-                {liveSession.isCitizenPickMode ? 'Pick Map Pin' : 'Citizen Intel'}
+                {liveSession.isCitizenPickMode ? 'Pick Map Pin' : 'Citizen Reports'}
               </span>
             </span>
             {liveSession.citizenReports.length > 0 && (
@@ -415,7 +415,7 @@ export default function MapHudOverlays({
             aria-pressed={liveSession.autoFeedEnabled && autoFeedAllowed}
             disabled={!autoFeedAllowed}
             onClick={() => toggleAutoFeed()}
-            className={`w-full flex items-center justify-between gap-1 px-2.5 py-1 rounded-xl text-[9px] font-mono font-black tracking-wider uppercase transition-all shadow-md border ${
+            className={`w-full flex items-center justify-between gap-1 px-2 py-1 rounded-xl text-[9px] font-mono font-black tracking-tight uppercase transition-all shadow-md border ${
               !autoFeedAllowed
                 ? 'bg-[var(--re-map-hud-bg)]/70 text-[var(--re-map-hud-fg)]/50 border-[var(--re-map-hud-border)]/40 cursor-not-allowed'
                 : liveSession.autoFeedEnabled
@@ -424,15 +424,15 @@ export default function MapHudOverlays({
             }`}
             title={
               autoFeedAllowed
-                ? `Toggle simulated ${defaultCitizenChannel} auto-feed`
-                : 'Auto-feed is locked OFF under OBSERVER role or resolved sessions'
+                ? `Toggle live ${defaultCitizenChannel} reports feed`
+                : 'Live reports feed is locked OFF under OBSERVER role or resolved sessions'
             }
           >
             <span className="flex items-center gap-1 truncate">
               <RadioTower className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
-              <span>Auto Feed</span>
+              <span className="truncate">Live Reports Feed</span>
             </span>
-            <span className="px-1 rounded bg-[#442C1B] text-[#CC9E4C] text-[8px]">
+            <span className="px-1 rounded bg-[#442C1B] text-[#CC9E4C] text-[8px] shrink-0">
               {liveSession.autoFeedEnabled && autoFeedAllowed ? 'ON' : 'OFF'}
             </span>
           </button>
@@ -460,7 +460,7 @@ export default function MapHudOverlays({
             <button
               type="button"
               onClick={() => onSetCitizenPopoverOpen(false)}
-              aria-label="Close Citizen Intel popover"
+              aria-label="Close Citizen Reports popover"
               className="p-0.5 rounded-lg text-[#5C422E] hover:text-[#442C1B] hover:bg-[#EFE4D0] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -612,7 +612,7 @@ export default function MapHudOverlays({
             ) : (
               <>
                 <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                <span>MARK CORRIDOR HAZARD</span>
+                <span>BLOCK ROAD / ADD HAZARD</span>
               </>
             )}
           </button>

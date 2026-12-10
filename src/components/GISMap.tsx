@@ -968,7 +968,7 @@ export default function GISMap() {
         : isStagingExtraction
           ? `STAGING CORRIDOR // NON-AERIAL · ${alternateLabelText}`
           : state.step === 3
-            ? `PROPOSED BYPASS · ${alternateLabelText}`
+            ? `PROPOSED ALTERNATE ROUTE · ${alternateLabelText}`
             : alternateLabelText;
 
       L.polyline(alternatePath, {

@@ -1431,17 +1431,17 @@ def run_dispatch_corridor_clearance(
         channels = [
             {
                 "channel_id": "RTA_EC3_ITS",
-                "agency": "RTA ITS / EC3 iTraffic Green-Wave EVP",
-                "protocol": "SCATS Emergency Vehicle Preemption (EVP)",
-                "target_scope": f"{signals_preempted} signalized junctions across {sector_count} sector(s)",
+                "agency": "Traffic Light Green Wave (RTA)",
+                "protocol": "RTA ITS / EC3 SCATS Emergency Preemption (EVP)",
+                "target_scope": f"{signals_preempted} signalized junctions across {sector_count} zone(s)",
                 "message": f"Locked iTraffic Green-Wave EVP ahead of {clean_unit}.",
                 "status": "ACTIVE",
             },
             {
                 "channel_id": "TELECOM_LAC",
-                "agency": "Telecom LAC Motorist Broadcast",
-                "protocol": "UAE Federal Decree-Law No. 14/2024 Priority",
-                "target_scope": f"{sector_count} sector(s) ({lac_list})",
+                "agency": f"Mobile Driver Alerts (Zone {lac_list})",
+                "protocol": "Telecom LAC Motorist Priority (UAE Federal Decree-Law No. 14/2024)",
+                "target_scope": f"{sector_count} mobile alert zone(s) ({lac_list})",
                 "message": (
                     f"GIVE WAY — Emergency Unit {clean_unit} inbound on {route_id}. Clear left lane."
                 ),
@@ -1449,16 +1449,16 @@ def run_dispatch_corridor_clearance(
             },
             {
                 "channel_id": "RTA_VMS_DMS",
-                "agency": "RTA V2X & VMS/DMS Gantries",
-                "protocol": "V2X 500m Buffer + Dynamic Overhead DMS",
-                "target_scope": f"{dms_gantries_updated} overhead DMS/VMS gantries (Festival City / E44)",
-                "message": "EMERGENCY VEHICLE APPROACHING — CLEAR PRIORITY CORRIDOR.",
+                "agency": "Highway Display Signs & In-Car Alerts (RTA V2X/DMS)",
+                "protocol": "V2X 500m Buffer + Dynamic Overhead VMS/DMS Gantries",
+                "target_scope": f"{dms_gantries_updated} overhead highway signs (Festival City / E44)",
+                "message": "EMERGENCY VEHICLE APPROACHING — CLEAR PRIORITY LANE.",
                 "status": "DISPATCHED",
             },
             {
                 "channel_id": "DUBAI_POLICE_DCAS",
-                "agency": "Dubai Police Traffic & DCD / DCAS Advance Escort",
-                "protocol": f"Advance Motorcade Escort ({escort_dispatch_ref}) + RDS Break-In",
+                "agency": "Police Traffic Escort & Emergency Radio (Dubai Police / DCAS)",
+                "protocol": f"Advance Motorcade Escort ({escort_dispatch_ref}) + In-Car FM Alert",
                 "target_scope": "Ras Al Khor & Creek corridor receivers",
                 "message": f"Yield right-of-way for DCD/RTA rescue transit ({clean_unit}).",
                 "status": "DISPATCHED",
@@ -1477,9 +1477,9 @@ def run_dispatch_corridor_clearance(
         channels = [
             {
                 "channel_id": "NDMA_SACHET_LAC",
-                "agency": "NDMA SACHET (CAP) Telecom LAC",
-                "protocol": "Common Alerting Protocol Cell Broadcast",
-                "target_scope": f"{sector_count} valley sector(s) ({lac_list})",
+                "agency": "Regional Emergency Mobile Alert (NDMA SACHET)",
+                "protocol": "Common Alerting Protocol Telecom LAC Broadcast",
+                "target_scope": f"{sector_count} valley zone(s) ({lac_list})",
                 "message": (
                     f"GLACIAL SURGE EVACUATION — Keep Chungthang corridor clear for {clean_unit}."
                 ),
@@ -1487,17 +1487,17 @@ def run_dispatch_corridor_clearance(
             },
             {
                 "channel_id": "ERSS_DIAL_112",
-                "agency": "ERSS Dial-112 / Sikkim Traffic Police",
-                "protocol": f"Highway Convoy Escort ({escort_dispatch_ref})",
-                "target_scope": f"{signals_preempted} valley control gate(s)",
+                "agency": "Highway Police Clearance (Dial-112)",
+                "protocol": f"Sikkim Traffic Police Escort ({escort_dispatch_ref})",
+                "target_scope": f"{signals_preempted} valley control checkpoint(s)",
                 "message": f"Hold opposing hillside civilian traffic ahead of {clean_unit}.",
                 "status": "ACTIVE",
             },
             {
                 "channel_id": "DDMA_VALLEY_PA",
-                "agency": "DDMA Valley PA & Variable Sign Boards",
+                "agency": "Valley Siren & Public Address Alert (DDMA)",
                 "protocol": "District Disaster Public Warning",
-                "target_scope": f"{dms_gantries_updated} Chungthang staging & spillway boards",
+                "target_scope": f"{dms_gantries_updated} Chungthang staging & spillway signs",
                 "message": "High-ground clearance siren & bank evacuation warning active.",
                 "status": "DISPATCHED",
             },
@@ -1514,9 +1514,9 @@ def run_dispatch_corridor_clearance(
         channels = [
             {
                 "channel_id": "MINE_VHF_TETRA",
-                "agency": "Mine VHF/TETRA Haulage Dispatch",
+                "agency": "Mine Pit Radio Haulage Halt (VHF/TETRA)",
                 "protocol": "Pit Radio Emergency Halt Order",
-                "target_scope": f"{signals_preempted} haulage ramp gate(s)",
+                "target_scope": f"{signals_preempted} haulage ramp checkpoint(s)",
                 "message": (
                     f"ALL HAUL TRUCKS HALT & PULL CLEAR — Right-of-way granted to {clean_unit}."
                 ),
@@ -1524,7 +1524,7 @@ def run_dispatch_corridor_clearance(
             },
             {
                 "channel_id": "DGMS_MINE_CONTROL",
-                "agency": "DGMS Pit Siren & Bench Control",
+                "agency": "Mine Safety Siren & Dispatch Control (DGMS)",
                 "protocol": "Statutory Metalliferous Emergency Code",
                 "target_scope": f"{dms_gantries_updated} pit dispatch signboards & Sector S4 bench",
                 "message": "Emergency siren active; lock heavy blasting & grade access.",
@@ -1532,9 +1532,9 @@ def run_dispatch_corridor_clearance(
             },
             {
                 "channel_id": "BALLARI_POLICE_LAC",
-                "agency": "Ballari Police / Telecom LAC Broadcast",
+                "agency": "Public Approach Road Driver Alerts (Ballari Police / LAC)",
                 "protocol": f"Approach Road Escort ({escort_dispatch_ref}) + Cell Alert",
-                "target_scope": f"{sector_count} sector(s) ({lac_list})",
+                "target_scope": f"{sector_count} alert zone(s) ({lac_list})",
                 "message": f"Clear Sandur public approach corridor for {clean_unit}.",
                 "status": "DISPATCHED",
             },

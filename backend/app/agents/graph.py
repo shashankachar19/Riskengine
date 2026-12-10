@@ -21,7 +21,9 @@ from backend.app.agents.llm import (
     CommanderConstraints,
     TacticalPlanDecision,
     did_last_llm_use_fallback,
+    extract_unavailable_categories,
     invoke_structured_assessment,
+    is_generic_resource_phrase,
 )
 from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
@@ -603,15 +605,19 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             f"distance_km={prior_alt.get('distance_km', 0)}, eta_s={prior_alt.get('eta_seconds', 0)})."
         )
 
+    fleet_summary_items = [
+        f"{a['unit_id']}: {a['name']} [{a['mode_capability']}, cap {a['capacity']}]"
+        for a in available_fleet
+    ]
+
     planner_prompt = "\n".join(
         [
             f"site={site_id}",
             f"authority={profile.authority}",
             (
                 f"sensor={sensor.get('sensor_id', profile.sensor_id)} "
-                f"metric={sensor.get('metric_name', profile.metric_name)} "
                 f"reading={sensor.get('reading_value', profile.default_reading)}{profile.unit} "
-                f"threshold={profile.threshold_value}{profile.unit}"
+                f"(limit {profile.threshold_value}{profile.unit})"
             ),
             f"exposed_crew={state.get('exposed_crew_count', profile.sector_crew[profile.default_sector])}",
             f"blocked_points={json.dumps(effective_blocks)}",
@@ -624,28 +630,21 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             f"rejected_corridors_count={len(rejected_route_batches)}",
             f"citizen_reports_context={citizen_context}",
             f"commander_note={clean_note}",
-            f"available_fleet={json.dumps(available_fleet)}",
+            f"available_fleet={'; '.join(fleet_summary_items)}",
         ]
     )
 
     plan = await invoke_structured_assessment(
         schema=TacticalPlanDecision,
         system_prompt=(
-            "You are RiskEngine RouteNavigator, an autonomous tactical emergency planner. "
-            "Reason over the site situation, active hazards, verified citizen/field obstruction reports, "
-            "available fleet manifest, cumulative exclusions, prior rejected corridors, and the commander's "
-            "free-text directive. When citizen_reports_context lists field reports, cite their intake channel "
-            "(e.g. RTA MADINATI, ERSS DIAL-112, PIT RADIO) and obstruction summary directly in tactical_summary. "
-            "Choose a valid non-excluded selected_unit_id from available_fleet matching the right "
-            "mode_capability (ground, staging, aerial). Put any stuck, broken, grounded, or "
-            "unavailable unit IDs referenced by the commander into newly_excluded_unit_ids. "
-            "If the commander asks to deploy/add extra resources (vans, buses, ambulances, cranes, helicopters), "
-            "populate added_resources using concise flat entries {name, category} (category in medical|rescue|heavy|aerial); leave [] if none. "
-            "Set allow_aerial=false if aviation/helicopters are unavailable or forbidden; set "
-            "allow_staging_contingency=true when surface staging fallback is required. Set "
-            "avoid_keywords and avoided_corridors for named roads/corridors to avoid, and force_alternate_corridor=true "
-            "when rejecting or bypassing the previous route. Produce 2-4 concise "
-            "applied_constraint_badges, an actionable tactical_summary, and a clear safety_rationale."
+            "You are RiskEngine RouteNavigator, a tactical emergency planner. "
+            "Pick a valid non-excluded selected_unit_id from available_fleet matching ground/staging/aerial mode. "
+            "Add unavailable/blocked/stuck units named or implied by commander_note into newly_excluded_unit_ids. "
+            "If commander_note requests concrete external assets (e.g. '2 extra DCD rescue vans'), add {name, category} to added_resources; "
+            "leave added_resources=[] for vague requests like 'some other available resources' and switch among existing fleet instead. "
+            "Honor citizen_reports_context, aviation restrictions (allow_aerial=false, allow_staging_contingency=true), "
+            "road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
+            "Return 2-4 concise applied_constraint_badges, a clear tactical_summary, and a safety_rationale."
         ),
         user_prompt=planner_prompt,
     )
@@ -667,7 +666,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     seen_added_names: set[str] = set()
     for raw_add in [*prior_added, *[r.model_dump() for r in plan.added_resources]]:
         add_name = " ".join(str(raw_add.get("name", "")).split()).strip()
-        if not add_name:
+        if not add_name or is_generic_resource_phrase(add_name):
             continue
         add_key = add_name.lower()
         if add_key in seen_added_names:
@@ -675,9 +674,19 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         seen_added_names.add(add_key)
         merged_added.append(dict(raw_add))
 
+    category_exclusions: list[str] = []
+    unavailable_cats = extract_unavailable_categories(clean_note)
+    if unavailable_cats:
+        for asset in available_fleet:
+            if (
+                asset.get("category") in unavailable_cats
+                or ("medical" in unavailable_cats and "ambulance" in str(asset.get("name", "")).lower())
+            ):
+                category_exclusions.append(str(asset["unit_id"]))
+
     merged_excluded: list[str] = []
     seen_excluded_norm: set[str] = set()
-    for raw_excl in [*prior_excluded, *plan.newly_excluded_unit_ids]:
+    for raw_excl in [*prior_excluded, *plan.newly_excluded_unit_ids, *category_exclusions]:
         matched_asset = find_fleet_asset(site_id, str(raw_excl), added_resources=merged_added)
         canonical = matched_asset["unit_id"] if matched_asset else " ".join(str(raw_excl).split()).strip()
         norm_key = re.sub(r"[^a-z0-9]+", " ", canonical.lower()).strip()

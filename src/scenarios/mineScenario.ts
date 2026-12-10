@@ -453,7 +453,7 @@ export const mineScenario: ScenarioConfig = {
       timestamp: '14:00:00',
       level: 'system',
       source: '[Agent: System Monitor]',
-      message: 'RiskEngine core systems initialized. All subsystems nominal.',
+      message: 'RiskEngine core systems initialized. All systems normal.',
       step: 0,
     },
     {
@@ -572,7 +572,7 @@ export const mineScenario: ScenarioConfig = {
 
   steps: [
     {
-      navText: 'SYSTEM NOMINAL. ALL SECTORS SECURE.',
+      navText: 'ALL SYSTEMS NORMAL. ALL PIT SECTORS SECURE.',
       navButton: '[ TRIGGER ALERT: BENCH DISPLACEMENT ]',
       explainerTitle: 'Phase 1: Hazard Detection',
       explainerText: 'Triggers a Sector 4 slope displacement telemetry alert to initiate real-time geo-sensor anomaly detection.',

@@ -35,13 +35,13 @@ export default function HoverBottomNav() {
   let buttonClass =
     'bg-[var(--re-surface-alt)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink)]';
 
-  let badgeLabel = 'NOMINAL';
+  let badgeLabel = 'ALL CLEAR';
   let badgeClass = 're-pill-accent';
 
   switch (state.step) {
     case 0:
       icon = <Terminal className="w-4 h-4 text-[var(--re-accent-text)]" />;
-      badgeLabel = 'NOMINAL';
+      badgeLabel = 'ALL CLEAR';
       badgeClass = 're-pill-accent';
       buttonClass =
         're-btn-accent animate-[pulse_2s_ease-in-out_infinite] ring-4 ring-[var(--re-accent)]/30 shadow-[0_0_25px_var(--re-accent-glow)]';
@@ -90,7 +90,7 @@ export default function HoverBottomNav() {
       data-testid="hover-bottom-nav"
       className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[1100] flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border border-[var(--re-border)] backdrop-blur-xl bg-[var(--re-surface)] shadow-[0_12px_32px_rgba(44,26,14,0.18)] transition-all duration-200 w-[95%] max-w-3xl select-none"
     >
-      {/* Explainer Hover Popup (left-aligned above status badge, away from right-side MARK CORRIDOR HAZARD) */}
+      {/* Explainer Hover Popup (left-aligned above status badge, away from right-side hazard button) */}
       {currentStepConfig.explainerTitle && !state.isProcessing && isExplainerOpen && (
         <div
           data-testid="bottom-nav-explainer"

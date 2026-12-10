@@ -1108,7 +1108,7 @@ export const dubaiScenario: ScenarioConfig = {
 
   steps: [
     {
-      navText: 'SYSTEM NOMINAL. DUBAI METRO BLUE LINE TUNNELING SECURE.',
+      navText: 'ALL SYSTEMS NORMAL. DUBAI METRO BLUE LINE OPERATIONS SECURE.',
       navButton: '[ TRIGGER ALERT: SALINE INGRESS ]',
       explainerTitle: 'Phase 1: Hydrostatic Breach',
       explainerText:

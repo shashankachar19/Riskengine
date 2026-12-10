@@ -129,7 +129,7 @@ export default function ApprovalModal() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-black tracking-tight uppercase text-[var(--re-ink)]">
-                  Human-in-the-Loop Override
+                  Commander Approval Required
                 </h2>
                 {isLive && (
                   <span
@@ -141,7 +141,7 @@ export default function ApprovalModal() {
                 )}
               </div>
               <span className="text-[10px] font-mono font-bold text-[var(--re-ink-subtle)] uppercase tracking-wider block">
-                AUTHORIZATION PROTOCOL // HITL-409
+                SAFETY GATE HITL-409
               </span>
             </div>
           </div>

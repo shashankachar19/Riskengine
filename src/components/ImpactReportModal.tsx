@@ -24,6 +24,90 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** Format raw seconds into concise executive duration text (e.g. '21m 11s' or '12.40s'). */
+export function formatExecutiveDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0s';
+  if (seconds < 60) {
+    return `${seconds.toFixed(2)}s`;
+  }
+  const rounded = Math.round(seconds);
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+}
+
+/** Translate technical tool traces into crisp plain-English executive action summaries. */
+export function summarizeToolTracePlainEnglish(trace: {
+  tool_name: string;
+  args_summary: string;
+  result_summary: string;
+}): string {
+  const args = trace.args_summary || '';
+  const res = trace.result_summary || '';
+  switch (trace.tool_name) {
+    case 'query_exposed_personnel': {
+      const zone = args.match(/hazard_zone=([^\s,]+)/)?.[1] ?? 'S4';
+      const exp = res.match(/exposed=(\d+)/)?.[1];
+      const tot = res.match(/total_site_crew=(\d+)/)?.[1];
+      return exp && tot
+        ? `Checked exposed staff in Sector ${zone}: ${exp} of ${tot} crew inside hazard zone`
+        : `Checked exposed personnel roster in Sector ${zone}`;
+    }
+    case 'query_available_fleet': {
+      const avail = res.match(/available=(\d+\/\d+)/)?.[1];
+      const assets = res.split('asset(s):')[1]?.trim();
+      return avail
+        ? `Checked emergency vehicle readiness: ${avail} available (${assets || 'site fleet'})`
+        : 'Checked emergency vehicle availability across site depots';
+    }
+    case 'invalidate_edges_near': {
+      const inv = res.match(/invalidated=(\d+)/)?.[1] ?? '0';
+      const rad = args.match(/radius_m=([0-9.]+)/)?.[1];
+      return `Blocked ${inv} road segment(s) inside ${rad ? `${Math.round(Number(rad))}m` : 'active'} hazard zone`;
+    }
+    case 'compute_route': {
+      const dist = res.match(/distance_km=([0-9.]+)/)?.[1];
+      const eta = res.match(/eta_s=([0-9.]+)/)?.[1];
+      const blocked = res.match(/blocked_edges=(\d+)/)?.[1];
+      const mode = res.match(/mode=([^\s,]+)/)?.[1] ?? 'ground';
+      const etaTxt = eta ? formatExecutiveDuration(Number(eta)) : 'calculated ETA';
+      return dist
+        ? `Calculated ${Number(dist).toFixed(2)} km ${mode} rescue route avoiding ${blocked ?? '0'} blocked segment(s) (${etaTxt} drive)`
+        : 'Calculated safest rescue route across live road network';
+    }
+    case 'update_fleet_manifest': {
+      const active = res.match(/active=([^\s,]+)/)?.[1] ?? 'selected unit';
+      const stuck = res.match(/stuck=(\d+)/)?.[1] ?? '0';
+      return `Updated rescue fleet dispatch: assigned ${active} (${stuck} unavailable)`;
+    }
+    case 'ingest_citizen_report': {
+      const ch = args.match(/channel=([^,]+)/)?.[1]?.trim() ?? 'public feed';
+      const red = res.match(/pii_redacted=(\d+)/)?.[1] ?? '0';
+      return `Logged road obstruction report from ${ch} (${red} personal detail(s) masked)`;
+    }
+    case 'validate_corridor_impact': {
+      const status = res.match(/status=([^,]+)/)?.[1]?.trim() ?? 'CHECKED';
+      const conf = res.match(/confidence=([0-9.]+)/)?.[1];
+      const edges = res.match(/invalidated_edges=(\d+)/)?.[1] ?? '0';
+      const pct = conf ? `${Math.round(Number(conf) * 100)}% confidence` : 'verified';
+      return `Checked citizen report impact (${pct}, ${status}); ${edges} road segment(s) closed`;
+    }
+    case 'compute_route_lac_sectors': {
+      const secs = res.match(/sectors=(\d+)/)?.[1] ?? 'multiple';
+      return `Mapped ${secs} mobile driver alert zone(s) along approved rescue corridor`;
+    }
+    case 'dispatch_corridor_clearance': {
+      const sigs = res.match(/signals=(\d+)/)?.[1] ?? '0';
+      const dms = res.match(/dms=(\d+)/)?.[1] ?? '0';
+      const saved = res.match(/saved_s=([0-9.]+)/)?.[1];
+      const savedTxt = saved ? `~${formatExecutiveDuration(Number(saved))} saved` : 'priority active';
+      return `Cleared ${sigs} traffic signal(s) and ${dms} highway sign(s) (${savedTxt})`;
+    }
+    default:
+      return `${trace.tool_name}: ${res || args}`;
+  }
+}
+
 export interface AuditPrintHtmlInput {
   scenarioName: string;
   locationName: string;
@@ -132,20 +216,18 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
   const toolTracesHtml =
     toolTraces.length > 0
       ? `
-        <div class="sec-title">Chronological Agent Tool Execution Traces</div>
+        <div class="sec-title">Verified AI Action Log</div>
         <table class="audit-table">
           <colgroup>
-            <col style="width: 17%" />
-            <col style="width: 22%" />
-            <col style="width: 47%" />
+            <col style="width: 18%" />
+            <col style="width: 68%" />
             <col style="width: 14%" />
           </colgroup>
           <thead>
             <tr>
-              <th>Agent</th>
-              <th>Tool Invoked</th>
-              <th>Arguments &amp; Outcome</th>
-              <th>Latency</th>
+              <th>AI Role</th>
+              <th>Plain-English Action &amp; Technical Trace</th>
+              <th>Compute Time</th>
             </tr>
           </thead>
           <tbody>
@@ -154,8 +236,10 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
                 (tr) => `
               <tr>
                 <td class="cell-strong">${escapeHtml(tr.agent_name)}</td>
-                <td class="manual">${escapeHtml(tr.tool_name)}</td>
-                <td class="manual">${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</td>
+                <td class="manual">
+                  <div><strong>${escapeHtml(summarizeToolTracePlainEnglish(tr))}</strong></div>
+                  <div style="margin-top:2px;font-size:10px;color:#5C422E;opacity:0.85;">${escapeHtml(tr.tool_name)} · ${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</div>
+                </td>
                 <td class="ai">${tr.latency_ms.toFixed(2)} ms</td>
               </tr>
             `
@@ -247,7 +331,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
   const citizenReportsHtml =
     citizenReports.length > 0
       ? `
-        <div class="sec-title">Citizen Intel &amp; Operator Obstruction Reports</div>
+        <div class="sec-title">Citizen Reports &amp; Operator Obstruction Feed</div>
         <table class="audit-table">
           <colgroup>
             <col style="width: 14%" />
@@ -316,8 +400,8 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
           <tbody>
             <tr>
               <td class="cell-strong">Quantified Clearance KPIs</td>
-              <td class="ai">Signals Preempted: ${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count}<br/>DMS Gantries: ${corridorClearance.dms_gantries_updated ?? 0}</td>
-              <td class="manual">Est. Time Saved: ~${Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s<br/>V2X Buffer: ${corridorClearance.v2x_buffer_radius_m ?? 500}m · Escort: ${escapeHtml(corridorClearance.escort_dispatch_ref || 'N/A')}</td>
+              <td class="ai">Signals Preempted: ${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count}<br/>Highway Signs: ${corridorClearance.dms_gantries_updated ?? 0}</td>
+              <td class="manual">Est. Time Saved: ~${formatExecutiveDuration(corridorClearance.estimated_time_saved_s ?? 0)} (~${Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s)<br/>V2X Buffer: ${corridorClearance.v2x_buffer_radius_m ?? 500}m · Escort: ${escapeHtml(corridorClearance.escort_dispatch_ref || 'N/A')}</td>
               <td class="manual">Agencies Notified: ${escapeHtml((corridorClearance.agencies_notified ?? []).join(', ') || corridorClearance.authority)}</td>
             </tr>
             ${corridorClearance.clearance_channels
@@ -489,8 +573,8 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
               <td class="manual">${escapeHtml(routeLabel)}</td>
             </tr>
             <tr>
-              <td class="cell-strong">Route Distance / ETA / Edges Avoided</td>
-              <td class="ai">${distanceKm !== null ? `${distanceKm.toFixed(2)} km` : 'Verified'} · ${etaSeconds !== null ? `${etaSeconds.toFixed(1)}s` : 'Active'} · ${blockedEdgesCount} edge(s) avoided</td>
+              <td class="cell-strong">Route Distance / ETA / Blocked Segments</td>
+              <td class="ai">${distanceKm !== null ? `${distanceKm.toFixed(2)} km` : 'Verified'} · ${etaSeconds !== null ? formatExecutiveDuration(etaSeconds) : 'Active'} · ${blockedEdgesCount} blocked segment(s) avoided</td>
             </tr>
             <tr>
               <td class="cell-strong">Compliance Governance Authority</td>
@@ -540,11 +624,11 @@ export default function ImpactReportModal() {
 
   const displayCoordTime =
     isLive && measuredResponseS !== null
-      ? `${measuredResponseS.toFixed(2)}s`
+      ? formatExecutiveDuration(measuredResponseS)
       : staticCoordTime;
   const displayReplanTime =
     isLive && measuredReplanS !== null
-      ? `${measuredReplanS.toFixed(2)}s`
+      ? formatExecutiveDuration(measuredReplanS)
       : staticReplanTime;
 
   const auditId =
@@ -740,31 +824,31 @@ export default function ImpactReportModal() {
             </div>
           )}
 
-          {/* Live DB Agent Tool Execution Traces */}
+          {/* Live DB Verified AI Action Log */}
           {isLive && toolTraces.length > 0 && (
             <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
               <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
-                <span>Verified Agent Execution Log</span>
-                <span>{toolTraces.length} TRACES</span>
+                <span>Verified AI Action Log</span>
+                <span>{toolTraces.length} ACTIONS</span>
               </div>
-              <div className="divide-y divide-[var(--re-border-subtle)] max-h-44 overflow-y-auto custom-scrollbar">
+              <div className="divide-y divide-[var(--re-border-subtle)] max-h-48 overflow-y-auto custom-scrollbar">
                 {toolTraces.map((tr) => (
                   <div
                     key={tr.id}
-                    className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-mono"
+                    className="px-5 py-2 flex items-start justify-between gap-4 text-xs"
                   >
-                    <div className="min-w-0">
-                      <span className="font-black text-[var(--re-ink)]">
-                        {tr.agent_name}
-                      </span>{' '}
-                      <span className="text-[var(--re-accent-text)] font-bold">
-                        [{tr.tool_name}]
-                      </span>{' '}
-                      <span className="text-[var(--re-ink-subtle)]">
-                        {tr.args_summary} → {tr.result_summary}
-                      </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-sans font-bold text-[var(--re-ink)] leading-snug">
+                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[#442C1B] mr-1.5">
+                          {tr.agent_name}
+                        </span>
+                        {summarizeToolTracePlainEnglish(tr)}
+                      </div>
+                      <div className="text-[10px] font-mono text-[var(--re-ink-subtle)] truncate">
+                        {tr.tool_name} · {tr.args_summary} → {tr.result_summary}
+                      </div>
                     </div>
-                    <span className="text-[var(--re-info-text)] font-black shrink-0">
+                    <span className="font-mono text-[var(--re-info-text)] font-black shrink-0">
                       {tr.latency_ms.toFixed(1)} ms
                     </span>
                   </div>
@@ -844,7 +928,7 @@ export default function ImpactReportModal() {
                       : 'Verified'}{' '}
                     ·{' '}
                     {liveSession.liveAlternateEtaSeconds !== null
-                      ? `${liveSession.liveAlternateEtaSeconds.toFixed(1)}s ETA`
+                      ? `${formatExecutiveDuration(liveSession.liveAlternateEtaSeconds)} ETA`
                       : 'Active'}{' '}
                     · {liveSession.blockedEdgesCount} edge(s) avoided
                   </span>
@@ -902,14 +986,14 @@ export default function ImpactReportModal() {
             </div>
           )}
 
-          {/* Citizen Intel & Corridor Clearance Broadcasts */}
+          {/* Citizen Reports & Corridor Clearance Broadcasts */}
           {isLive && (citizenReports.length > 0 || corridorClearance !== null) && (
             <div
               data-testid="audit-citizen-clearance-section"
               className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]"
             >
               <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
-                <span>Citizen Intel &amp; Corridor Clearance Broadcasts</span>
+                <span>Citizen Reports &amp; Corridor Clearance Broadcasts</span>
                 <span>
                   {citizenReports.length} REPORTS ·{' '}
                   {corridorClearance?.lac_sectors.length ?? 0} LAC SECTORS
@@ -985,10 +1069,10 @@ export default function ImpactReportModal() {
                     </div>
                     <div className="flex flex-wrap gap-1.5 text-[10px] font-mono font-bold text-[#442C1B]">
                       <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
-                        DMS Gantries: {corridorClearance.dms_gantries_updated ?? 0}
+                        Highway Signs: {corridorClearance.dms_gantries_updated ?? 0}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-[#CC9E4C]/30 border border-[#CC9E4C]">
-                        Est. Time Saved: ~{Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s
+                        Est. Time Saved: ~{formatExecutiveDuration(corridorClearance.estimated_time_saved_s ?? 0)}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
                         V2X Buffer: {corridorClearance.v2x_buffer_radius_m ?? 500}m

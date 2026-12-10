@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildAuditReportPrintHtml } from './ImpactReportModal';
+import {
+  buildAuditReportPrintHtml,
+  formatExecutiveDuration,
+  summarizeToolTracePlainEnglish,
+} from './ImpactReportModal';
 import { getRiskEngineLogoSvgHtml } from './icons/SvgIcons';
 
 const FORBIDDEN_GREENS_AND_TEALS = [
@@ -203,8 +207,8 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
         clearance_channels: [
           {
             channel_id: 'RTA_EC3_ITS',
-            agency: 'RTA ITS / EC3 iTraffic Green-Wave EVP',
-            protocol: 'SCATS Emergency Vehicle Preemption (EVP)',
+            agency: 'Traffic Light Green Wave (RTA)',
+            protocol: 'RTA ITS / EC3 SCATS Emergency Preemption (EVP)',
             target_scope: '12 signalized junctions',
             message: 'Priority emergency green phase active.',
             status: 'ACTIVE',
@@ -222,16 +226,17 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
       },
     } as typeof baseInput);
 
-    expect(html).toContain('Citizen Intel');
+    expect(html).toContain('Citizen Reports');
     expect(html).toContain('RTA MADINATI');
     expect(html).toContain('DUBAI POLICE EYE');
     expect(html).toContain('VERIFIED · 91%');
     expect(html).toContain('UNVERIFIED NOISE · 58%');
     expect(html).toContain('Corridor Clearance Broadcasts');
+    expect(html).toContain('Traffic Light Green Wave (RTA)');
     expect(html).toContain('LAC-4242-01');
     expect(html).toContain('Signals Preempted: 12');
-    expect(html).toContain('DMS Gantries: 5');
-    expect(html).toContain('Est. Time Saved: ~214s');
+    expect(html).toContain('Highway Signs: 5');
+    expect(html).toContain('Est. Time Saved: ~3m 34s (~214s)');
     expect(html).toContain('ESC-DXB-001');
     expect(html).toContain('RTA_EC3');
 
@@ -240,5 +245,35 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
       expect(lowered).not.toContain(token);
     }
     expect(html).not.toMatch(FORBIDDEN_CSS_COLOR_REGEX);
+  });
+
+  it('formats long durations and agent tool traces into plain-English executive copy', () => {
+    expect(formatExecutiveDuration(1271.03)).toBe('21m 11s');
+    expect(formatExecutiveDuration(185)).toBe('3m 05s');
+    expect(formatExecutiveDuration(12.4)).toBe('12.40s');
+
+    const summary = summarizeToolTracePlainEnglish({
+      tool_name: 'compute_route',
+      args_summary: 'site_id=dubai-metro-blue',
+      result_summary: 'mode=ground, distance_km=18.14, eta_s=1271.03, blocked_edges=13',
+    });
+    expect(summary).toContain('18.14 km');
+    expect(summary).toContain('13 blocked segment(s)');
+    expect(summary).toContain('21m 11s drive');
+
+    const html = buildAuditReportPrintHtml({
+      ...baseInput,
+      toolTraces: [
+        {
+          agent_name: 'RouteNavigator',
+          tool_name: 'compute_route',
+          args_summary: 'site_id=dubai-metro-blue',
+          result_summary: 'mode=ground, distance_km=18.14, eta_s=1271.03, blocked_edges=13',
+          latency_ms: 42.3,
+        },
+      ],
+    });
+    expect(html).toContain('Verified AI Action Log');
+    expect(html).toContain('Calculated 18.14 km ground rescue route avoiding 13 blocked segment(s) (21m 11s drive)');
   });
 });

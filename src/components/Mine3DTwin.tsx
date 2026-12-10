@@ -17,7 +17,12 @@ import {
   MINE_3D_COLORS,
   type WorldArcPath,
   buildDrapedRouteArc,
+  buildMedicalHqLandmark,
+  buildPitBenchEquipmentGroup,
   buildProceduralResponderRig,
+  buildRoadRibbonMesh,
+  buildRockfallHazardCluster,
+  buildRouteFlowChevrons,
   buildTerracedTerrainResources,
   clampProjectedScreenPoint,
   disposeObjectTree,
@@ -153,6 +158,10 @@ export default function Mine3DTwin() {
   const pulseTargetsRef = useRef<
     Array<{ obj: THREE.Object3D; kind: 'ring' | 'rotor' | 'beacon'; phase: number }>
   >([]);
+  const flowChevronsRef = useRef<{
+    arc: WorldArcPath;
+    meshes: THREE.Mesh[];
+  } | null>(null);
   const projectedLabelsRef = useRef<ProjectedLabelSpec[]>([]);
   const primaryAnimRef = useRef<{
     arc: WorldArcPath;
@@ -198,13 +207,13 @@ export default function Mine3DTwin() {
     if (!cam || !ctrl) {
       return;
     }
-    const focus = lonLatToWorld3(76.5502, 15.0898, -10, MINE_3D_ANCHOR);
+    const focus = lonLatToWorld3(76.5504, 15.0901, -18, MINE_3D_ANCHOR);
     ctrl.target.set(focus.x, focus.y, focus.z);
 
     if (mode === 'topdown') {
-      cam.position.set(focus.x, 4750, focus.z + 240);
+      cam.position.set(focus.x + 80, 4250, focus.z + 180);
     } else {
-      cam.position.set(focus.x + 2450, 2150, focus.z + 2850);
+      cam.position.set(focus.x + 1580, 1340, focus.z + 1940);
     }
     ctrl.update();
   }, []);
@@ -263,36 +272,36 @@ export default function Mine3DTwin() {
     const initH = Math.max(container.clientHeight, 240);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(initW, initH, false);
-    renderer.setClearColor(new THREE.Color(MINE_3D_COLORS.bistreDeep), 1);
+    renderer.setClearColor(new THREE.Color(MINE_3D_COLORS.skyDaylight), 1);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(MINE_3D_COLORS.bistreDeep);
-    scene.fog = new THREE.FogExp2(MINE_3D_COLORS.bistreDeep, 0.000042);
+    scene.background = new THREE.Color(MINE_3D_COLORS.skyDaylight);
+    scene.fog = new THREE.Fog(MINE_3D_COLORS.skyFog, 4300, 11800);
 
-    const camera = new THREE.PerspectiveCamera(44, initW / initH, 25, 36000);
+    const camera = new THREE.PerspectiveCamera(42, initW / initH, 25, 36000);
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI * 0.455;
-    controls.minDistance = 680;
-    controls.maxDistance = 9600;
+    controls.minDistance = 540;
+    controls.maxDistance = 8800;
     controls.screenSpacePanning = true;
 
-    // Warm Dune architectural lighting
+    // Bright natural warm desert afternoon lighting across stepped quarry walls
     const hemiLight = new THREE.HemisphereLight(
-      MINE_3D_COLORS.dunLight,
-      MINE_3D_COLORS.bistre,
-      0.98
+      '#FFF8EC',
+      MINE_3D_COLORS.hematiteRust,
+      0.95
     );
-    const sunLight = new THREE.DirectionalLight(MINE_3D_COLORS.dunLight, 1.35);
-    sunLight.position.set(2800, 3600, 1900);
-    const rimLight = new THREE.DirectionalLight(MINE_3D_COLORS.gold, 0.48);
-    rimLight.position.set(-2400, 1750, -2100);
+    const sunLight = new THREE.DirectionalLight('#FFF4DF', 1.72);
+    sunLight.position.set(2900, 3200, 2100);
+    const rimLight = new THREE.DirectionalLight(MINE_3D_COLORS.sandstone, 0.56);
+    rimLight.position.set(-2600, 1800, -1900);
     scene.add(hemiLight, sunLight, rimLight);
 
-    // Terraced Pit Terrain + Contour Lines (with polygonOffset anti-z-fighting)
+    // Faceted Hematite Open-Pit Terrain + Angular Bench Contours
     const { terrainMesh, contourLines } = buildTerracedTerrainResources({
-      segments: 160,
+      segments: 224,
     });
     scene.add(terrainMesh, contourLines);
 
@@ -430,7 +439,7 @@ export default function Mine3DTwin() {
 
       controls.update();
 
-      // Pulse clearance rings, beacons & aerial rotors
+      // Pulse clearance rings, beacons, flow chevrons & aerial rotors
       const elapsedSec = now * 0.001;
       for (const item of pulseTargetsRef.current) {
         if (item.kind === 'ring') {
@@ -440,6 +449,20 @@ export default function Mine3DTwin() {
           item.obj.rotation.y += dtSec * 3.6;
         } else if (item.kind === 'rotor' && !paused) {
           item.obj.rotation.y += dtSec * 14 * speed;
+        }
+      }
+
+      const chevState = flowChevronsRef.current;
+      if (chevState && chevState.arc.totalLengthM > 0 && chevState.meshes.length > 0) {
+        const count = chevState.meshes.length;
+        const flowPhase = paused ? 0 : (elapsedSec * 0.16 * speed) % 1;
+        for (let i = 0; i < count; i += 1) {
+          const frac = (i / count + flowPhase) % 1;
+          const dist = chevState.arc.totalLengthM * clamp(frac, 0.03, 0.97);
+          const s = sampleWorldArcAtDistance(chevState.arc, dist);
+          const mesh = chevState.meshes[i];
+          mesh.position.set(s.position.x, s.position.y + 18, s.position.z);
+          mesh.rotation.y = s.yawRad;
         }
       }
 
@@ -517,13 +540,14 @@ export default function Mine3DTwin() {
         }
       }
 
-      // Sync projected world->screen badges clamped strictly inside container bounds
+      // Sync projected world->screen badges cleanly without collisions
       const labelLayer = labelLayerRef.current;
       if (labelLayer) {
         const w = container.clientWidth;
         const h = container.clientHeight;
         const children = labelLayer.children;
         const specs = projectedLabelsRef.current;
+        const placedBoxes: Array<{ x: number; y: number }> = [];
         for (let i = 0; i < specs.length && i < children.length; i += 1) {
           const spec = specs[i];
           const el = children[i] as HTMLElement;
@@ -534,9 +558,19 @@ export default function Mine3DTwin() {
           }
           const rawX = (projVec.x * 0.5 + 0.5) * w;
           const rawY = (-projVec.y * 0.5 + 0.5) * h;
-          const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 108, 46);
-          el.style.opacity = clamped.clamped ? '0.84' : '0.98';
-          el.style.transform = `translate3d(${clamped.x.toFixed(1)}px, ${clamped.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 110, 88, 74);
+          let safeY =
+            clamped.x < 335 && clamped.y > h - 240 && h > 340
+              ? h - 244
+              : clamped.y;
+          for (const prev of placedBoxes) {
+            if (Math.abs(clamped.x - prev.x) < 166 && Math.abs(safeY - prev.y) < 24) {
+              safeY = Math.max(88, prev.y - 25);
+            }
+          }
+          placedBoxes.push({ x: clamped.x, y: safeY });
+          el.style.opacity = clamped.clamped ? '0.86' : '0.98';
+          el.style.transform = `translate3d(${clamped.x.toFixed(1)}px, ${safeY.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
       }
 
@@ -620,6 +654,7 @@ export default function Mine3DTwin() {
       disposeObjectTree(child);
     }
     pulseTargetsRef.current = [];
+    flowChevronsRef.current = null;
 
     const labels: ProjectedLabelSpec[] = [];
     const { map } = activeScenario;
@@ -655,67 +690,80 @@ export default function Mine3DTwin() {
       }
     }
 
-    const normalRoadVerts: number[] = [];
-    const severedRoadVerts: number[] = [];
+    const normalRoadPolylines: THREE.Vector3[][] = [];
+    const severedRoadPolylines: THREE.Vector3[][] = [];
+    const roadCenterVerts: number[] = [];
     for (const edge of topology.edges) {
       const mid = edge.coords[Math.floor(edge.coords.length / 2)];
       const isSevered = activeBlockedZones.some(
         (z) => haversineApproxM(mid[0], mid[1], z.lng, z.lat) <= z.radiusM + 85
       );
       const pts = subdivideWorldPolyline(edge.coords, {
-        yOffset: isSevered ? 4.4 : 3.2,
-        maxSegmentStepM: 85,
+        yOffset: isSevered ? 4.4 : 3.4,
+        maxSegmentStepM: 45,
         anchor: MINE_3D_ANCHOR,
       });
-      const dest = isSevered ? severedRoadVerts : normalRoadVerts;
-      for (let i = 0; i < pts.length - 1; i += 1) {
-        dest.push(
-          pts[i].x,
-          pts[i].y,
-          pts[i].z,
-          pts[i + 1].x,
-          pts[i + 1].y,
-          pts[i + 1].z
-        );
+      if (isSevered) {
+        severedRoadPolylines.push(pts);
+      } else {
+        normalRoadPolylines.push(pts);
+        for (let i = 0; i < pts.length - 1; i += 1) {
+          roadCenterVerts.push(
+            pts[i].x,
+            pts[i].y + 0.8,
+            pts[i].z,
+            pts[i + 1].x,
+            pts[i + 1].y + 0.8,
+            pts[i + 1].z
+          );
+        }
       }
     }
 
-    if (normalRoadVerts.length > 0) {
-      const roadGeo = new THREE.BufferGeometry();
-      roadGeo.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(normalRoadVerts, 3)
+    if (normalRoadPolylines.length > 0) {
+      overlayGroup.add(
+        buildRoadRibbonMesh(normalRoadPolylines, {
+          halfWidthM: 14,
+          color: MINE_3D_COLORS.haulRoadDark,
+          opacity: 0.94,
+        })
       );
-      const roadMat = new THREE.LineBasicMaterial({
-        color: MINE_3D_COLORS.cadetGray,
-        transparent: true,
-        opacity: 0.68,
-      });
-      overlayGroup.add(new THREE.LineSegments(roadGeo, roadMat));
     }
 
-    if (severedRoadVerts.length > 0) {
-      const sevGeo = new THREE.BufferGeometry();
-      sevGeo.setAttribute(
+    if (roadCenterVerts.length > 0) {
+      const centerGeo = new THREE.BufferGeometry();
+      centerGeo.setAttribute(
         'position',
-        new THREE.Float32BufferAttribute(severedRoadVerts, 3)
+        new THREE.Float32BufferAttribute(roadCenterVerts, 3)
       );
-      const sevMat = new THREE.LineBasicMaterial({
-        color: MINE_3D_COLORS.sealBrown,
+      const centerMat = new THREE.LineBasicMaterial({
+        color: MINE_3D_COLORS.dun,
         transparent: true,
-        opacity: 0.96,
+        opacity: 0.55,
       });
-      overlayGroup.add(new THREE.LineSegments(sevGeo, sevMat));
+      overlayGroup.add(new THREE.LineSegments(centerGeo, centerMat));
     }
 
-    // Junction points from real topology nodes
+    if (severedRoadPolylines.length > 0) {
+      overlayGroup.add(
+        buildRoadRibbonMesh(severedRoadPolylines, {
+          halfWidthM: 18,
+          color: MINE_3D_COLORS.sealBrown,
+          opacity: 0.96,
+          emissive: MINE_3D_COLORS.sealBrown,
+          emissiveIntensity: 0.25,
+        })
+      );
+    }
+
+    // Junction nodes from real topology
     if (topology.nodes.length > 0) {
       const nodeVerts = new Float32Array(topology.nodes.length * 3);
       for (let i = 0; i < topology.nodes.length; i += 1) {
         const w = lonLatToWorld3(
           topology.nodes[i].lon,
           topology.nodes[i].lat,
-          4.0,
+          4.2,
           MINE_3D_ANCHOR
         );
         nodeVerts[i * 3] = w.x;
@@ -725,28 +773,28 @@ export default function Mine3DTwin() {
       const nodeGeo = new THREE.BufferGeometry();
       nodeGeo.setAttribute('position', new THREE.BufferAttribute(nodeVerts, 3));
       const nodeMat = new THREE.PointsMaterial({
-        color: MINE_3D_COLORS.dunLight,
-        size: 16,
+        color: MINE_3D_COLORS.bistre,
+        size: 13,
         sizeAttenuation: true,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.52,
       });
       overlayGroup.add(new THREE.Points(nodeGeo, nodeMat));
     }
 
     // 2. Primary Corridor 3D TubeGeometry (ALPHA-4)
-    const primaryArc = buildDrapedRouteArc(primaryPath, { yOffset: 6.2 });
+    const primaryArc = buildDrapedRouteArc(primaryPath, { yOffset: 6.4 });
     if (primaryArc.points.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(primaryArc.points);
-      const tubeGeo = new THREE.TubeGeometry(curve, 96, 17, 8, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 96, 19, 8, false);
       const isPrimaryBlocked = state.step >= 2;
       const tubeMat = new THREE.MeshStandardMaterial({
-        color: isPrimaryBlocked ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.dunLight,
-        emissive: isPrimaryBlocked ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.cadetGray,
-        emissiveIntensity: isPrimaryBlocked ? 0.35 : 0.25,
+        color: isPrimaryBlocked ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.cadetGray,
+        emissive: isPrimaryBlocked ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.dunMid,
+        emissiveIntensity: isPrimaryBlocked ? 0.32 : 0.28,
         transparent: isPrimaryBlocked,
-        opacity: isPrimaryBlocked ? 0.65 : 0.92,
-        roughness: 0.45,
+        opacity: isPrimaryBlocked ? 0.65 : 0.94,
+        roughness: 0.42,
       });
       overlayGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
 
@@ -760,33 +808,39 @@ export default function Mine3DTwin() {
           id: 'route-primary',
           text: primaryTag,
           variant: 'route',
-          worldPos: midSample.position.clone().add(new THREE.Vector3(0, 72, 0)),
+          worldPos: midSample.position.clone().add(new THREE.Vector3(0, 74, 0)),
         });
       }
     }
 
-    // 3. Alternate / Dynamic Bypass / Aerial Corridor Tube (BRAVO-2)
+    // 3. Alternate Rescue Corridor Tube (BRAVO-2) + Animated Flow Chevrons
     const isAerialRoute =
       isLive &&
       (liveSession.liveRouteMode === 'aerial' ||
         liveSession.liveContingencyType === 'aerial_fallback');
     const alternateArc = buildDrapedRouteArc(alternatePath, {
-      yOffset: 8.2,
+      yOffset: 8.6,
       aerial: isAerialRoute,
     });
     if (showAlternateRoute && alternateArc.points.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(alternateArc.points);
       const altColor = isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.gold;
-      const tubeGeo = new THREE.TubeGeometry(curve, 110, 21, 8, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 110, 23, 8, false);
       const tubeMat = new THREE.MeshStandardMaterial({
         color: altColor,
         emissive: altColor,
-        emissiveIntensity: 0.38,
+        emissiveIntensity: 0.36,
         roughness: 0.32,
       });
       overlayGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
 
-      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.56);
+      const chevrons = buildRouteFlowChevrons(7, MINE_3D_COLORS.dunLight);
+      for (const ch of chevrons) {
+        overlayGroup.add(ch);
+      }
+      flowChevronsRef.current = { arc: alternateArc, meshes: chevrons };
+
+      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.72);
       const altTag =
         isLive && liveSession.liveAlternateRouteLabel
           ? liveSession.liveAlternateRouteLabel
@@ -795,28 +849,39 @@ export default function Mine3DTwin() {
         id: 'route-alternate',
         text: altTag,
         variant: isAerialRoute ? 'lac' : 'gold',
-        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 82, 0)),
+        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 74, 0)),
       });
+    } else if (primaryArc.points.length >= 2 && state.step < 2) {
+      const chevrons = buildRouteFlowChevrons(6, MINE_3D_COLORS.gold);
+      for (const ch of chevrons) {
+        overlayGroup.add(ch);
+      }
+      flowChevronsRef.current = { arc: primaryArc, meshes: chevrons };
     }
 
-    // 4. Mine Sectors & Depot Landmarks
+    // 4. Mine Sectors (Radar Tripod + Haul Truck / Excavator) & Medical HQ Complex
     for (const sec of map.sectors) {
-      const world = lonLatToWorld3(sec.position[1], sec.position[0], 4, MINE_3D_ANCHOR);
+      const world = lonLatToWorld3(sec.position[1], sec.position[0], 3, MINE_3D_ANCHOR);
       const isCrit = Boolean(sec.hazardFooter) && state.step >= 1;
       const padColor = isCrit ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.cadetGray;
       const pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(72, 86, 16, 20),
+        new THREE.CylinderGeometry(76, 92, 14, 16),
         new THREE.MeshStandardMaterial({
           color: padColor,
           emissive: padColor,
-          emissiveIntensity: isCrit ? 0.35 : 0.12,
+          emissiveIntensity: isCrit ? 0.35 : 0.1,
         })
       );
-      pad.position.set(world.x, world.y + 8, world.z);
+      pad.position.set(world.x, world.y + 7, world.z);
       overlayGroup.add(pad);
 
+      const sectorVariant = sec.label.toLowerCase().includes('4') ? 'sector4' : 'sector1';
+      const benchEquip = buildPitBenchEquipmentGroup(sectorVariant);
+      benchEquip.position.set(world.x, world.y + 12, world.z);
+      overlayGroup.add(benchEquip);
+
       if (isCrit) {
-        const ringGeo = new THREE.RingGeometry(95, 130, 32);
+        const ringGeo = new THREE.RingGeometry(102, 138, 32);
         ringGeo.rotateX(-Math.PI / 2);
         const ringMat = new THREE.MeshBasicMaterial({
           color: MINE_3D_COLORS.sealBrown,
@@ -835,42 +900,28 @@ export default function Mine3DTwin() {
         text: sec.label,
         subtext: isCrit ? sec.hazardFooter : undefined,
         variant: isCrit ? 'hazard' : 'sector',
-        worldPos: new THREE.Vector3(world.x, world.y + 92, world.z),
+        worldPos: new THREE.Vector3(world.x, world.y + 108, world.z),
       });
     }
 
     const depotWorld = lonLatToWorld3(
       map.depot.position[1],
       map.depot.position[0],
-      4,
+      3,
       MINE_3D_ANCHOR
     );
-    const depotPlinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(84, 98, 22, 6),
-      new THREE.MeshStandardMaterial({
-        color: MINE_3D_COLORS.dunLight,
-        emissive: MINE_3D_COLORS.gold,
-        emissiveIntensity: 0.16,
-      })
-    );
-    depotPlinth.position.set(depotWorld.x, depotWorld.y + 11, depotWorld.z);
-    const depotRingGeo = new THREE.RingGeometry(102, 118, 24);
-    depotRingGeo.rotateX(-Math.PI / 2);
-    const depotRing = new THREE.Mesh(
-      depotRingGeo,
-      new THREE.MeshBasicMaterial({ color: MINE_3D_COLORS.gold, side: THREE.DoubleSide })
-    );
-    depotRing.position.set(depotWorld.x, depotWorld.y + 4, depotWorld.z);
-    overlayGroup.add(depotPlinth, depotRing);
+    const medicalHq = buildMedicalHqLandmark();
+    medicalHq.position.set(depotWorld.x, depotWorld.y + 4, depotWorld.z);
+    overlayGroup.add(medicalHq);
 
     labels.push({
       id: 'depot-hq',
       text: map.depot.label,
       variant: 'depot',
-      worldPos: new THREE.Vector3(depotWorld.x, depotWorld.y + 98, depotWorld.z),
+      worldPos: new THREE.Vector3(depotWorld.x, depotWorld.y + 110, depotWorld.z),
     });
 
-    // 5. Hazard Blockages (Haul Truck crash OR Click-to-Block hazards)
+    // 5. Hazard Blockages (Rockfall Boulder Cluster & Pulsing Perimeter Ring)
     const primaryHazardLatLng =
       hazardsToRender?.[0]?.position ?? map.blockingVehicle.crashPosition;
     if (state.step >= 2) {
@@ -883,41 +934,19 @@ export default function Mine3DTwin() {
         },
       ];
       renderHazards.forEach((haz, hIdx) => {
-        const hw = lonLatToWorld3(haz.position[1], haz.position[0], 5, MINE_3D_ANCHOR);
-        const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(46, 115, 6),
-          new THREE.MeshStandardMaterial({
-            color: MINE_3D_COLORS.sealBrown,
-            emissive: MINE_3D_COLORS.sealBrown,
-            emissiveIntensity: 0.45,
-          })
-        );
-        cone.position.set(hw.x, hw.y + 58, hw.z);
-        const ringGeo = new THREE.RingGeometry(
-          clamp(haz.radiusM * 0.72, 65, 190),
-          clamp(haz.radiusM * 0.9, 82, 215),
-          28
-        );
-        ringGeo.rotateX(-Math.PI / 2);
-        const ring = new THREE.Mesh(
-          ringGeo,
-          new THREE.MeshBasicMaterial({
-            color: MINE_3D_COLORS.sealBrown,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.85,
-          })
-        );
-        ring.position.set(hw.x, hw.y + 5, hw.z);
-        overlayGroup.add(cone, ring);
-        pulseTargetsRef.current.push({ obj: ring, kind: 'ring', phase: hIdx * 0.7 });
+        const hw = lonLatToWorld3(haz.position[1], haz.position[0], 4, MINE_3D_ANCHOR);
+        const { cluster, hazardRing } = buildRockfallHazardCluster(haz.radiusM);
+        cluster.position.set(hw.x, hw.y + 4, hw.z);
+        hazardRing.position.set(hw.x, hw.y + 6, hw.z);
+        overlayGroup.add(cluster, hazardRing);
+        pulseTargetsRef.current.push({ obj: hazardRing, kind: 'ring', phase: hIdx * 0.7 });
 
         labels.push({
           id: `hazard-${haz.id}`,
           testId: 'mine-3d-hazard-badge',
           text: hazardsToRender
-            ? `LIVE BLOCK · ${haz.radiusM}M`
-            : haz.label || 'CORRIDOR BLOCKED',
+            ? `BLOCKED ROAD · ${haz.radiusM}M`
+            : haz.label || 'ROAD BLOCKED',
           variant: 'hazard',
           worldPos: new THREE.Vector3(hw.x, hw.y + 148, hw.z),
         });
@@ -1411,18 +1440,18 @@ export default function Mine3DTwin() {
     <div
       ref={mountRef}
       data-testid="mine-3d-container"
-      className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-[#2A190E] rounded-2xl"
+      className="absolute inset-0 w-full h-full overflow-hidden font-mono text-[var(--re-ink)] bg-[#EAE1D2] rounded-2xl"
     >
       {webglUnavailable ? (
         <div
           data-testid="mine-3d-fallback"
-          className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#2A190E] text-[#F6EFE2]"
+          className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#EAE1D2] text-[#442C1B]"
         >
-          <div className="max-w-md bg-[#442C1B] border-2 border-[#CC9E4C] rounded-2xl p-5 shadow-2xl space-y-2">
-            <div className="text-xs font-mono font-black uppercase tracking-widest text-[#CC9E4C]">
+          <div className="max-w-md bg-[#F6EFE2] border-2 border-[#CC9E4C] rounded-2xl p-5 shadow-2xl space-y-2">
+            <div className="text-xs font-mono font-black uppercase tracking-widest text-[#6B2717]">
               3D WebGL Digital Twin Unavailable
             </div>
-            <p className="text-xs font-sans text-[#E0D0B6] leading-relaxed">
+            <p className="text-xs font-sans text-[#442C1B] leading-relaxed">
               Hardware WebGL context could not be initialized on this display surface.
               All live agent workflows, telemetry alerts, and HITL approvals remain active.
             </p>

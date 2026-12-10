@@ -183,7 +183,7 @@ export const floodScenario: ScenarioConfig = {
     },
 
     alternateRoute: {
-      label: 'SKY-3 (AERIAL RIDGE VECTOR)',
+      label: 'SKY-3 (AERIAL RESCUE ROUTE)',
       blockedLabel: 'SKY-3 (BLOCKED)',
       labelPosition: [27.6080, 88.6365],
       path: [
@@ -542,7 +542,7 @@ export const floodScenario: ScenarioConfig = {
 
   steps: [
     {
-      navText: 'SYSTEM NOMINAL. TEESTA BASIN FLOW STABLE.',
+      navText: 'ALL SYSTEMS NORMAL. TEESTA BASIN FLOW STABLE.',
       navButton: '[ TRIGGER ALERT: GLACIAL LAKE BURST ]',
       explainerTitle: 'Phase 1: GLOF Inundation',
       explainerText: 'Triggers a glacial lake outburst telemetry surge upstream of Teesta III for radar validation and emergency warning dispatch.',

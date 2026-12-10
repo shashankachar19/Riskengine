@@ -101,7 +101,7 @@ function TopographicalBackground() {
         <span>SYSTEM // RISKENGINE CRISIS OS v2.4</span>
       </div>
       <div className="absolute bottom-6 right-8 font-mono text-[10px] text-[var(--re-ink-subtle)] font-bold tracking-widest uppercase">
-        GEOLOGICAL TELEMETRY: REAL-TIME // HITL PROTOCOL READY
+        REAL-TIME TELEMETRY // SAFETY GATE HITL-409 READY
       </div>
     </div>
   );

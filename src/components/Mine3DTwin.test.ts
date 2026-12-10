@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   MINE_3D_COLORS,
   buildDrapedRouteArc,
+  buildMedicalHqLandmark,
+  buildPitBenchEquipmentGroup,
+  buildRoadRibbonMesh,
+  buildRockfallHazardCluster,
+  buildRouteFlowChevrons,
   buildTerracedTerrainResources,
   clampProjectedScreenPoint,
   disposeObjectTree,
@@ -24,6 +29,8 @@ describe('Mine3DTwin scene & interaction helpers', () => {
     for (const hex of forbidden) {
       expect(paletteValues).not.toContain(hex);
     }
+    expect(paletteValues).toContain('#eae1d2');
+    expect(paletteValues).toContain('#7c3322');
   });
 
   it('guards raycast click handling with < 6px drag threshold', () => {
@@ -57,15 +64,43 @@ describe('Mine3DTwin scene & interaction helpers', () => {
     );
   });
 
-  it('builds terraced terrain mesh with polygonOffset anti-z-fighting enabled', () => {
+  it('builds terraced terrain mesh with crisp stepped normals and polygonOffset enabled', () => {
     const { terrainMesh, contourLines } = buildTerracedTerrainResources({ segments: 32 });
     const mat = terrainMesh.material as THREE.MeshStandardMaterial;
     expect(mat.polygonOffset).toBe(true);
     expect(mat.polygonOffsetFactor).toBeGreaterThan(0);
+    expect(mat.flatShading).toBe(false);
     expect(terrainMesh.geometry.attributes.position.count).toBe(33 * 33);
     expect(contourLines.geometry.attributes.position.count).toBeGreaterThan(0);
     disposeObjectTree(terrainMesh);
     disposeObjectTree(contourLines);
+  });
+
+  it('constructs procedural daylight quarry landmarks, road ribbons, rockfalls, and flow chevrons', () => {
+    const hq = buildMedicalHqLandmark();
+    const s1 = buildPitBenchEquipmentGroup('sector1');
+    const s4 = buildPitBenchEquipmentGroup('sector4');
+    const { cluster, hazardRing } = buildRockfallHazardCluster(120);
+    const roadMesh = buildRoadRibbonMesh([
+      [new THREE.Vector3(0, 5, 0), new THREE.Vector3(120, 5, 80)],
+    ]);
+    const chevrons = buildRouteFlowChevrons(4);
+
+    expect(hq.children.length).toBeGreaterThanOrEqual(8);
+    expect(s1.children.length).toBeGreaterThanOrEqual(4);
+    expect(s4.children.length).toBeGreaterThanOrEqual(4);
+    expect(cluster.children.length).toBeGreaterThanOrEqual(4);
+    expect(hazardRing.geometry.attributes.position.count).toBeGreaterThan(0);
+    expect(roadMesh.geometry.attributes.position.count).toBe(6);
+    expect(chevrons).toHaveLength(4);
+
+    disposeObjectTree(hq);
+    disposeObjectTree(s1);
+    disposeObjectTree(s4);
+    disposeObjectTree(cluster);
+    disposeObjectTree(hazardRing);
+    disposeObjectTree(roadMesh);
+    chevrons.forEach((c) => disposeObjectTree(c));
   });
 
   it('disposes nested geometries and materials cleanly without throwing', () => {
