@@ -11,7 +11,7 @@
 
 ---
 
-## 🌐 Deployed Operational Scenarios
+## 🌐 Deployed Operational Scenarios.
 
 RiskEngine features three real-world, high-fidelity operational digital twins:
 
