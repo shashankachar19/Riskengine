@@ -727,8 +727,8 @@ def test_api_site_topology_returns_clean_road_graph_and_404_on_unknown() -> None
 
     nodes = payload["nodes"]
     edges = payload["edges"]
-    assert len(nodes) == 304
-    assert len(edges) >= 390
+    assert len(nodes) == 152
+    assert len(edges) >= 150
 
     node_ids = {n["id"] for n in nodes}
     assert len(node_ids) == len(nodes)
@@ -750,6 +750,78 @@ def test_api_site_topology_returns_clean_road_graph_and_404_on_unknown() -> None
 
     missing_resp = client.get("/api/sites/nonexistent-site/topology")
     assert missing_resp.status_code == 404
+
+
+def test_engineered_mine_spiral_keeps_edges_inside_rim_and_pivots_east_switchback() -> None:
+    """Mine haul graph keeps all roads inside pit rim, enforces <=10.5% grade, and detours East Switchback."""
+    clear_graph_cache()
+    mine = SITE_CONFIGS["mine-crisis"]
+    graph = load_site_graph("mine-crisis")
+
+    import math
+
+    anchor_lng, anchor_lat = 76.5515, 15.0905
+    pit_lng, pit_lat = 76.54372, 15.08170
+    cos_lat = math.cos(math.radians(anchor_lat))
+    pit_x = (pit_lng - anchor_lng) * math.radians(1.0) * 6371000.0 * cos_lat
+    pit_z = -(pit_lat - anchor_lat) * math.radians(1.0) * 6371000.0
+
+    for u, v, k, data in graph.edges(keys=True, data=True):
+        ux = (graph.nodes[u]["x"] - anchor_lng) * math.radians(1.0) * 6371000.0 * cos_lat
+        uz = -(graph.nodes[u]["y"] - anchor_lat) * math.radians(1.0) * 6371000.0
+        vx = (graph.nodes[v]["x"] - anchor_lng) * math.radians(1.0) * 6371000.0 * cos_lat
+        vz = -(graph.nodes[v]["y"] - anchor_lat) * math.radians(1.0) * 6371000.0
+        for px, pz in ((ux, uz), (vx, vz)):
+            rx = (px - pit_x) / 1.14
+            rz = (pz - pit_z) / 0.92
+            base_r = math.hypot(rx, rz)
+            th = math.atan2(rz, rx) if base_r > 1e-6 else 0.0
+            facet = 1.0 + 0.055 * math.cos(6 * th - 0.55) + 0.028 * math.cos(10 * th + 0.85) + 0.032 * math.sin(3 * th + 0.9)
+            assert base_r * facet <= 1700.0
+
+        grade = abs(float(graph.nodes[v]["elev_m"]) - float(graph.nodes[u]["elev_m"])) / max(float(data["length"]), 1.0)
+        assert grade <= 0.105, f"Edge {data.get('name')} exceeded 10.5% haul grade ({grade*100:.2f}%)"
+
+    baseline = compute_route(
+        site_id="mine-crisis",
+        origin_lnglat=mine.default_origin,
+        dest_lnglat=mine.default_destination,
+        blocked_points=[],
+        allow_aerial_fallback=False,
+    )
+    assert 2.4 <= baseline.distance_km <= 3.05
+    baseline_names = {str(graph[u][v][k].get("name")) for u, v, k in baseline.edge_keys}
+    assert "West Spiral Haul Ramp" in baseline_names
+
+    bypass = compute_route(
+        site_id="mine-crisis",
+        origin_lnglat=mine.default_origin,
+        dest_lnglat=mine.default_destination,
+        blocked_points=[
+            BlockedPoint(
+                lng=mine.default_hazard_point[0],
+                lat=mine.default_hazard_point[1],
+                radius_m=95.0,
+            )
+        ],
+        allow_aerial_fallback=False,
+    )
+    assert 3.5 <= bypass.distance_km <= 4.6
+    bypass_names = {str(graph[u][v][k].get("name")) for u, v, k in bypass.edge_keys}
+    assert "East Switchback Emergency Ramp" in bypass_names
+    assert "West Spiral Haul Ramp" not in bypass_names
+
+    avoid_west = compute_route(
+        site_id="mine-crisis",
+        origin_lnglat=mine.default_origin,
+        dest_lnglat=mine.default_destination,
+        blocked_points=[],
+        avoid_keywords=["west spiral"],
+        allow_aerial_fallback=False,
+    )
+    avoid_names = {str(graph[u][v][k].get("name")) for u, v, k in avoid_west.edge_keys}
+    assert "East Switchback Emergency Ramp" in avoid_names
+    assert "West Spiral Haul Ramp" not in avoid_names
 
 
 

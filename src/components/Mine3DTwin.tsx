@@ -19,6 +19,7 @@ import {
   type WorldArcPath,
   buildDaylightSkyDome,
   buildDrapedRouteArc,
+  buildHaulRoadBermCurbsMesh,
   buildMedicalHqLandmark,
   buildOreCrusherComplex,
   buildPitBenchEquipmentGroup,
@@ -295,20 +296,13 @@ export default function Mine3DTwin() {
     if (!cam || !ctrl) {
       return;
     }
-    const focus = lonLatToWorld3(76.5504, 15.0904, 0, MINE_3D_ANCHOR);
-    const surfaceY = sampleTerrainSurfaceY(
-      focus.x,
-      focus.z,
-      terrainTargetsRef.current,
-      MINE_3D_ANCHOR
-    );
-    const focusY = clamp(surfaceY, -110, 55);
-    ctrl.target.set(focus.x, focusY, focus.z);
+    const focus = lonLatToWorld3(76.5468, 15.0858, 0, MINE_3D_ANCHOR);
+    ctrl.target.set(focus.x, 8, focus.z);
 
     if (mode === 'topdown') {
-      cam.position.set(focus.x + 60, 4650, focus.z + 160);
+      cam.position.set(focus.x, 4250, focus.z + 45);
     } else {
-      cam.position.set(focus.x + 1700, 810, focus.z + 2020);
+      cam.position.set(focus.x + 1680, 920, focus.z + 1880);
     }
     ctrl.update();
   }, []);
@@ -413,7 +407,7 @@ export default function Mine3DTwin() {
     rimLight.position.set(pitCenterXZ.x - 2600, 1650, pitCenterXZ.z - 1950);
     scene.add(hemiLight, sunLight, sunLight.target, rimLight);
 
-    // High-Relief Hematite Open-Pit Quarry + Sandur Mountain Backdrop Terrain
+    // High-Relief Carved Open-Pit Quarry + Sandur Mountain Backdrop Terrain
     const { terrainMesh, contourLines } = buildTerracedTerrainResources({
       segments: 112,
     });
@@ -735,6 +729,9 @@ export default function Mine3DTwin() {
           if (safeX < 335 && safeY > h - 240 && h > 340) {
             safeY = h - 244;
           }
+          if (safeX > w - 275 && safeY > h - 165 && h > 280) {
+            safeY = h - 168;
+          }
           for (const prev of placedBoxes) {
             if (Math.abs(safeX - prev.x) < 166 && Math.abs(safeY - prev.y) < 24) {
               safeY = Math.max(108, prev.y - 25);
@@ -746,9 +743,13 @@ export default function Mine3DTwin() {
         }
       }
 
-      if (now >= shadowRefreshAtRef.current) {
+      const isVehicleMoving =
+        !paused &&
+        ((pAnim?.step === 2 && !pAnim.stopTriggered) ||
+          Boolean(bAnim?.active && !bAnim.completed));
+      if (isVehicleMoving && now >= shadowRefreshAtRef.current) {
         renderer.shadowMap.needsUpdate = true;
-        shadowRefreshAtRef.current = now + 260;
+        shadowRefreshAtRef.current = now + 450;
       }
 
       renderer.render(scene, camera);
@@ -910,9 +911,18 @@ export default function Mine3DTwin() {
     if (normalRoadPolylines.length > 0) {
       overlayGroup.add(
         buildRoadRibbonMesh(normalRoadPolylines, {
-          halfWidthM: 14,
+          halfWidthM: 15.5,
           color: MINE_3D_COLORS.haulRoadDark,
-          opacity: 0.94,
+          opacity: 0.96,
+        })
+      );
+      overlayGroup.add(
+        buildHaulRoadBermCurbsMesh(normalRoadPolylines, {
+          roadHalfWidthM: 15.5,
+          bermWidthM: 5.5,
+          bermHeightM: 3.4,
+          color: MINE_3D_COLORS.hematiteOchre,
+          anchor: MINE_3D_ANCHOR,
         })
       );
     }
@@ -926,7 +936,7 @@ export default function Mine3DTwin() {
       const centerMat = new THREE.LineBasicMaterial({
         color: MINE_3D_COLORS.dun,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.48,
       });
       overlayGroup.add(new THREE.LineSegments(centerGeo, centerMat));
     }
@@ -969,27 +979,29 @@ export default function Mine3DTwin() {
       overlayGroup.add(new THREE.Points(nodeGeo, nodeMat));
     }
 
-    // 2. Primary Corridor 3D TubeGeometry (ALPHA-4)
+    // 2. Primary Rescue Corridor 3D TubeGeometry (West Spiral Haul Ramp)
     const primaryArc = buildDrapedRouteArc(primaryPath, {
-      yOffset: 6.4,
+      yOffset: 4.8,
       sampleHeight: surfaceY,
     });
     if (primaryArc.points.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(primaryArc.points);
-      const tubeGeo = new THREE.TubeGeometry(curve, 96, 19, 8, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 110, 14, 10, false);
       const isPrimaryBlocked = state.step >= 2;
       const tubeMat = new THREE.MeshStandardMaterial({
         color: isPrimaryBlocked ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.cadetGray,
         emissive: isPrimaryBlocked ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.dunMid,
-        emissiveIntensity: isPrimaryBlocked ? 0.32 : 0.28,
+        emissiveIntensity: isPrimaryBlocked ? 0.34 : 0.3,
         transparent: isPrimaryBlocked,
-        opacity: isPrimaryBlocked ? 0.65 : 0.94,
-        roughness: 0.42,
+        opacity: isPrimaryBlocked ? 0.65 : 0.95,
+        roughness: 0.38,
       });
-      overlayGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+      const primaryTube = new THREE.Mesh(tubeGeo, tubeMat);
+      primaryTube.castShadow = true;
+      overlayGroup.add(primaryTube);
 
       if (!isPrimaryBlocked) {
-        const midSample = sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.42);
+        const midSample = sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.45);
         const primaryTag =
           isLive && liveSession.livePrimaryRouteLabel
             ? liveSession.livePrimaryRouteLabel
@@ -998,32 +1010,34 @@ export default function Mine3DTwin() {
           id: 'route-primary',
           text: primaryTag,
           variant: 'route',
-          worldPos: midSample.position.clone().add(new THREE.Vector3(0, 74, 0)),
+          worldPos: midSample.position.clone().add(new THREE.Vector3(0, 68, 0)),
         });
       }
     }
 
-    // 3. Alternate Rescue Corridor Tube (BRAVO-2) + Animated Flow Chevrons
+    // 3. Alternate Rescue Corridor Tube (East Switchback Emergency Ramp) + Flow Chevrons
     const isAerialRoute =
       isLive &&
       (liveSession.liveRouteMode === 'aerial' ||
         liveSession.liveContingencyType === 'aerial_fallback');
     const alternateArc = buildDrapedRouteArc(alternatePath, {
-      yOffset: 8.6,
+      yOffset: 6.2,
       aerial: isAerialRoute,
       sampleHeight: surfaceY,
     });
     if (showAlternateRoute && alternateArc.points.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(alternateArc.points);
       const altColor = isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.gold;
-      const tubeGeo = new THREE.TubeGeometry(curve, 110, 23, 8, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 130, 17, 10, false);
       const tubeMat = new THREE.MeshStandardMaterial({
         color: altColor,
         emissive: altColor,
-        emissiveIntensity: 0.36,
-        roughness: 0.32,
+        emissiveIntensity: 0.38,
+        roughness: 0.28,
       });
-      overlayGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+      const altTube = new THREE.Mesh(tubeGeo, tubeMat);
+      altTube.castShadow = true;
+      overlayGroup.add(altTube);
 
       const chevrons = buildRouteFlowChevrons(7, MINE_3D_COLORS.dunLight);
       for (const ch of chevrons) {
@@ -1031,7 +1045,7 @@ export default function Mine3DTwin() {
       }
       flowChevronsRef.current = { arc: alternateArc, meshes: chevrons };
 
-      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.72);
+      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.62);
       const altTag =
         isLive && liveSession.liveAlternateRouteLabel
           ? liveSession.liveAlternateRouteLabel
@@ -1040,7 +1054,7 @@ export default function Mine3DTwin() {
         id: 'route-alternate',
         text: altTag,
         variant: isAerialRoute ? 'lac' : 'gold',
-        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 74, 0)),
+        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 72, 0)),
       });
     } else if (primaryArc.points.length >= 2 && state.step < 2) {
       const chevrons = buildRouteFlowChevrons(6, MINE_3D_COLORS.gold);
@@ -1050,14 +1064,14 @@ export default function Mine3DTwin() {
       flowChevronsRef.current = { arc: primaryArc, meshes: chevrons };
     }
 
-    // 4. Mine Sectors (Radar + GLB/Procedural Equipment), Ore Crusher Complex & Medical HQ
+    // 4. Mine Sectors (Radar + GLB/Procedural Equipment), North Rim Ore Crusher & Medical HQ
     for (const sec of map.sectors) {
       const worldXZ = lonLatToWorld3(sec.position[1], sec.position[0], 0, MINE_3D_ANCHOR);
       const secY = surfaceY(worldXZ.x, worldXZ.z);
       const isCrit = Boolean(sec.hazardFooter) && state.step >= 1;
       const padColor = isCrit ? MINE_3D_COLORS.sealBrown : MINE_3D_COLORS.cadetGray;
       const pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(76, 92, 14, 16),
+        new THREE.CylinderGeometry(72, 86, 12, 16),
         new THREE.MeshStandardMaterial({
           color: padColor,
           emissive: padColor,
@@ -1065,34 +1079,34 @@ export default function Mine3DTwin() {
         })
       );
       pad.receiveShadow = true;
-      pad.position.set(worldXZ.x, secY + 7, worldXZ.z);
+      pad.position.set(worldXZ.x, secY + 6, worldXZ.z);
       overlayGroup.add(pad);
 
       const sectorVariant = sec.label.toLowerCase().includes('4') ? 'sector4' : 'sector1';
       const benchEquip = buildPitBenchEquipmentGroup(sectorVariant);
-      benchEquip.position.set(worldXZ.x, secY + 12, worldXZ.z);
+      benchEquip.position.set(worldXZ.x, secY + 11, worldXZ.z);
       overlayGroup.add(benchEquip);
 
       if (sectorVariant === 'sector4' && bundle?.excavatorTemplate) {
         const excGroup = new THREE.Group();
         attachSharedGlbClone(bundle.excavatorTemplate, excGroup);
-        const excX = worldXZ.x + 128;
-        const excZ = worldXZ.z - 52;
+        const excX = worldXZ.x + 110;
+        const excZ = worldXZ.z - 42;
         excGroup.position.set(excX, surfaceY(excX, excZ) + 2, excZ);
         excGroup.rotation.y = -0.65;
         overlayGroup.add(excGroup);
       } else if (sectorVariant === 'sector1' && bundle?.haulTruckTemplate) {
         const truckGroup = new THREE.Group();
         attachSharedGlbClone(bundle.haulTruckTemplate, truckGroup);
-        const trX = worldXZ.x - 118;
-        const trZ = worldXZ.z + 44;
+        const trX = worldXZ.x + 108;
+        const trZ = worldXZ.z + 24;
         truckGroup.position.set(trX, surfaceY(trX, trZ) + 2, trZ);
         truckGroup.rotation.y = 0.85;
         overlayGroup.add(truckGroup);
       }
 
       if (isCrit) {
-        const ringGeo = new THREE.RingGeometry(102, 138, 32);
+        const ringGeo = new THREE.RingGeometry(98, 132, 32);
         ringGeo.rotateX(-Math.PI / 2);
         const ringMat = new THREE.MeshBasicMaterial({
           color: MINE_3D_COLORS.sealBrown,
@@ -1111,25 +1125,27 @@ export default function Mine3DTwin() {
         text: sec.label,
         subtext: isCrit ? sec.hazardFooter : undefined,
         variant: isCrit ? 'hazard' : 'sector',
-        worldPos: new THREE.Vector3(worldXZ.x, secY + 112, worldXZ.z),
+        worldPos: new THREE.Vector3(worldXZ.x, secY + 108, worldXZ.z),
       });
     }
 
-    // Upper-west rim primary Ore Crusher Complex & Conveyor line
-    const crusherXZ = lonLatToWorld3(76.5446, 15.0938, 0, MINE_3D_ANCHOR);
-    const crusherY = surfaceY(crusherXZ.x, crusherXZ.z);
+    // North Rim Ore Crusher Complex & Conveyor line perched cleanly beside Ore Crusher spur
+    const crusherXZ = lonLatToWorld3(76.5417835, 15.0954626, 0, MINE_3D_ANCHOR);
+    const crusherPadX = crusherXZ.x - 45;
+    const crusherPadZ = crusherXZ.z - 125;
+    const crusherY = surfaceY(crusherPadX, crusherPadZ);
     const crusherComplex = buildOreCrusherComplex();
-    crusherComplex.position.set(crusherXZ.x, crusherY + 4, crusherXZ.z);
+    crusherComplex.position.set(crusherPadX, crusherY + 4, crusherPadZ);
     crusherComplex.rotation.y = 0.35;
     overlayGroup.add(crusherComplex);
 
     if (bundle?.conveyorTemplate) {
       const convGroup = new THREE.Group();
       attachSharedGlbClone(bundle.conveyorTemplate, convGroup);
-      const convX = crusherXZ.x + 195;
-      const convZ = crusherXZ.z - 80;
+      const convX = crusherPadX + 185;
+      const convZ = crusherPadZ - 35;
       convGroup.position.set(convX, surfaceY(convX, convZ) + 6, convZ);
-      convGroup.rotation.y = -0.38;
+      convGroup.rotation.y = -0.32;
       overlayGroup.add(convGroup);
     }
 
@@ -1139,10 +1155,12 @@ export default function Mine3DTwin() {
       0,
       MINE_3D_ANCHOR
     );
+    const hqBuildingX = depotXZ.x + 115;
+    const hqBuildingZ = depotXZ.z - 85;
     const depotWorld = new THREE.Vector3(
-      depotXZ.x,
-      surfaceY(depotXZ.x, depotXZ.z),
-      depotXZ.z
+      hqBuildingX,
+      surfaceY(hqBuildingX, hqBuildingZ),
+      hqBuildingZ
     );
     const medicalHq = buildMedicalHqLandmark();
     medicalHq.position.set(depotWorld.x, depotWorld.y + 4, depotWorld.z);

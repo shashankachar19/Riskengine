@@ -53,12 +53,12 @@ SITE_CONFIGS: dict[str, SiteConfig] = {
     "mine-crisis": SiteConfig(
         site_id="mine-crisis",
         name="Open-Cast Iron Ore Mine (Sandur, Ballari)",
-        bbox=(76.5200, 15.0600, 76.5900, 15.1150),
+        bbox=(76.5250, 15.0680, 76.5750, 15.1080),
         network_type="all",
         custom_filter=INDUSTRIAL_HIGHWAY_FILTER,
-        default_origin=(76.55904, 15.09923),
+        default_origin=(76.5537307, 15.0928415),
         default_destination=(76.54372, 15.08170),
-        default_hazard_point=(76.54970, 15.08999),
+        default_hazard_point=(76.5402604, 15.0867636),
         speed_bounds_kph=(15.0, 38.0),
     ),
     "flood-response": SiteConfig(

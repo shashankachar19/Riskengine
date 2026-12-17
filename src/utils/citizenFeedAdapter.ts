@@ -64,19 +64,19 @@ const SITE_SAMPLE_FEEDS: Record<string, CitizenReportRequest[]> = {
   ],
   'mine-crisis': [
     {
-      coord: [76.5497, 15.08999],
+      coord: [76.54026, 15.08676],
       channel_source: 'PIT RADIO',
       report_text:
-        'Haul-truck brake lock stalling ore conveyor ramp on Sandur Bench B3.',
+        'Haul-truck brake lock stalling West Spiral Haul Ramp on Bench B2.',
       reporter_contact: '9811223344',
       radius_m: 115,
       source_mode: 'auto_feed',
     },
     {
-      coord: [76.5535, 15.093],
+      coord: [76.54845, 15.09341],
       channel_source: 'PIT RADIO',
       report_text:
-        'Rockfall berm closure across central Sandur haulage spine near weighbridge.',
+        'Rockfall berm closure across North Rim Haul Road near crusher weighbridge.',
       radius_m: 100,
       source_mode: 'auto_feed',
     },

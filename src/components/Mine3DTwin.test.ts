@@ -4,6 +4,7 @@ import {
   MINE_3D_COLORS,
   buildDaylightSkyDome,
   buildDrapedRouteArc,
+  buildHaulRoadBermCurbsMesh,
   buildMedicalHqLandmark,
   buildOreCrusherComplex,
   buildPitBenchEquipmentGroup,
@@ -220,5 +221,23 @@ describe('Mine3DTwin scene & interaction helpers', () => {
 
     disposeObjectTree(sky);
     disposeObjectTree(crusher);
+  });
+
+  it('constructs raised downhill DGMS haul-road safety berms and disposes them cleanly', () => {
+    const slopedCorridor = [
+      new THREE.Vector3(-420, 44, -920),
+      new THREE.Vector3(-620, 12, -480),
+      new THREE.Vector3(-820, -24, 60),
+    ];
+    const bermMesh = buildHaulRoadBermCurbsMesh([slopedCorridor], {
+      roadHalfWidthM: 15.5,
+      bermWidthM: 5.5,
+      bermHeightM: 3.4,
+    });
+    expect(bermMesh.name).toBe('mine-haul-safety-berms');
+    expect(bermMesh.geometry.attributes.position.count).toBeGreaterThan(0);
+    expect(bermMesh.castShadow).toBe(true);
+    expect(bermMesh.receiveShadow).toBe(true);
+    disposeObjectTree(bermMesh);
   });
 });

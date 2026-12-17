@@ -3,12 +3,32 @@ import {
   MINE_3D_ANCHOR,
   MINE_DEPOT_LNGLAT,
   MINE_PIT_CENTER_LNGLAT,
+  MINE_RIM_RADIUS_M,
+  getMinePitCenterXZ,
   lonLatToWorld3,
   lonLatToWorldXZ,
+  sampleBaseQuarryElevation,
   sampleMineElevation,
+  sampleMineRoadCarveField,
   worldToLonLat,
 } from './mine3dProjection';
-import { MINE_TOPOLOGY_FALLBACK } from '../scenarios/mineTopologyFallback';
+import { MINE_CARVED_CORRIDORS, MINE_TOPOLOGY_FALLBACK } from '../scenarios/mineTopologyFallback';
+
+function normalizedPitRadius(x: number, z: number): number {
+  const pitXZ = getMinePitCenterXZ();
+  const dx = x - pitXZ.x;
+  const dz = z - pitXZ.z;
+  const rx = dx / 1.14;
+  const rz = dz / 0.92;
+  const baseR = Math.hypot(rx, rz);
+  const theta = baseR > 1e-4 ? Math.atan2(rz, rx) : 0;
+  const facet =
+    1 +
+    0.055 * Math.cos(6 * theta - 0.55) +
+    0.028 * Math.cos(10 * theta + 0.85) +
+    0.032 * Math.sin(3 * theta + 0.9);
+  return baseR * facet;
+}
 
 describe('mine3dProjection', () => {
   it('maps +x East and -z North cleanly around the Sandur anchor', () => {
@@ -30,9 +50,9 @@ describe('mine3dProjection', () => {
       MINE_3D_ANCHOR,
       MINE_PIT_CENTER_LNGLAT,
       MINE_DEPOT_LNGLAT,
-      [76.52, 15.06],
-      [76.59, 15.115],
-      [76.5497, 15.08999],
+      [76.525, 15.068],
+      [76.575, 15.108],
+      [76.5402604, 15.0867636],
     ];
 
     for (const [lng, lat] of testPoints) {
@@ -43,9 +63,9 @@ describe('mine3dProjection', () => {
     }
   });
 
-  it('computes deterministic terraced elevation rising from Sector 4 pit floor to outer Medical HQ ridge', () => {
+  it('computes deterministic terraced elevation rising from Sector 4 pit floor to outer Medical HQ rim', () => {
     const pit = lonLatToWorld3(MINE_PIT_CENTER_LNGLAT[0], MINE_PIT_CENTER_LNGLAT[1]);
-    const mid = lonLatToWorld3(76.5497, 15.08999);
+    const mid = lonLatToWorld3(76.5402604, 15.0867636);
     const depot = lonLatToWorld3(MINE_DEPOT_LNGLAT[0], MINE_DEPOT_LNGLAT[1]);
 
     expect(pit.y).toBeLessThan(-45);
@@ -53,17 +73,43 @@ describe('mine3dProjection', () => {
     expect(depot.y).toBeGreaterThan(mid.y);
     expect(depot.y).toBeGreaterThan(0);
 
-    // Deterministic output across repeated evaluations
     expect(sampleMineElevation(mid.x, mid.z)).toBe(sampleMineElevation(mid.x, mid.z));
 
-    // Radial terrace monotonicity along positive outward radial direction
-    const pitXZ = lonLatToWorldXZ(MINE_PIT_CENTER_LNGLAT[0], MINE_PIT_CENTER_LNGLAT[1]);
-    const radiiElevations = [0, 350, 750, 1200, 1750, 2300].map((r) =>
-      sampleMineElevation(pitXZ.x + r, pitXZ.z)
+    const pitXZ = getMinePitCenterXZ();
+    const radiiElevations = [0, 320, 680, 1080, 1450, 1780].map((r) =>
+      sampleBaseQuarryElevation(pitXZ.x + r, pitXZ.z)
     );
     for (let i = 1; i < radiiElevations.length; i += 1) {
       expect(radiiElevations[i]).toBeGreaterThanOrEqual(radiiElevations[i - 1]);
     }
+  });
+
+  it('carves flat haul ledges and raises a downhill DGMS rock safety berm along spiral corridors', () => {
+    const westRamp = MINE_CARVED_CORRIDORS.find(
+      (c) => c.name === 'West Spiral Haul Ramp' && c.points.length >= 6
+    );
+    expect(westRamp).toBeDefined();
+    const midIdx = Math.floor(westRamp!.points.length / 2);
+    const [cx, cy, cz] = westRamp!.points[midIdx];
+    const [nx0, , nz0] = westRamp!.points[midIdx - 1];
+    const [nx1, , nz1] = westRamp!.points[midIdx + 1];
+    const dx = nx1 - nx0;
+    const dz = nz1 - nz0;
+    const len = Math.hypot(dx, dz);
+    const ux = -dz / len;
+    const uz = dx / len;
+
+    const centerSample = sampleMineRoadCarveField(cx, cz);
+    expect(centerSample.roadMask).toBeGreaterThan(0.85);
+    expect(Math.abs(centerSample.elevationM - cy)).toBeLessThan(3.5);
+
+    const plusSide = sampleMineRoadCarveField(cx + ux * 20.5, cz + uz * 20.5);
+    const minusSide = sampleMineRoadCarveField(cx - ux * 20.5, cz - uz * 20.5);
+    const maxBermMask = Math.max(plusSide.bermMask, minusSide.bermMask);
+    expect(maxBermMask).toBeGreaterThan(0.35);
+
+    const bermSideSample = plusSide.bermMask >= minusSide.bermMask ? plusSide : minusSide;
+    expect(bermSideSample.elevationM).toBeGreaterThan(centerSample.elevationM + 0.8);
   });
 
   it('drapes world3 points strictly above terrain when given positive yOffset', () => {
@@ -72,14 +118,20 @@ describe('mine3dProjection', () => {
     expect(elevated.y - base.y).toBeCloseTo(2.5, 6);
   });
 
-  it('provides full real Ballari road graph nodes and deduplicated edges in MINE_TOPOLOGY_FALLBACK', () => {
+  it('keeps all engineered pit haul-road nodes & edges strictly inside the quarry rim & depot shelf', () => {
     expect(MINE_TOPOLOGY_FALLBACK.site_id).toBe('mine-crisis');
-    expect(MINE_TOPOLOGY_FALLBACK.nodes.length).toBe(304);
-    expect(MINE_TOPOLOGY_FALLBACK.edges.length).toBeGreaterThanOrEqual(390);
-    for (const edge of MINE_TOPOLOGY_FALLBACK.edges.slice(0, 20)) {
+    expect(MINE_TOPOLOGY_FALLBACK.nodes.length).toBe(152);
+    expect(MINE_TOPOLOGY_FALLBACK.edges.length).toBeGreaterThanOrEqual(150);
+
+    for (const edge of MINE_TOPOLOGY_FALLBACK.edges) {
       expect(edge.coords.length).toBeGreaterThanOrEqual(2);
       expect(edge.length_m).toBeGreaterThan(0);
       expect(edge.highway.startsWith('[')).toBe(false);
+      for (const [lng, lat] of edge.coords) {
+        const xz = lonLatToWorldXZ(lng, lat);
+        const r = normalizedPitRadius(xz.x, xz.z);
+        expect(r).toBeLessThanOrEqual(MINE_RIM_RADIUS_M + 85);
+      }
     }
   });
 });

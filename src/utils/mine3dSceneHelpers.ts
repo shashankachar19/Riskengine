@@ -3,10 +3,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   MINE_3D_ANCHOR,
+  MINE_RIM_RADIUS_M,
   MINE_TERRAIN_SPAN_M,
   getMinePitCenterXZ,
   lonLatToWorld3,
+  sampleBaseQuarryElevation,
   sampleMineElevation,
+  sampleMineRoadCarveField,
 } from './mine3dProjection';
 import type { GeoJsonLngLat } from '../types/protocol';
 
@@ -302,7 +305,7 @@ export function buildTerracedTerrainResources(
   const pitCenterXZ = getMinePitCenterXZ(anchor);
 
   for (let i = 0; i < count; i += 1) {
-    // Concentrate vertex density around pit walls while spanning surrounding mountain peaks
+    // Concentrate vertex density tightly across the carved quarry pit walls and benches
     const rawX = posAttr.getX(i);
     const rawZ = posAttr.getZ(i);
     const minX = -halfSpan;
@@ -315,8 +318,8 @@ export function buildTerracedTerrainResources(
       rawZ >= pitCenterXZ.z
         ? (rawZ - pitCenterXZ.z) / Math.max(1, maxX - pitCenterXZ.z)
         : (rawZ - pitCenterXZ.z) / Math.max(1, pitCenterXZ.z - minX);
-    const wx = tx * (0.28 + 0.72 * tx * tx);
-    const wz = tz * (0.28 + 0.72 * tz * tz);
+    const wx = tx * (0.20 + 0.80 * tx * tx);
+    const wz = tz * (0.20 + 0.80 * tz * tz);
     const x =
       rawX >= pitCenterXZ.x
         ? pitCenterXZ.x + wx * (maxX - pitCenterXZ.x)
@@ -332,12 +335,27 @@ export function buildTerracedTerrainResources(
   }
   geometry.computeVertexNormals();
 
-  // Bake high-relief iron-ore quarry strata, rock roughness & crag micro-normals into PBR DataTextures
-  const texSize = segments >= 64 ? 384 : 128;
+  // Bake high-relief iron-ore strata, carved roadbed surfaces & DGMS rock safety berms (single-pass cache)
+  const texSize = segments >= 64 ? 448 : 128;
   const texData = new Uint8Array(texSize * texSize * 4);
   const roughData = new Uint8Array(texSize * texSize * 4);
   const normSize = segments >= 64 ? 256 : 64;
   const normData = new Uint8Array(normSize * normSize * 4);
+
+  const elevGrid = new Float32Array(texSize * texSize);
+  const roadGrid = new Float32Array(texSize * texSize);
+  const bermGrid = new Float32Array(texSize * texSize);
+  for (let py = 0; py < texSize; py += 1) {
+    const wz = (py / (texSize - 1) - 0.5) * spanM;
+    for (let px = 0; px < texSize; px += 1) {
+      const wx = (px / (texSize - 1) - 0.5) * spanM;
+      const carve = sampleMineRoadCarveField(wx, wz, anchor);
+      const cell = py * texSize + px;
+      elevGrid[cell] = carve.elevationM;
+      roadGrid[cell] = carve.roadMask;
+      bermGrid[cell] = carve.bermMask;
+    }
+  }
 
   const cSumpDeep = new THREE.Color(MINE_3D_COLORS.sealBrown);
   const cHematiteRust = new THREE.Color(MINE_3D_COLORS.hematiteRust);
@@ -346,47 +364,48 @@ export function buildTerracedTerrainResources(
   const cBenchLight = new THREE.Color(MINE_3D_COLORS.dun);
   const cSlateRock = new THREE.Color(MINE_3D_COLORS.slateRock);
   const cMountainCrest = new THREE.Color(MINE_3D_COLORS.mountainCrest);
+  const cRoadbed = new THREE.Color(MINE_3D_COLORS.haulRoadDark);
+  const cRoadTrackDark = new THREE.Color('#37302B');
   const scratch = new THREE.Color();
-  const gradStep = 16;
+  const cellSpanM = spanM / Math.max(1, texSize - 1);
 
   for (let py = 0; py < texSize; py += 1) {
     const wz = (py / (texSize - 1) - 0.5) * spanM;
+    const py0 = Math.max(0, py - 1);
+    const py1 = Math.min(texSize - 1, py + 1);
     for (let px = 0; px < texSize; px += 1) {
       const wx = (px / (texSize - 1) - 0.5) * spanM;
-      const y = sampleMineElevation(wx, wz, anchor);
-      const gx =
-        (sampleMineElevation(wx + gradStep, wz, anchor) -
-          sampleMineElevation(wx - gradStep, wz, anchor)) /
-        (2 * gradStep);
-      const gz =
-        (sampleMineElevation(wx, wz + gradStep, anchor) -
-          sampleMineElevation(wx, wz - gradStep, anchor)) /
-        (2 * gradStep);
+      const px0 = Math.max(0, px - 1);
+      const px1 = Math.min(texSize - 1, px + 1);
+      const cell = py * texSize + px;
+      const y = elevGrid[cell];
+      const gx = (elevGrid[py * texSize + px1] - elevGrid[py * texSize + px0]) / Math.max(1, (px1 - px0) * cellSpanM);
+      const gz = (elevGrid[py1 * texSize + px] - elevGrid[py0 * texSize + px]) / Math.max(1, (py1 - py0) * cellSpanM);
       const euclideanSlope = Math.hypot(gx, gz);
-      const riserBlend = smoothstep01((euclideanSlope - 0.14) / 0.34);
+      const riserBlend = smoothstep01((euclideanSlope - 0.12) / 0.28);
       const mineralGrain =
         0.5 +
-        0.34 * Math.sin(wx * 0.0085 + wz * 0.0072) +
-        0.16 * Math.cos(wx * 0.019 - wz * 0.015);
+        0.34 * Math.sin(wx * 0.0095 + wz * 0.0081) +
+        0.16 * Math.cos(wx * 0.021 - wz * 0.017);
 
-      if (y < -95) {
-        const floorFade = smoothstep01((y + 340) / 245);
+      if (y < -52) {
+        const floorFade = smoothstep01((y + 88) / 36);
         scratch
           .copy(cHematiteRust)
-          .lerp(cHematiteOchre, 0.24 + floorFade * 0.42 + mineralGrain * 0.18)
-          .lerp(cSumpDeep, (1 - floorFade) * 0.45);
-      } else if (y < 136) {
-        const benchBand = clamp((y + 95) / 231, 0, 1);
+          .lerp(cHematiteOchre, 0.26 + floorFade * 0.44 + mineralGrain * 0.16)
+          .lerp(cSumpDeep, (1 - floorFade) * 0.42);
+      } else if (y < 89) {
+        const benchBand = clamp((y + 52) / 141, 0, 1);
         scratch
           .copy(cHematiteOchre)
-          .lerp(cSandstone, 0.32 + benchBand * 0.48)
+          .lerp(cSandstone, 0.34 + benchBand * 0.48)
           .lerp(cBenchLight, mineralGrain * 0.18);
         const wallTone = cHematiteRust
           .clone()
-          .lerp(cSumpDeep, (1 - benchBand) * 0.35);
-        scratch.lerp(wallTone, riserBlend * 0.85);
+          .lerp(cSumpDeep, (1 - benchBand) * 0.32);
+        scratch.lerp(wallTone, riserBlend * 0.84);
       } else {
-        const peakMix = clamp((y - 136) / 420, 0, 1);
+        const peakMix = clamp((y - 89) / 360, 0, 1);
         scratch
           .copy(cSandstone)
           .lerp(cSlateRock, 0.36 + peakMix * 0.44)
@@ -394,14 +413,31 @@ export function buildTerracedTerrainResources(
         scratch.lerp(cHematiteRust, riserBlend * 0.3);
       }
 
-      const idx = (py * texSize + px) * 4;
+      const roadMask = roadGrid[cell];
+      const bermMask = bermGrid[cell];
+
+      // Paint compacted slate/iron-dust haul carriageway into the carved road ledge
+      if (roadMask > 0.05) {
+        const trackTone = cRoadbed.clone().lerp(cRoadTrackDark, 0.25 + mineralGrain * 0.2);
+        scratch.lerp(trackTone, roadMask * 0.88);
+      }
+
+      // Paint sunlit coarse crushed rock onto the downhill DGMS safety berm shoulder
+      if (bermMask > 0.08) {
+        const bermTone = cHematiteOchre.clone().lerp(cBenchLight, 0.42 + mineralGrain * 0.22);
+        scratch.lerp(bermTone, bermMask * 0.85);
+      }
+
+      const idx = cell * 4;
       texData[idx] = Math.round(scratch.r * 255);
       texData[idx + 1] = Math.round(scratch.g * 255);
       texData[idx + 2] = Math.round(scratch.b * 255);
       texData[idx + 3] = 255;
 
+      const roadSmoothFactor = roadMask * 0.16;
+      const bermRoughBoost = bermMask * 0.12;
       const roughByte = Math.round(
-        clamp(0.76 + riserBlend * 0.19 + mineralGrain * 0.05, 0.65, 0.98) * 255
+        clamp(0.78 + riserBlend * 0.17 + bermRoughBoost - roadSmoothFactor, 0.6, 0.98) * 255
       );
       roughData[idx] = roughByte;
       roughData[idx + 1] = roughByte;
@@ -490,22 +526,28 @@ export function buildTerracedTerrainResources(
   terrainMesh.castShadow = true;
   terrainMesh.receiveShadow = true;
 
-  // Angular polygonal bench edge contours matching the exact 6-tier quarry geometry
+  // Angular polygonal bench edge contours broken cleanly wherever haul ramps cut through ledges
   const pitXZ = getMinePitCenterXZ(anchor);
   const contourVertices: number[] = [];
-  const angularSteps = 72;
+  const angularSteps = 96;
   const benchCount = 6;
-  const rimRadiusM = 2150;
+  const rimRadiusM = MINE_RIM_RADIUS_M;
 
   for (let b = 1; b <= benchCount; b += 1) {
-    const rTarget = ((b - 0.14) / benchCount) * rimRadiusM;
+    const rTarget = ((b - 0.16) / benchCount) * rimRadiusM;
     for (let s = 0; s < angularSteps; s += 1) {
       const a0 = (s / angularSteps) * Math.PI * 2;
       const a1 = ((s + 1) / angularSteps) * Math.PI * 2;
       const f0 =
-        1 + 0.055 * Math.cos(6 * a0 - 0.55) + 0.028 * Math.cos(10 * a0 + 0.85);
+        1 +
+        0.055 * Math.cos(6 * a0 - 0.55) +
+        0.028 * Math.cos(10 * a0 + 0.85) +
+        0.032 * Math.sin(3 * a0 + 0.9);
       const f1 =
-        1 + 0.055 * Math.cos(6 * a1 - 0.55) + 0.028 * Math.cos(10 * a1 + 0.85);
+        1 +
+        0.055 * Math.cos(6 * a1 - 0.55) +
+        0.028 * Math.cos(10 * a1 + 0.85) +
+        0.032 * Math.sin(3 * a1 + 0.9);
       const r0 = rTarget / f0;
       const r1 = rTarget / f1;
       const x0 = pitXZ.x + Math.cos(a0) * r0 * 1.14;
@@ -513,12 +555,18 @@ export function buildTerracedTerrainResources(
       const x1 = pitXZ.x + Math.cos(a1) * r1 * 1.14;
       const z1 = pitXZ.z + Math.sin(a1) * r1 * 0.92;
 
+      const s0 = sampleMineRoadCarveField(x0, z0, anchor);
+      const s1 = sampleMineRoadCarveField(x1, z1, anchor);
+      if (s0.roadMask >= 0.35 || s1.roadMask >= 0.35) {
+        continue;
+      }
+
       contourVertices.push(
         x0,
-        sampleMineElevation(x0, z0, anchor) + 2.4,
+        s0.elevationM + 2.2,
         z0,
         x1,
-        sampleMineElevation(x1, z1, anchor) + 2.4,
+        s1.elevationM + 2.2,
         z1
       );
     }
@@ -609,7 +657,91 @@ export function buildRoadRibbonMesh(
     emissive: emissive ?? color,
     emissiveIntensity,
   });
-  return new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Construct raised triangular 3D DGMS safety berm boulder windrows strictly along the
+ * downhill outer shoulder of open-pit haul roads.
+ */
+export function buildHaulRoadBermCurbsMesh(
+  polylines: ReadonlyArray<ReadonlyArray<THREE.Vector3>>,
+  options: {
+    roadHalfWidthM?: number;
+    bermWidthM?: number;
+    bermHeightM?: number;
+    color?: string;
+    anchor?: GeoJsonLngLat;
+  } = {}
+): THREE.Mesh {
+  const {
+    roadHalfWidthM = 15.5,
+    bermWidthM = 5.4,
+    bermHeightM = 3.2,
+    color = MINE_3D_COLORS.hematiteOchre,
+    anchor = MINE_3D_ANCHOR,
+  } = options;
+
+  const pitXZ = getMinePitCenterXZ(anchor);
+  const positions: number[] = [];
+  for (const pts of polylines) {
+    if (pts.length < 2) continue;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const p0 = pts[i];
+      const p1 = pts[i + 1];
+      const dx = p1.x - p0.x;
+      const dz = p1.z - p0.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.5) continue;
+      const nx = -dz / len;
+      const nz = dx / len;
+      const midX = (p0.x + p1.x) * 0.5;
+      const midZ = (p0.z + p1.z) * 0.5;
+      if (Math.hypot(midX - pitXZ.x, midZ - pitXZ.z) < 220) continue;
+      const yPlus = sampleBaseQuarryElevation(midX + nx * 28, midZ + nz * 28, anchor);
+      const yMinus = sampleBaseQuarryElevation(midX - nx * 28, midZ - nz * 28, anchor);
+      const toPitDot = (pitXZ.x - midX) * nx + (pitXZ.z - midZ) * nz;
+      const sign =
+        Math.abs(yPlus - yMinus) >= 2.0 ? (yPlus <= yMinus ? 1 : -1) : toPitDot >= 0 ? 1 : -1;
+      const inOff = (roadHalfWidthM - 0.5) * sign;
+      const peakOff = (roadHalfWidthM + bermWidthM * 0.45) * sign;
+      const outOff = (roadHalfWidthM + bermWidthM) * sign;
+
+      const aIn = new THREE.Vector3(p0.x + nx * inOff, p0.y - 0.4, p0.z + nz * inOff);
+      const aPeak = new THREE.Vector3(p0.x + nx * peakOff, p0.y + bermHeightM, p0.z + nz * peakOff);
+      const aOut = new THREE.Vector3(p0.x + nx * outOff, p0.y - 1.2, p0.z + nz * outOff);
+
+      const bIn = new THREE.Vector3(p1.x + nx * inOff, p1.y - 0.4, p1.z + nz * inOff);
+      const bPeak = new THREE.Vector3(p1.x + nx * peakOff, p1.y + bermHeightM, p1.z + nz * peakOff);
+      const bOut = new THREE.Vector3(p1.x + nx * outOff, p1.y - 1.2, p1.z + nz * outOff);
+
+      // Inner berm slope + outer drop slope quads
+      positions.push(
+        aIn.x, aIn.y, aIn.z, aPeak.x, aPeak.y, aPeak.z, bPeak.x, bPeak.y, bPeak.z,
+        aIn.x, aIn.y, aIn.z, bPeak.x, bPeak.y, bPeak.z, bIn.x, bIn.y, bIn.z,
+        aPeak.x, aPeak.y, aPeak.z, aOut.x, aOut.y, aOut.z, bOut.x, bOut.y, bOut.z,
+        aPeak.x, aPeak.y, aPeak.z, bOut.x, bOut.y, bOut.z, bPeak.x, bPeak.y, bPeak.z
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.94,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'mine-haul-safety-berms';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /**
