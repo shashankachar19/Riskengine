@@ -1668,7 +1668,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         isProcessing: true,
-        processingMessage: 'Triggering 5-agent LangGraph crisis triage...',
+        processingMessage: 'Triggering 7-agent LangGraph crisis triage...',
       }));
       try {
         const res = await triggerIncident(token, incidentId, {

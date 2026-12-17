@@ -47,7 +47,7 @@ class SensorBreachInput(BaseModel):
 
 
 class TriggerIncidentRequest(BaseModel):
-    """Request payload to trigger the 5-agent workflow up to HITL-409."""
+    """Request payload to trigger the 7-agent workflow up to HITL-409."""
 
     model_config = ConfigDict(extra="forbid")
 

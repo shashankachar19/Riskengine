@@ -83,7 +83,7 @@ async def trigger_incident(
     user: AuthenticatedUser = Depends(require_commander),
     orchestrator: IncidentOrchestrator = Depends(get_incident_orchestrator),
 ) -> IncidentStateResponse:
-    """Run the 5-agent workflow for incident_id until HITL-409 pause."""
+    """Run the 7-agent workflow for incident_id until HITL-409 pause."""
     try:
         return await orchestrator.trigger_incident(
             incident_id,

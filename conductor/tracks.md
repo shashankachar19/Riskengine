@@ -46,3 +46,8 @@ This file tracks all active and completed development tracks for RiskEngine (`du
 
 - [x] **Track: Module 7: Procedural Three.js 3D Digital Twin for Open-Cast Iron Ore Mine**
   *Link: [./tracks/module_7_mine_3d_digital_twin_20261209/index.md](./tracks/module_7_mine_3d_digital_twin_20261209/index.md)*
+
+---
+
+- [x] **Track: Module 8: Final Copy Fixes, RiskBench Evaluation Suite, 24/7 Cloud Hosting Prep & Official Dubai Chamber Submission Kit**
+  *Link: [./tracks/module_8_riskbench_hosting_submission_20261217/index.md](./tracks/module_8_riskbench_hosting_submission_20261217/index.md)*

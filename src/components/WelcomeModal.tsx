@@ -237,7 +237,10 @@ export default function WelcomeModal() {
                 </span>
               </div>
               <p className="text-[11px] font-medium text-[var(--re-ink-muted)] max-w-2xl leading-tight">
-                Autonomous multi-agent crisis orchestration. Select an operational theatre below.
+                Autonomous 7-agent crisis orchestration. Select an operational theatre below.{' '}
+                <span className="text-[var(--re-ink-subtle)] font-mono text-[10px]">
+                  (Simulated Telemetry &amp; Agency Broadcasts)
+                </span>
               </p>
             </div>
 

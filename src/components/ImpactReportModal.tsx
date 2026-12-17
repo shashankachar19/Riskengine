@@ -112,6 +112,7 @@ export function summarizeToolTracePlainEnglish(trace: {
 }
 
 export interface AuditPrintHtmlInput {
+  siteId?: string;
   scenarioName: string;
   locationName: string;
   lat: number;
@@ -151,6 +152,7 @@ export interface AuditPrintHtmlInput {
 
 export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
   const {
+    siteId,
     scenarioName,
     locationName,
     lat,
@@ -381,6 +383,15 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
       `
       : '';
 
+  const isMineSite = (siteId ?? corridorClearance?.site_id) === 'mine-crisis';
+  const preemptionMetricLabel = isMineSite
+    ? 'Haulage Checkpoints'
+    : 'Signals Preempted';
+  const signboardMetricLabel = isMineSite ? 'Pit Signboards' : 'Highway Signs';
+  const preemptionCountNoun = isMineSite
+    ? 'Haulage Checkpoint(s)'
+    : 'Signal Preemption(s)';
+
   const clearanceHtml =
     corridorClearance !== null
       ? `
@@ -403,7 +414,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
           <tbody>
             <tr>
               <td class="cell-strong">Quantified Clearance KPIs</td>
-              <td class="ai">Signals Preempted: ${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count}<br/>Highway Signs: ${corridorClearance.dms_gantries_updated ?? 0}</td>
+              <td class="ai">${preemptionMetricLabel}: ${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count}<br/>${signboardMetricLabel}: ${corridorClearance.dms_gantries_updated ?? 0}</td>
               <td class="manual">Est. Time Saved: ~${formatExecutiveDuration(corridorClearance.estimated_time_saved_s ?? 0)} (~${Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s)<br/>V2X Buffer: ${corridorClearance.v2x_buffer_radius_m ?? 500}m · Escort: ${escapeHtml(corridorClearance.escort_dispatch_ref || 'N/A')}</td>
               <td class="manual">Agencies Notified: ${escapeHtml((corridorClearance.agencies_notified ?? []).join(', ') || corridorClearance.authority)}</td>
             </tr>
@@ -424,7 +435,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
                 ? `
               <tr>
                 <td class="cell-strong">Telecom LAC Coverage</td>
-                <td class="ai">${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count} Signal Preemption(s)</td>
+                <td class="ai">${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count} ${preemptionCountNoun}</td>
                 <td class="manual">${corridorClearance.lac_sectors.map((s) => escapeHtml(s.lac_code)).join(', ')}</td>
                 <td class="manual">${escapeHtml(corridorClearance.summary)}</td>
               </tr>
@@ -589,7 +600,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
         }
 
         <div class="footer">
-          <div>RiskEngine Autonomous Command Platform — Verified Incident Audit Record</div>
+          <div>RiskEngine Autonomous Command Platform — Verified Incident Audit Record · Simulated Telemetry &amp; Agency Broadcasts</div>
           <div>${escapeHtml(authority)} Compliant · Tool Invocations: ${toolTraces.length}</div>
         </div>
       </body>
@@ -672,6 +683,7 @@ export default function ImpactReportModal() {
     const timeStr = now.toLocaleTimeString('en-GB', { hour12: false });
 
     const printHtml = buildAuditReportPrintHtml({
+      siteId: activeScenario.id,
       scenarioName: activeScenario.name,
       locationName: activeScenario.location.name,
       lat: activeScenario.location.lat,
@@ -1067,12 +1079,17 @@ export default function ImpactReportModal() {
                       <span className="px-2 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
                         {corridorClearance.signals_preempted ??
                           corridorClearance.signal_preemptions_count}{' '}
-                        SIGNALS PREEMPTED
+                        {activeScenario.id === 'mine-crisis'
+                          ? 'HAULAGE CHECKPOINTS'
+                          : 'SIGNALS PREEMPTED'}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5 text-[10px] font-mono font-bold text-[#442C1B]">
                       <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
-                        Highway Signs: {corridorClearance.dms_gantries_updated ?? 0}
+                        {activeScenario.id === 'mine-crisis'
+                          ? 'Pit Signboards'
+                          : 'Highway Signs'}
+                        : {corridorClearance.dms_gantries_updated ?? 0}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-[#CC9E4C]/30 border border-[#CC9E4C]">
                         Est. Time Saved: ~{formatExecutiveDuration(corridorClearance.estimated_time_saved_s ?? 0)}
@@ -1154,7 +1171,7 @@ export default function ImpactReportModal() {
           )}
 
           <div className="text-[11px] text-[var(--re-ink-subtle)] text-center font-mono py-1 border-t border-[var(--re-border-subtle)]">
-            RiskEngine Autonomous Command Platform — {authority} Compliant Audit
+            RiskEngine Autonomous Command Platform — {authority} Compliant Audit · Simulated Telemetry &amp; Agency Broadcasts (Live Graph Routing &amp; HITL-409)
           </div>
         </div>
 

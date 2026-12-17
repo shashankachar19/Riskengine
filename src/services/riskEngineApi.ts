@@ -252,7 +252,7 @@ export async function createIncident(
   );
 }
 
-/** Start the 5-agent LangGraph workflow via `POST /api/incidents/{id}/trigger`. */
+/** Start the 7-agent LangGraph workflow via `POST /api/incidents/{id}/trigger`. */
 export async function triggerIncident(
   token: string,
   incidentId: string,

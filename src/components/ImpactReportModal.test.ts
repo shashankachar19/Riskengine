@@ -294,4 +294,94 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     expect(html).toContain('Verified AI Action Log');
     expect(html).toContain('Calculated 18.14 km ground rescue route avoiding 13 blocked segment(s) (21m 11s drive)');
   });
+
+  it('uses mine-specific clearance labels for mine-crisis, preserves Dubai/Teesta signal labels, and includes simulated-data disclosure', () => {
+    const mineClearanceHtml = buildAuditReportPrintHtml({
+      ...baseInput,
+      siteId: 'mine-crisis',
+      corridorClearance: {
+        clearance_id: 'CLR-MINE01',
+        site_id: 'mine-crisis',
+        authority: 'DGMS',
+        responder_unit: 'Mine Rescue Squad Alpha',
+        route_id: 'ALT-EAST-01',
+        lac_sectors: [
+          {
+            sector_id: 'SEC-1',
+            lac_code: 'LAC-4045-01',
+            cell_id: 'CELL-4045-101',
+            sector_name: 'Pit Head Weighbridge Sector',
+            center_coord: [76.548, 15.089],
+            radius_m: 520,
+            junction_coord: [76.546, 15.086],
+          },
+        ],
+        clearance_channels: [
+          {
+            channel_id: 'MINE_VHF_TETRA',
+            agency: 'Mine Pit Radio Haulage Halt (VHF/TETRA)',
+            protocol: 'Pit Radio Emergency Halt Order',
+            target_scope: '4 haulage ramp checkpoint(s)',
+            message: 'ALL HAUL TRUCKS HALT & PULL CLEAR',
+            status: 'ACTIVE',
+          },
+        ],
+        signal_preemptions_count: 4,
+        signals_preempted: 4,
+        dms_gantries_updated: 2,
+        estimated_time_saved_s: 60.0,
+        v2x_buffer_radius_m: 450,
+        escort_dispatch_ref: 'ESC-BLR-01',
+        agencies_notified: ['DGMS_CONTROL', 'MINE_VHF_TETRA'],
+        summary: '[DGMS] Cleared 4 haulage checkpoints and 2 pit signboards.',
+        dispatched_at: '2026-12-17T12:00:00Z',
+      },
+    });
+
+    expect(mineClearanceHtml).toContain('Haulage Checkpoints: 4');
+    expect(mineClearanceHtml).toContain('Pit Signboards: 2');
+    expect(mineClearanceHtml).toContain('4 Haulage Checkpoint(s)');
+    expect(mineClearanceHtml).not.toContain('Signals Preempted:');
+    expect(mineClearanceHtml).not.toContain('Highway Signs:');
+    expect(mineClearanceHtml).toContain('Simulated Telemetry &amp; Agency Broadcasts');
+
+    const dubaiClearanceHtml = buildAuditReportPrintHtml({
+      ...baseInput,
+      siteId: 'dubai-metro-blue',
+      authority: 'RTA / Dubai Civil Defence (DCD)',
+      corridorClearance: {
+        clearance_id: 'CLR-DXB02',
+        site_id: 'dubai-metro-blue',
+        authority: 'RTA / Dubai Civil Defence (DCD)',
+        responder_unit: 'DCD Tunnel Rescue Unit 2',
+        route_id: 'ALT-DXB-02',
+        lac_sectors: [
+          {
+            sector_id: 'SEC-1',
+            lac_code: 'LAC-4242-01',
+            cell_id: 'CELL-4242-101',
+            sector_name: 'Festival City Approach Sector',
+            center_coord: [55.365, 25.21],
+            radius_m: 650,
+            junction_coord: [55.369, 25.206],
+          },
+        ],
+        clearance_channels: [],
+        signal_preemptions_count: 10,
+        signals_preempted: 10,
+        dms_gantries_updated: 4,
+        estimated_time_saved_s: 177.0,
+        v2x_buffer_radius_m: 500,
+        escort_dispatch_ref: 'ESC-DXB-02',
+        agencies_notified: ['RTA_EC3'],
+        summary: '[RTA] Preempted 10 signals.',
+        dispatched_at: '2026-12-17T12:00:00Z',
+      },
+    });
+
+    expect(dubaiClearanceHtml).toContain('Signals Preempted: 10');
+    expect(dubaiClearanceHtml).toContain('Highway Signs: 4');
+    expect(dubaiClearanceHtml).toContain('10 Signal Preemption(s)');
+    expect(dubaiClearanceHtml).toContain('Simulated Telemetry &amp; Agency Broadcasts');
+  });
 });

@@ -679,7 +679,7 @@ class IncidentOrchestrator:
         *,
         tenant_id: str,
     ) -> IncidentStateResponse:
-        """Start the 5-agent workflow on incident_id up to HITL-409 pause."""
+        """Start the 7-agent workflow on incident_id up to HITL-409 pause."""
         record = self._load_or_require_record(incident_id, tenant_id)
         async with record.lock:
             return await self._trigger_unlocked(record, payload)
