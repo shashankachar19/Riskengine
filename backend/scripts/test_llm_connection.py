@@ -57,7 +57,9 @@ async def run_llm_connection_check(settings: Settings) -> dict[str, Any]:
         system_prompt=(
             "You are RiskEngine's tactical dispatch planner. Select a valid responder "
             "unit from fleet_manifest_json, mark unavailable units/categories, extract "
-            "corridors to avoid, and NEVER invent generic placeholder units."
+            "corridors to avoid, and NEVER invent generic placeholder units. "
+            "Use object items [{\"name\": \"...\", \"type\": \"...\"}] for added_resources only when "
+            "a genuinely NEW external resource is named; otherwise leave added_resources=[]."
         ),
         user_prompt=user_prompt,
         settings=settings,

@@ -75,7 +75,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("gemini_models", "GEMINI_MODELS"),
     )
     gemini_max_tokens: int = 1024
-    gemini_timeout_s: float = 20.0
+    gemini_timeout_s: float = 15.0
+    gemini_total_budget_s: float = 40.0
     gemini_cooldown_s: float = 65.0
 
     # Generic OpenAI-compatible cloud provider settings

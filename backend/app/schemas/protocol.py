@@ -89,7 +89,20 @@ class AddedResourceSpec(BaseModel):
         if not isinstance(raw, dict):
             return raw
         data = dict(raw)
-        cat_raw = str(data.get("category", "rescue")).strip().lower()
+        raw_type = str(data.get("type", "") or "").strip()
+        raw_cat = data.get("category")
+        if raw_cat is None and raw_type:
+            lowered_type = raw_type.lower()
+            if any(k in lowered_type for k in ("aerial", "helicopter", "air")):
+                cat_raw = "aerial"
+            elif any(k in lowered_type for k in ("medical", "ambulance", "trauma")):
+                cat_raw = "medical"
+            elif any(k in lowered_type for k in ("heavy", "crane", "pump", "engine")):
+                cat_raw = "heavy"
+            else:
+                cat_raw = "rescue"
+        else:
+            cat_raw = str(raw_cat or "rescue").strip().lower()
         if cat_raw not in ("medical", "rescue", "heavy", "aerial"):
             cat_raw = "rescue"
         data["category"] = cat_raw
@@ -99,8 +112,8 @@ class AddedResourceSpec(BaseModel):
         data["mode_capability"] = mode_raw
         if data.get("capacity") in (None, ""):
             data["capacity"] = 8 if mode_raw == "aerial" else 6
-        if data.get("note") is None:
-            data["note"] = ""
+        if data.get("note") in (None, ""):
+            data["note"] = raw_type if raw_type else ""
         return data
 
 

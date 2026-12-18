@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from contextvars import ContextVar
+import inspect
 import json
 import logging
 import re
@@ -14,7 +15,7 @@ from typing import Any, Generic, TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from backend.app.config import Settings, get_settings
 from backend.app.schemas.protocol import (
@@ -102,13 +103,47 @@ class TacticalPlanDecision(BaseModel):
     tactical_summary: str = Field(..., min_length=1)
     safety_rationale: str = Field(..., min_length=1)
 
+    @field_validator("added_resources", mode="before")
+    @classmethod
+    def _coerce_and_filter_added_resources(cls, value: Any) -> list[Any]:
+        """Coerce string additions into AddedResourceSpec dicts and drop placeholders/roster units."""
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            items = [value]
+        else:
+            items = list(value)
+
+        cleaned_items: list[Any] = []
+        for item in items:
+            if isinstance(item, str):
+                text = " ".join(item.split()).strip()
+                if not text or is_generic_resource_phrase(text) or is_existing_roster_unit(text):
+                    continue
+                cleaned_items.append({"name": text, "type": "External Support Unit"})
+            elif isinstance(item, dict):
+                raw_name = " ".join(str(item.get("name", "") or "").split()).strip()
+                if not raw_name or is_generic_resource_phrase(raw_name) or is_existing_roster_unit(raw_name):
+                    continue
+                cleaned_items.append(item)
+            elif isinstance(item, AddedResourceSpec):
+                if is_generic_resource_phrase(item.name) or is_existing_roster_unit(item.name):
+                    continue
+                cleaned_items.append(item)
+        return cleaned_items
+
     @field_validator("added_resources", mode="after")
     @classmethod
     def _reject_generic_added_resources(
         cls, value: list[AddedResourceSpec]
     ) -> list[AddedResourceSpec]:
         """Filter vague placeholder phrases so fake units never enter the fleet."""
-        return [item for item in value if not is_generic_resource_phrase(item.name)]
+        return [
+            item
+            for item in value
+            if not is_generic_resource_phrase(item.name)
+            and not is_existing_roster_unit(item.name)
+        ]
 
 
 _LAST_LLM_FALLBACK_USED: ContextVar[bool] = ContextVar(
@@ -327,6 +362,39 @@ _VAGUE_MODIFIER_TOKENS = {
     "remaining",
     "existing",
 }
+
+
+_KNOWN_ROSTER_TOKENS: set[str] | None = None
+
+
+def _get_known_roster_tokens() -> set[str]:
+    """Build normalized set of existing fleet unit IDs and names across all sites."""
+    global _KNOWN_ROSTER_TOKENS
+    if _KNOWN_ROSTER_TOKENS is None:
+        from backend.app.agents.tools import SITE_FLEET_MANIFEST
+
+        tokens: set[str] = set()
+        for manifest in SITE_FLEET_MANIFEST.values():
+            for asset in manifest:
+                for field_key in ("unit_id", "name"):
+                    raw = str(asset.get(field_key, "") or "").strip().lower()
+                    if raw:
+                        tokens.add(raw)
+                        norm = " ".join(re.sub(r"[^a-z0-9]+", " ", raw).split())
+                        if norm:
+                            tokens.add(norm)
+        _KNOWN_ROSTER_TOKENS = tokens
+    return _KNOWN_ROSTER_TOKENS
+
+
+def is_existing_roster_unit(phrase: str) -> bool:
+    """Return True if phrase matches an already-rostered fleet unit ID or label."""
+    raw = " ".join(phrase.split()).strip().lower()
+    if not raw:
+        return False
+    norm = " ".join(re.sub(r"[^a-z0-9]+", " ", raw).split())
+    roster = _get_known_roster_tokens()
+    return raw in roster or (bool(norm) and norm in roster)
 
 
 def is_generic_resource_phrase(phrase: str) -> bool:
@@ -1096,6 +1164,7 @@ def _scrub_secret_from_text(raw_text: str, raw_keys: Sequence[str] = ()) -> str:
         if key and len(key) >= 4:
             scrubbed = scrubbed.replace(key, "[REDACTED_API_KEY]")
     scrubbed = re.sub(r"AIza[A-Za-z0-9_\-]{10,}", "[REDACTED_API_KEY]", scrubbed)
+    scrubbed = re.sub(r"AQ\.[A-Za-z0-9_\-]{16,}", "[REDACTED_API_KEY]", scrubbed)
     scrubbed = re.sub(r"\bsk-[A-Za-z0-9_\-]{10,}\b", "[REDACTED_API_KEY]", scrubbed)
     scrubbed = re.sub(
         r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}",
@@ -1226,21 +1295,63 @@ def reset_gemini_key_pool() -> None:
         _GEMINI_POOLS.clear()
 
 
+def should_send_gemini_reasoning_effort(model_name: str) -> bool:
+    """Return True for `gemini-*` models (omit `reasoning_effort` for `gemma-*`)."""
+    return model_name.strip().lower().startswith("gemini-")
+
+
 def create_gemini_chat_model(
     model_name: str,
     api_key: str,
     settings: Settings,
+    *,
+    include_reasoning_effort: bool | None = None,
 ) -> ChatOpenAI:
     """Construct a ChatOpenAI client targeting Google Gemini's OpenAI-compatible API."""
-    return ChatOpenAI(
-        model=model_name,
-        base_url=_normalize_gemini_base_url(settings.gemini_base_url),
-        api_key=api_key,
-        temperature=0.0,
-        timeout=settings.gemini_timeout_s,
-        max_tokens=settings.gemini_max_tokens,
-        max_retries=0,
+    use_reasoning = (
+        should_send_gemini_reasoning_effort(model_name)
+        if include_reasoning_effort is None
+        else bool(include_reasoning_effort)
     )
+    kwargs: dict[str, Any] = {
+        "model": model_name,
+        "base_url": _normalize_gemini_base_url(settings.gemini_base_url),
+        "api_key": api_key,
+        "temperature": 0.0,
+        "timeout": settings.gemini_timeout_s,
+        "max_tokens": settings.gemini_max_tokens,
+        "max_retries": 0,
+    }
+    if use_reasoning:
+        kwargs["reasoning_effort"] = "low"
+    return ChatOpenAI(**kwargs)
+
+
+def _create_gemini_model_compat(
+    model_name: str,
+    api_key: str,
+    settings: Settings,
+    *,
+    include_reasoning_effort: bool | None = None,
+) -> Any:
+    """Call `create_gemini_chat_model`, tolerating 3-arg monkeypatched test lambdas."""
+    if include_reasoning_effort is None:
+        return create_gemini_chat_model(model_name, api_key, settings)
+    try:
+        sig = inspect.signature(create_gemini_chat_model)
+        accepts_kw = "include_reasoning_effort" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        if accepts_kw:
+            return create_gemini_chat_model(
+                model_name,
+                api_key,
+                settings,
+                include_reasoning_effort=include_reasoning_effort,
+            )
+    except (ValueError, TypeError):
+        pass
+    return create_gemini_chat_model(model_name, api_key, settings)
 
 
 def _extract_http_status(exc: Exception) -> int | None:
@@ -1278,6 +1389,17 @@ def _is_auth_error(exc: Exception) -> bool:
     )
 
 
+def _is_reasoning_effort_400_error(exc: Exception) -> bool:
+    status_code = _extract_http_status(exc)
+    if status_code != 400:
+        return False
+    lower = str(exc).lower()
+    return any(
+        tok in lower
+        for tok in ("reasoning_effort", "reasoning effort", "thinking", "reasoning")
+    )
+
+
 def _is_response_format_400_error(exc: Exception) -> bool:
     status_code = _extract_http_status(exc)
     if status_code != 400:
@@ -1296,6 +1418,11 @@ def _is_response_format_400_error(exc: Exception) -> bool:
             "invalid argument",
         )
     )
+
+
+def _is_schema_validation_error(exc: Exception) -> bool:
+    """Return True when the model responded but failed JSON/Pydantic schema validation."""
+    return isinstance(exc, (ValidationError, json.JSONDecodeError))
 
 
 def get_chat_model(
@@ -1434,6 +1561,9 @@ async def _invoke_gemini_with_failover(
     keys = cfg.resolve_gemini_api_keys()
     models = cfg.resolve_gemini_models()
     call_timeout = max(0.25, float(timeout_s if timeout_s is not None else cfg.gemini_timeout_s))
+    total_budget = max(call_timeout, float(getattr(cfg, "gemini_total_budget_s", 40.0)))
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + total_budget
 
     if not keys:
         logger.warning(
@@ -1449,8 +1579,17 @@ async def _invoke_gemini_with_failover(
         return _build_mock_structured_instance(schema, user_prompt)
 
     pool = get_gemini_key_pool(keys)
+    schema_mismatch_models = 0
 
     for model_name in models:
+        if deadline - loop.time() <= 0.25:
+            logger.warning(
+                "Gemini total per-call budget (%.1fs) exhausted before trying model=%s; falling back.",
+                total_budget,
+                model_name,
+            )
+            break
+
         candidates = pool.acquire_candidates(model_name)
         if not candidates:
             logger.warning(
@@ -1460,74 +1599,129 @@ async def _invoke_gemini_with_failover(
             continue
 
         for key_slot, raw_key in candidates:
-            chat_model = create_gemini_chat_model(model_name, raw_key, cfg)
-            runnable = chat_model.with_structured_output(
-                schema,
-                method="json_mode",
-                include_raw=True,
-            )
-            try:
-                response = await asyncio.wait_for(
-                    runnable.ainvoke(messages),
-                    timeout=call_timeout,
-                )
-                result = _extract_parsed_response(response, schema)
-                _record_and_log_success(
-                    provider="gemini",
-                    model=model_name,
-                    key_slot=key_slot,
-                    started_counter=t_start,
-                )
-                return result
-            except Exception as exc:
-                if _is_response_format_400_error(exc):
-                    logger.info(
-                        "Gemini model=%s key_slot=%s rejected response_format (HTTP 400); retrying without response_format.",
-                        model_name,
-                        key_slot,
-                    )
-                    try:
-                        plain_resp = await asyncio.wait_for(
-                            chat_model.ainvoke(messages),
-                            timeout=call_timeout,
-                        )
-                        result = _extract_parsed_response(plain_resp, schema)
-                        _record_and_log_success(
-                            provider="gemini",
-                            model=model_name,
-                            key_slot=key_slot,
-                            started_counter=t_start,
-                        )
-                        return result
-                    except Exception as retry_exc:
-                        exc = retry_exc
+            remaining = deadline - loop.time()
+            if remaining <= 0.25:
+                break
 
-                safe_msg = _scrub_secret_from_text(str(exc), pool.raw_keys)
-                if _is_rate_limit_error(exc):
-                    pool.mark_cooldown(key_slot, model_name, cfg.gemini_cooldown_s)
-                    logger.warning(
-                        "Gemini HTTP 429 on model=%s key_slot=%s; cooling down %.0fs and rotating (%s).",
-                        model_name,
-                        key_slot,
-                        cfg.gemini_cooldown_s,
-                        safe_msg[:180],
+            use_reasoning = should_send_gemini_reasoning_effort(model_name)
+            use_json_mode = True
+            last_exc: Exception | None = None
+
+            # Up to 3 attempts on the same (key_slot, model) to strip unsupported
+            # `reasoning_effort` or `response_format` parameters on HTTP 400.
+            for _ in range(3):
+                remaining = deadline - loop.time()
+                if remaining <= 0.25:
+                    break
+                attempt_timeout = min(call_timeout, remaining)
+                chat_model = _create_gemini_model_compat(
+                    model_name,
+                    raw_key,
+                    cfg,
+                    include_reasoning_effort=(False if not use_reasoning else None),
+                )
+                try:
+                    if use_json_mode:
+                        runnable = chat_model.with_structured_output(
+                            schema,
+                            method="json_mode",
+                            include_raw=True,
+                        )
+                        response = await asyncio.wait_for(
+                            runnable.ainvoke(messages),
+                            timeout=attempt_timeout,
+                        )
+                    else:
+                        response = await asyncio.wait_for(
+                            chat_model.ainvoke(messages),
+                            timeout=attempt_timeout,
+                        )
+                    result = _extract_parsed_response(response, schema)
+                    _record_and_log_success(
+                        provider="gemini",
+                        model=model_name,
+                        key_slot=key_slot,
+                        started_counter=t_start,
                     )
-                elif _is_auth_error(exc):
-                    pool.mark_disabled(key_slot)
-                    logger.warning(
-                        "Gemini auth failure (401/403) on model=%s key_slot=%s; disabling slot (%s).",
-                        model_name,
-                        key_slot,
-                        safe_msg[:180],
-                    )
-                else:
-                    logger.warning(
-                        "Gemini call failed on model=%s key_slot=%s (%s: %s); rotating.",
-                        model_name,
-                        key_slot,
-                        type(exc).__name__,
-                        safe_msg[:180],
-                    )
+                    return result
+                except Exception as exc:
+                    last_exc = exc
+                    if _is_reasoning_effort_400_error(exc) and use_reasoning:
+                        logger.info(
+                            "Gemini model=%s key_slot=%s rejected reasoning_effort (HTTP 400); retrying without reasoning_effort.",
+                            model_name,
+                            key_slot,
+                        )
+                        use_reasoning = False
+                        continue
+                    if _is_response_format_400_error(exc) and use_json_mode:
+                        logger.info(
+                            "Gemini model=%s key_slot=%s rejected response_format (HTTP 400); retrying without response_format.",
+                            model_name,
+                            key_slot,
+                        )
+                        use_json_mode = False
+                        continue
+                    if (
+                        _extract_http_status(exc) == 400
+                        and use_reasoning
+                    ):
+                        logger.info(
+                            "Gemini model=%s key_slot=%s returned HTTP 400 with reasoning_effort; retrying without reasoning_effort.",
+                            model_name,
+                            key_slot,
+                        )
+                        use_reasoning = False
+                        continue
+                    break
+
+            if last_exc is None:
+                continue
+
+            safe_msg = _scrub_secret_from_text(str(last_exc), pool.raw_keys)
+            if _is_schema_validation_error(last_exc):
+                schema_mismatch_models += 1
+                logger.warning(
+                    "Gemini schema mismatch on model=%s key_slot=%s (%s: %s); skipping remaining keys on this model.",
+                    model_name,
+                    key_slot,
+                    type(last_exc).__name__,
+                    safe_msg[:180],
+                )
+                break
+
+            if _is_rate_limit_error(last_exc):
+                pool.mark_cooldown(key_slot, model_name, cfg.gemini_cooldown_s)
+                logger.warning(
+                    "Gemini HTTP 429 on model=%s key_slot=%s; cooling down %.0fs and rotating (%s).",
+                    model_name,
+                    key_slot,
+                    cfg.gemini_cooldown_s,
+                    safe_msg[:180],
+                )
+            elif _is_auth_error(last_exc):
+                pool.mark_disabled(key_slot)
+                logger.warning(
+                    "Gemini auth failure (401/403) on model=%s key_slot=%s; disabling slot (%s).",
+                    model_name,
+                    key_slot,
+                    safe_msg[:180],
+                )
+            else:
+                logger.warning(
+                    "Gemini call failed on model=%s key_slot=%s (%s: %s); rotating.",
+                    model_name,
+                    key_slot,
+                    type(last_exc).__name__,
+                    safe_msg[:180],
+                )
+
+        if schema_mismatch_models >= 2:
+            logger.warning(
+                "Schema mismatch occurred across %d Gemini models; halting waterfall cleanly.",
+                schema_mismatch_models,
+            )
+            break
 
     _record_fallback(
         provider="gemini",
@@ -1552,10 +1746,20 @@ async def invoke_structured_assessment(
     """Invoke the configured LLM with failover/repair, timeout guard, and fallback tracking."""
     t_start = time.perf_counter()
     cfg = settings or get_settings()
+    schema_hint = ""
+    if schema is TacticalPlanDecision:
+        schema_hint = (
+            '\nSchema rules for `added_resources`: use object items shaped like '
+            '`[{"name": "...", "type": "..."}]`. '
+            "Leave `added_resources` as an empty array `[]` unless the commander explicitly names "
+            "a NEW external resource not already in the fleet roster. Phrases like "
+            "'deploy some other available resources' mean pick another available unit from the "
+            "existing roster with `added_resources: []`."
+        )
     messages = [
         SystemMessage(
             content=(
-                f"{system_prompt}\n"
+                f"{system_prompt}{schema_hint}\n"
                 f"Return ONLY valid JSON with keys: {', '.join(schema.model_fields.keys())}."
             )
         ),

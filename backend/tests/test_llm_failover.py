@@ -474,3 +474,172 @@ def test_ollama_preserves_384_max_tokens_and_cli_smoke_script_blocks_fake_units(
     assert result["mode_label"] == "MOCK"
     assert result["fake_units_blocked"] is True
     assert result["decision"]["added_resources"] == []
+
+
+def test_reasoning_effort_low_on_gemini_omitted_on_gemma_and_stripped_on_400(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify reasoning_effort='low' is sent on gemini-*, omitted on gemma-*, and stripped on HTTP 400."""
+    cfg = _make_gemini_settings(
+        keys="AIzaReasKey1111",
+        models="gemini-3.8-flash",
+    )
+    assert Settings(_env_file=None, llm_provider="gemini").gemini_timeout_s == 15.0
+
+    gemini_client = llm_mod.create_gemini_chat_model("gemini-3.8-flash", "AIzaReasKey1111", cfg)
+    assert gemini_client._default_params.get("reasoning_effort") == "low"
+
+    gemma_client = llm_mod.create_gemini_chat_model("gemma-4-31b-it", "AIzaReasKey1111", cfg)
+    assert "reasoning_effort" not in gemma_client._default_params
+
+    seen_flags: list[bool] = []
+
+    class _FakeReasoningChat:
+        def __init__(self, model_name: str, use_reasoning: bool) -> None:
+            self._model_name = model_name
+            self._use_reasoning = use_reasoning
+
+        def with_structured_output(self, schema: type[Any], **kwargs: Any) -> Any:
+            outer = self
+
+            class _Run:
+                async def ainvoke(self, messages: Any) -> dict[str, Any]:
+                    del messages
+                    seen_flags.append(outer._use_reasoning)
+                    if outer._use_reasoning:
+                        raise _FakeHttpError(
+                            400,
+                            "Invalid argument: parameter reasoning_effort is not supported on this endpoint",
+                        )
+                    return {
+                        "parsed": PerceptionAssessment(
+                            severity="critical",
+                            summary="Retried cleanly without reasoning_effort.",
+                            recommended_action="Proceed.",
+                        ),
+                        "raw": None,
+                    }
+
+            return _Run()
+
+    def _fake_factory(
+        model_name: str,
+        raw_key: str,
+        settings: Settings,
+        *,
+        include_reasoning_effort: bool | None = None,
+    ) -> _FakeReasoningChat:
+        del raw_key, settings
+        use_r = (
+            llm_mod.should_send_gemini_reasoning_effort(model_name)
+            if include_reasoning_effort is None
+            else bool(include_reasoning_effort)
+        )
+        return _FakeReasoningChat(model_name, use_r)
+
+    monkeypatch.setattr(llm_mod, "create_gemini_chat_model", _fake_factory)
+
+    res = asyncio.run(
+        invoke_structured_assessment(
+            schema=PerceptionAssessment,
+            system_prompt="Assess.",
+            user_prompt="site=dubai-metro-blue",
+            settings=cfg,
+        )
+    )
+    assert seen_flags == [True, False]
+    assert res.summary == "Retried cleanly without reasoning_effort."
+    assert did_last_llm_use_fallback() is False
+
+
+def test_tactical_plan_decision_coerces_string_added_resources_and_drops_roster_or_generic() -> None:
+    """String items in added_resources coerce valid external rigs and drop roster/generic entries."""
+    plan = TacticalPlanDecision.model_validate(
+        {
+            "selected_unit_id": "DCD-4",
+            "newly_excluded_unit_ids": ["DCD-2"],
+            "added_resources": [
+                "RTA-BUS-1",
+                "Ambulance 2",
+                "some other available resources",
+                "Mobile Pump",
+                {"name": "DCD-4", "type": "Internal"},
+            ],
+            "avoided_corridors": ["Sheikh Zayed Road"],
+            "tactical_summary": "Dispatched DCD-4 and Mobile Pump.",
+            "safety_rationale": "Medical units unavailable; avoiding SZR.",
+        }
+    )
+    assert len(plan.added_resources) == 1
+    assert plan.added_resources[0].name == "Mobile Pump"
+    assert plan.added_resources[0].note == "External Support Unit"
+
+    generic_only = TacticalPlanDecision.model_validate(
+        {
+            "selected_unit_id": "DCD-4",
+            "added_resources": ["RTA-BUS-1", "other available units"],
+            "tactical_summary": "Switched to DCD-4.",
+            "safety_rationale": "Zero fake units spawned.",
+        }
+    )
+    assert generic_only.added_resources == []
+
+
+def test_schema_mismatch_skips_remaining_keys_on_same_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pure ValidationError on key#1 advances straight to next model instead of burning remaining keys."""
+    cfg = _make_gemini_settings(
+        keys="AIzaSchOne111,AIzaSchTwo222,AIzaSchThree333",
+        models="gemini-3.5-flash-lite,gemini-3.8-flash",
+    )
+    calls: list[tuple[str, str]] = []
+
+    class _FakeSchemaChat:
+        def __init__(self, model_name: str, api_key: str) -> None:
+            self._model_name = model_name
+            self._api_key = api_key
+
+        def with_structured_output(self, schema: type[Any], **kwargs: Any) -> Any:
+            outer = self
+
+            class _Run:
+                async def ainvoke(self, messages: Any) -> dict[str, Any]:
+                    del messages
+                    calls.append((outer._model_name, outer._api_key))
+                    if outer._model_name == "gemini-3.5-flash-lite":
+                        return {
+                            "parsed": None,
+                            "raw": AIMessage(content='{"bad_field_only": true}'),
+                        }
+                    return {
+                        "parsed": PerceptionAssessment(
+                            severity="critical",
+                            summary="Stepped straight to gemini-3.8-flash.",
+                            recommended_action="Proceed.",
+                        ),
+                        "raw": None,
+                    }
+
+            return _Run()
+
+    monkeypatch.setattr(
+        llm_mod,
+        "create_gemini_chat_model",
+        lambda model_name, raw_key, settings: _FakeSchemaChat(model_name, raw_key),
+    )
+
+    res = asyncio.run(
+        invoke_structured_assessment(
+            schema=PerceptionAssessment,
+            system_prompt="Assess.",
+            user_prompt="site=dubai-metro-blue",
+            settings=cfg,
+        )
+    )
+    assert res.summary == "Stepped straight to gemini-3.8-flash."
+    assert calls == [
+        ("gemini-3.5-flash-lite", "AIzaSchOne111"),
+        ("gemini-3.8-flash", "AIzaSchTwo222"),
+    ]
+
