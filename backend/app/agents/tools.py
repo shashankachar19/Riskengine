@@ -31,6 +31,7 @@ from backend.app.schemas.protocol import (
     GeoJsonLngLat,
     RouteMode,
 )
+from backend.app.security.guardrails import evaluate_citizen_guardrail
 from backend.app.security.sanitizer import sanitize_text
 
 
@@ -1149,11 +1150,16 @@ def run_ingest_citizen_report(
     reporter_contact_redacted: bool = False,
     pii_redactions_count: int = 0,
     report_id: str | None = None,
+    guardrail_blocked: bool = False,
+    guardrail_reason: str = "",
 ) -> tuple[dict[str, Any], ToolTraceRecord]:
     """Snap a sanitized citizen field report to the site road graph with timing trace."""
     t0 = time.perf_counter()
     channel = normalize_citizen_channel(site_id, channel_source)
     snapped_coord = snap_coordinate_to_road_network(site_id, float(coord[0]), float(coord[1]))
+    cit_guard = evaluate_citizen_guardrail(sanitized_report)
+    is_blocked = bool(guardrail_blocked or not cit_guard.allowed)
+    blocked_reason = guardrail_reason or (cit_guard.reason_code if not cit_guard.allowed else "")
     safe_summary = sanitize_text(" ".join(sanitized_report.split())).text
     clean_hazard_type = _normalize_hazard_type(hazard_type)
     clean_media_ref = (
@@ -1183,7 +1189,7 @@ def run_ingest_citizen_report(
         "media_ref": clean_media_ref,
         "verified": False,
         "confidence_score": 0.0,
-        "corroborating_signals": [],
+        "corroborating_signals": [blocked_reason] if is_blocked else [],
         "status_label": "PENDING CORRIDOR CHECK",
         "reported_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -1246,7 +1252,18 @@ def run_validate_corridor_impact(
         impact_threshold_m=impact_threshold_m,
         snap_gap_m=snap_gap_m,
     )
-    verified = confidence_score >= 0.75
+    existing_signals = [
+        str(sig)
+        for sig in (report_record.get("corroborating_signals") or [])
+        if str(sig).strip()
+    ]
+    blocked_tags = [sig for sig in existing_signals if sig.startswith("GUARDRAIL_BLOCKED:")]
+    if blocked_tags:
+        confidence_score = min(confidence_score, 0.25)
+        corroborating_signals = [blocked_tags[0], *corroborating_signals]
+        verified = False
+    else:
+        verified = confidence_score >= 0.75
 
     road_names: list[str] = []
     invalidated_edges_count = 0

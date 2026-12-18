@@ -65,6 +65,11 @@ from backend.app.schemas.protocol import (
     TelemetrySeverity,
     ToolCallEvent,
 )
+from backend.app.security.guardrails import (
+    GUARDRAIL_STRIPPED_MARKER,
+    evaluate_directive_guardrail,
+    normalize_sanitized_directive,
+)
 from backend.app.security.sanitizer import (
     sanitize_commander_note,
     sanitize_payload,
@@ -537,8 +542,12 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         primary_dict = _route_result_to_dict(primary_res)
 
     effective_blocks = _normalize_blocked_points(state.get("blocked_points", []))
-    safe_commander_note = sanitize_commander_note(state.get("commander_note", ""))
+    raw_state_note = state.get("commander_note", "")
+    safe_commander_note = sanitize_commander_note(raw_state_note)
     clean_note = safe_commander_note.text
+    directive_guardrail = evaluate_directive_guardrail(raw_state_note, site_id)
+    if directive_guardrail.allowed:
+        directive_guardrail = evaluate_directive_guardrail(clean_note, site_id)
     rejected_route_batches: list[tuple[tuple[int, int, int], ...]] = [
         tuple((int(e[0]), int(e[1]), int(e[2])) for e in route_edges)
         for route_edges in (state.get("rejected_routes_edges") or [])
@@ -610,57 +619,86 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         for a in available_fleet
     ]
 
-    planner_prompt = "\n".join(
-        [
-            f"site={site_id}",
-            f"authority={profile.authority}",
-            (
-                f"sensor={sensor.get('sensor_id', profile.sensor_id)} "
-                f"reading={sensor.get('reading_value', profile.default_reading)}{profile.unit} "
-                f"(limit {profile.threshold_value}{profile.unit})"
-            ),
-            f"exposed_crew={state.get('exposed_crew_count', profile.sector_crew[profile.default_sector])}",
-            f"blocked_points={json.dumps(effective_blocks)}",
-            f"excluded_unit_ids={json.dumps(prior_excluded)}",
-            f"prior_unit_id={prior_unit_id}",
-            f"prior_unit_label={prior_unit_label or ''}",
-            f"prior_route_mode={prior_mode}",
-            f"prior_plan_summary={prior_route_note}",
-            f"replan_count={replan_count}",
-            f"rejected_corridors_count={len(rejected_route_batches)}",
-            f"citizen_reports_context={citizen_context}",
-            f"commander_note={clean_note}",
-            f"available_fleet={'; '.join(fleet_summary_items)}",
-        ]
-    )
-
-    plan = await invoke_structured_assessment(
-        schema=TacticalPlanDecision,
-        system_prompt=(
-            "You are RiskEngine RouteNavigator, a tactical emergency planner. "
-            "Pick a valid non-excluded selected_unit_id from available_fleet matching ground/staging/aerial mode. "
-            "Add unavailable/blocked/stuck units named or implied by commander_note into newly_excluded_unit_ids. "
-            "If commander_note explicitly names a NEW external resource not already in available_fleet "
-            "(e.g. '2 extra DCD rescue vans'), add object items shaped like [{\"name\": \"...\", \"type\": \"...\"}] to added_resources; "
-            "leave added_resources=[] for vague requests like 'deploy some other available resources' and switch among existing fleet instead. "
-            "Honor citizen_reports_context, aviation restrictions (allow_aerial=false, allow_staging_contingency=true), "
-            "road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
-            "Return 2-4 concise applied_constraint_badges, a clear tactical_summary, and a safety_rationale."
-        ),
-        user_prompt=planner_prompt,
-    )
-
-    if did_last_llm_use_fallback():
+    if not directive_guardrail.allowed:
         _emit_stream_event(
             AgentThoughtEvent(
                 incident_id=incident_id,
                 agent_name="RouteNavigator",
-                step="tactical_planner_fallback_warning",
-                summary=(
-                    "Warning: Live LLM transport unavailable or timed out; using emergency deterministic tactical parser."
-                ),
+                step="guardrail_blocked",
+                summary=f"{directive_guardrail.reason_code}: {directive_guardrail.summary}",
             )
         )
+        safe_selected_id = prior_unit_id or (
+            str(available_fleet[0]["unit_id"]) if available_fleet else profile.backup_unit_id
+        )
+        plan = TacticalPlanDecision(
+            selected_unit_id=safe_selected_id,
+            newly_excluded_unit_ids=[],
+            added_resources=[],
+            avoided_corridors=[],
+            allow_aerial=True,
+            force_aerial=False,
+            allow_staging_contingency=False,
+            avoid_keywords=[],
+            force_alternate_corridor=False,
+            applied_constraint_badges=[
+                directive_guardrail.badge or "Guardrail: Directive Blocked"
+            ],
+            tactical_summary=directive_guardrail.summary,
+            safety_rationale=directive_guardrail.rationale,
+        )
+    else:
+        planner_prompt = "\n".join(
+            [
+                f"site={site_id}",
+                f"authority={profile.authority}",
+                (
+                    f"sensor={sensor.get('sensor_id', profile.sensor_id)} "
+                    f"reading={sensor.get('reading_value', profile.default_reading)}{profile.unit} "
+                    f"(limit {profile.threshold_value}{profile.unit})"
+                ),
+                f"exposed_crew={state.get('exposed_crew_count', profile.sector_crew[profile.default_sector])}",
+                f"blocked_points={json.dumps(effective_blocks)}",
+                f"excluded_unit_ids={json.dumps(prior_excluded)}",
+                f"prior_unit_id={prior_unit_id}",
+                f"prior_unit_label={prior_unit_label or ''}",
+                f"prior_route_mode={prior_mode}",
+                f"prior_plan_summary={prior_route_note}",
+                f"replan_count={replan_count}",
+                f"rejected_corridors_count={len(rejected_route_batches)}",
+                f"citizen_reports_context={citizen_context}",
+                f"commander_note={clean_note}",
+                f"available_fleet={'; '.join(fleet_summary_items)}",
+            ]
+        )
+
+        plan = await invoke_structured_assessment(
+            schema=TacticalPlanDecision,
+            system_prompt=(
+                "You are RiskEngine RouteNavigator, a tactical emergency planner. "
+                "Pick a valid non-excluded selected_unit_id from available_fleet matching ground/staging/aerial mode. "
+                "Add unavailable/blocked/stuck units named or implied by commander_note into newly_excluded_unit_ids. "
+                "If commander_note explicitly names a NEW external resource not already in available_fleet "
+                "(e.g. '2 extra DCD rescue vans'), add object items shaped like [{\"name\": \"...\", \"type\": \"...\"}] to added_resources; "
+                "leave added_resources=[] for vague requests like 'deploy some other available resources' and switch among existing fleet instead. "
+                "Honor citizen_reports_context, aviation restrictions (allow_aerial=false, allow_staging_contingency=true), "
+                "road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
+                "Return 2-4 concise applied_constraint_badges, a clear tactical_summary, and a safety_rationale."
+            ),
+            user_prompt=planner_prompt,
+        )
+
+        if did_last_llm_use_fallback():
+            _emit_stream_event(
+                AgentThoughtEvent(
+                    incident_id=incident_id,
+                    agent_name="RouteNavigator",
+                    step="tactical_planner_fallback_warning",
+                    summary=(
+                        "Warning: Live LLM transport unavailable or timed out; using emergency deterministic tactical parser."
+                    ),
+                )
+            )
 
     # Accumulate exclusions while resolving unit names to canonical manifest unit_ids
     merged_added: list[dict[str, Any]] = []
@@ -675,15 +713,18 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         seen_added_names.add(add_key)
         merged_added.append(dict(raw_add))
 
-    category_exclusions: list[str] = []
-    unavailable_cats = extract_unavailable_categories(clean_note)
-    if unavailable_cats:
-        for asset in available_fleet:
-            if (
-                asset.get("category") in unavailable_cats
-                or ("medical" in unavailable_cats and "ambulance" in str(asset.get("name", "")).lower())
-            ):
-                category_exclusions.append(str(asset["unit_id"]))
+    if directive_guardrail.allowed:
+        category_exclusions: list[str] = []
+        unavailable_cats = extract_unavailable_categories(clean_note)
+        if unavailable_cats:
+            for asset in available_fleet:
+                if (
+                    asset.get("category") in unavailable_cats
+                    or ("medical" in unavailable_cats and "ambulance" in str(asset.get("name", "")).lower())
+                ):
+                    category_exclusions.append(str(asset["unit_id"]))
+    else:
+        category_exclusions = []
 
     merged_excluded: list[str] = []
     seen_excluded_norm: set[str] = set()
@@ -725,7 +766,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         excluded_units=merged_excluded,
         switch_resource=bool(plan.newly_excluded_unit_ids or merged_excluded),
     )
-    if state.get("status") == "REPLANNING":
+    if state.get("status") == "REPLANNING" and directive_guardrail.allowed:
         effective_blocks = _apply_commander_constraints_to_blocks(
             commander_note=clean_note,
             prior_blocks=effective_blocks,
@@ -778,34 +819,58 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     ground_units_available = has_available_ground_unit(site_id, merged_excluded)
     penalize = (
         rejected_route_batches
-        if (rejected_route_batches or plan.force_alternate_corridor)
+        if (
+            directive_guardrail.allowed
+            and (rejected_route_batches or plan.force_alternate_corridor)
+        )
         else None
     )
-    alt_res, alt_trace = run_compute_route(
-        site_id=site_id,
-        origin=origin,
-        destination=destination,
-        blocked_points=blocked_objs,
-        allow_aerial_fallback=plan.allow_aerial,
-        avoid_keywords=merged_avoided,
-        allow_staging_contingency=(
-            plan.allow_staging_contingency
-            or not plan.allow_aerial
-            or not ground_units_available
-        ),
-        penalized_edges=penalize,
-    )
-    new_traces.append(alt_trace.to_dict())
-    _emit_stream_event(
-        ToolCallEvent(
-            incident_id=incident_id,
-            agent_name="RouteNavigator",
-            tool_name=alt_trace.tool_name,
-            args_summary=alt_trace.args_summary,
-            result_summary=alt_trace.result_summary,
-            latency_ms=alt_trace.latency_ms,
+    if not directive_guardrail.allowed and prior_alt is not None:
+        alt_res = ComputedRouteResult(
+            site_id=site_id,
+            route_id=str(prior_alt.get("route_id", "SAFE-PRESERVED")),
+            route_label=str(prior_alt.get("route_label", "Preserved Safe Corridor")),
+            coordinates=[
+                (float(pt[0]), float(pt[1]))
+                for pt in (prior_alt.get("coordinates") or [])
+            ],
+            distance_km=float(prior_alt.get("distance_km", 0.0)),
+            eta_seconds=float(prior_alt.get("eta_seconds", 0.0)),
+            mode="aerial" if prior_alt.get("mode") == "aerial" else "ground",
+            blocked_edges_count=int(prior_alt.get("blocked_edges_count", 0)),
+            ground_reachable=bool(prior_alt.get("ground_reachable", True)),
+            edge_keys=[
+                (int(e[0]), int(e[1]), int(e[2]))
+                for e in (state.get("alternate_route_edge_keys") or [])
+            ],
+            contingency_type=str(prior_alt.get("contingency_type", "none")),  # type: ignore[arg-type]
         )
-    )
+    else:
+        alt_res, alt_trace = run_compute_route(
+            site_id=site_id,
+            origin=origin,
+            destination=destination,
+            blocked_points=blocked_objs,
+            allow_aerial_fallback=plan.allow_aerial,
+            avoid_keywords=merged_avoided,
+            allow_staging_contingency=(
+                plan.allow_staging_contingency
+                or not plan.allow_aerial
+                or not ground_units_available
+            ),
+            penalized_edges=penalize,
+        )
+        new_traces.append(alt_trace.to_dict())
+        _emit_stream_event(
+            ToolCallEvent(
+                incident_id=incident_id,
+                agent_name="RouteNavigator",
+                tool_name=alt_trace.tool_name,
+                args_summary=alt_trace.args_summary,
+                result_summary=alt_trace.result_summary,
+                latency_ms=alt_trace.latency_ms,
+            )
+        )
 
     _emit_stream_event(
         AgentThoughtEvent(
@@ -983,6 +1048,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "proposal_summary": proposal_summary,
         "primary_vs_alternate_delta": delta.model_dump(mode="json"),
         "invalidated_edges_checked": total_invalidated,
+        "guardrail_status": directive_guardrail.reason_code,
     }
 
     replan_ref = (
@@ -1046,7 +1112,11 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
         else "Commander requested alternate corridor replanning."
     )
     sanitized_note = sanitize_commander_note(raw_note)
-    note = sanitized_note.text or "Commander directive logged."
+    note = normalize_sanitized_directive(
+        sanitized_note.text,
+        sanitized_note.injection_detected,
+        "Commander directive logged.",
+    )
     note_redactions = sanitized_note.redactions_count
 
     merged_blocks = _normalize_blocked_points(
@@ -1106,7 +1176,8 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
 
     prior_edges = state.get("alternate_route_edge_keys") or []
     updated_rejected_routes = list(state.get("rejected_routes_edges") or [])
-    if prior_edges:
+    pre_guardrail = evaluate_directive_guardrail(note, state["site_id"])
+    if prior_edges and pre_guardrail.allowed:
         updated_rejected_routes.append([list(edge) for edge in prior_edges])
 
     _emit_stream_event(

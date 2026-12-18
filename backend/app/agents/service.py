@@ -51,6 +51,10 @@ from backend.app.schemas.protocol import (
     RISK_ENGINE_EVENT_ADAPTER,
     ToolCallEvent,
 )
+from backend.app.security.guardrails import (
+    evaluate_citizen_guardrail,
+    normalize_sanitized_directive,
+)
 from backend.app.security.sanitizer import sanitize_commander_note, sanitize_payload, sanitize_text
 
 
@@ -703,7 +707,11 @@ class IncidentOrchestrator:
                 )
 
             note_san = sanitize_commander_note(commander_note)
-            sanitized_note = note_san.text or commander_note
+            sanitized_note = normalize_sanitized_directive(
+                note_san.text,
+                note_san.injection_detected,
+                commander_note,
+            )
             self._repository().record_hitl_decision(
                 incident_id=record.incident_id,
                 tenant_id=record.tenant_id,
@@ -878,6 +886,12 @@ class IncidentOrchestrator:
                     f"Cannot ingest citizen report on incident in '{record.status}' state."
                 )
 
+            cit_guard = evaluate_citizen_guardrail(payload.report_text)
+            if cit_guard.allowed and payload.channel_source:
+                cit_guard = evaluate_citizen_guardrail(payload.channel_source)
+            if cit_guard.allowed and payload.media_ref:
+                cit_guard = evaluate_citizen_guardrail(payload.media_ref)
+
             report_san = sanitize_commander_note(payload.report_text, max_length=600)
             channel_san = (
                 sanitize_text(payload.channel_source)
@@ -900,7 +914,11 @@ class IncidentOrchestrator:
                 + (media_san.redactions_count if media_san else 0)
                 + contact_redactions
             )
-            sanitized_summary = report_san.text or "Reported corridor obstruction."
+            sanitized_summary = (
+                "Quarantined field submission (advisory guardrail triggered)."
+                if not cit_guard.allowed
+                else (report_san.text or "Reported corridor obstruction.")
+            )
 
             repo = self._repository()
             ingest_rec, ingest_trace = run_ingest_citizen_report(
@@ -914,6 +932,8 @@ class IncidentOrchestrator:
                 media_ref=media_san.text[:160] if media_san and media_san.text else None,
                 reporter_contact_redacted=contact_redacted,
                 pii_redactions_count=total_redactions,
+                guardrail_blocked=not cit_guard.allowed,
+                guardrail_reason=cit_guard.reason_code if not cit_guard.allowed else "",
             )
 
             active_route = record.alternate_route or record.primary_route or {}
@@ -926,6 +946,17 @@ class IncidentOrchestrator:
                 report_record=ingest_rec,
                 active_route_coords=active_coords,
             )
+
+            if not cit_guard.allowed:
+                await self._emit_and_archive_event(
+                    record,
+                    AgentThoughtEvent(
+                        incident_id=record.incident_id,
+                        agent_name="CitizenIntel",
+                        step="citizen_guardrail_blocked",
+                        summary=f"{cit_guard.reason_code}: {cit_guard.summary}",
+                    ),
+                )
 
             await self._emit_and_archive_event(
                 record,

@@ -457,6 +457,9 @@ describe('riskEngineApi WebSocket adapter', () => {
   });
 
   it('returns relative HTTP base URL and window-derived WS/WSS URL in browser runtimes while keeping Node defaults and overrides', () => {
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    vi.stubEnv('VITE_WS_BASE_URL', '');
+
     // Node (typeof window === 'undefined') falls back to localhost:8000
     expect(getApiBaseUrl()).toBe('http://localhost:8000');
     expect(getWsBaseUrl()).toBe('ws://localhost:8000');
