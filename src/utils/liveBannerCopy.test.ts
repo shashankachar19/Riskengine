@@ -118,7 +118,7 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
       'Ambulance 1 - Backup Trauma cleared via ALTERNATE RESCUE CORRIDOR.'
     );
     expect(step4.bottomNavText).toBe(
-      'REPLAN SUCCESSFUL. Ambulance 1 - Backup Trauma routed via ALTERNATE RESCUE CORRIDOR. 17 crew extracted.'
+      'Mission Complete: Ambulance 1 - Backup Trauma routed via ALTERNATE RESCUE CORRIDOR. All 17 crew safe.'
     );
     expect(step4.bottomNavText).not.toContain('Ambulance 2');
 
@@ -135,8 +135,10 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
       isLive: true,
       liveSession,
     });
+    expect(step3.guidedTooltip?.title).toBe('Road Blocked — Approval Needed');
     expect(step3.guidedTooltip?.text).toContain('AMB-2, MRS-ALPHA');
     expect(step3.guidedTooltip?.text).toContain('Ambulance 1 - Backup Trauma');
+    expect(step3.bottomNavText).toContain('Ambulance 1 - Backup Trauma ready via ALTERNATE RESCUE CORRIDOR');
   });
 
   it('guarantees active unit is never included in STUCK markers even on conflicting snapshots', () => {
@@ -201,7 +203,7 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
       'RTA Emergency Extraction Bus 1 cleared via Al Wasl Bypass.'
     );
     expect(dubaiCopy.bottomNavText).toBe(
-      'REPLAN SUCCESSFUL. RTA Emergency Extraction Bus 1 routed via Al Wasl Bypass. 14 crew extracted.'
+      'Mission Complete: RTA Emergency Extraction Bus 1 routed via Al Wasl Bypass. All 14 crew safe.'
     );
 
     const floodCopy = getLiveHudCopy({
@@ -225,12 +227,12 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
         },
       }),
     });
-    expect(floodCopy.guidedTooltip?.title).toBe('Surface Staging Active');
+    expect(floodCopy.guidedTooltip?.title).toBe('Backup Staging Active');
     expect(floodCopy.guidedTooltip?.text).toBe(
       'NDRF Inflatable Boat & Bank Team cleared via NH310 North Valley Staging.'
     );
     expect(floodCopy.bottomNavText).toBe(
-      'REPLAN SUCCESSFUL. NDRF Inflatable Boat & Bank Team routed via NH310 North Valley Staging. 24 crew extracted.'
+      'Mission Complete: NDRF Inflatable Boat & Bank Team routed via NH310 North Valley Staging. All 24 crew safe.'
     );
   });
 

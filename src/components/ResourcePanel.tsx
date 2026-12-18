@@ -116,7 +116,7 @@ export default function ResourcePanel() {
                           )}
                         </div>
                         <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#CC9E4C] text-[#442C1B] font-black text-[8px] uppercase">
-                          NEWLY DEPLOYED
+                          Backup Added
                         </span>
                       </div>
                     ))}
@@ -129,7 +129,7 @@ export default function ResourcePanel() {
                           {unit.name}
                         </span>
                         <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#442C1B] text-[#CC9E4C] font-black text-[8px] uppercase">
-                          ACTIVE
+                          Assigned
                         </span>
                       </div>
                     ))}
@@ -142,7 +142,7 @@ export default function ResourcePanel() {
                           {unit.name} ({unit.unit_id})
                         </span>
                         <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] font-black text-[8px] uppercase">
-                          STUCK
+                          Unavailable
                         </span>
                       </div>
                     ))}

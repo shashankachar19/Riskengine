@@ -1261,7 +1261,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         isProcessing: true,
-        processingMessage: 'CitizenIntel sanitizing & validating corridor impact...',
+        processingMessage: 'Checking public report and route impact...',
       }));
 
       try {
@@ -1401,7 +1401,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         isProcessing: true,
-        processingMessage: `Invalidating road edges within ${effectiveRadius}m & solving bypass...`,
+        processingMessage: 'Calculating a safe alternate route around the blockage...',
         showApprovalModal: false,
       }));
 
@@ -1482,8 +1482,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
         isProcessing: true,
         processingMessage:
           decision === 'reject_replan'
-            ? 'Commander rejected route — computing alternate corridor...'
-            : 'Authorizing HITL-409 override & generating audit record...',
+            ? 'Calculating an alternate plan with your instruction...'
+            : 'Approving rescue dispatch and clearing corridor...',
       }));
 
       try {
@@ -1625,7 +1625,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         isProcessing: true,
-        processingMessage: 'Triggering 7-agent LangGraph crisis triage...',
+        processingMessage: 'Running crisis risk assessment...',
       }));
       try {
         const res = await triggerIncident(token, incidentId, {

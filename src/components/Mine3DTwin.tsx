@@ -48,6 +48,7 @@ import {
   formatCorridorDisplayLabel,
   resolveLiveResponderState,
 } from '../utils/liveBannerCopy';
+import { formatPublicAlertZoneLabel } from '../utils/plainEnglish';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 
 type CameraViewMode = 'isometric' | 'lowangle' | 'topdown';
@@ -755,12 +756,19 @@ export default function Mine3DTwin() {
           const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 118, 108, 76);
           let safeX = clamped.x;
           let safeY = clamped.y;
-          // Push labels clear of the top-left HUD stack (Camera + Citizen Reports + Live Feed)
+          // Push labels clear of top-left HUD stack and top-right Playback + Legend card
           if (safeX < 280 && safeY < 182) {
             if (safeY > 140) {
               safeY = 184;
             } else {
               safeX = Math.max(safeX, 290);
+            }
+          }
+          if (safeX > w - 255 && safeY < 236) {
+            if (safeY > 195) {
+              safeY = 238;
+            } else {
+              safeX = Math.min(safeX, w - 265);
             }
           }
           if (safeX < 335 && safeY > h - 240 && h > 340) {
@@ -1528,7 +1536,7 @@ export default function Mine3DTwin() {
         labels.push({
           id: `lac-${sec.sector_id}`,
           testId: 'map-lac-sector-badge',
-          text: sec.lac_code,
+          text: formatPublicAlertZoneLabel(idx),
           variant: 'lac',
           worldPos: new THREE.Vector3(tagX, tagY, tagZ),
         });
@@ -1939,6 +1947,7 @@ export default function Mine3DTwin() {
         playbackSpeed={playbackSpeed}
         onSetPlaybackSpeed={setPlaybackSpeed}
         pickPinLabel="Pick Pin on 3D"
+        viewMode="3d"
       />
     </div>
   );

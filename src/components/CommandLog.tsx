@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { formatOffsetClock } from '../utils/fleetSync';
+import { formatDurationHuman, humanizeActivityLog } from '../utils/plainEnglish';
 import {
   Clock,
   Cpu,
@@ -54,6 +55,11 @@ export default function CommandLog({
   const containerRef = useRef<HTMLDivElement>(null);
   const [seenLogCount, setSeenLogCount] = useState(visibleLogs.length);
   const [activeTab, setActiveTab] = useState<'logs' | 'timeline'>('logs');
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+
+  const displayedLogs = showTechnicalDetails
+    ? visibleLogs
+    : visibleLogs.filter((l) => l.kind !== 'tool_call');
 
   useEffect(() => {
     if (!isCollapsed || visibleLogs.length < seenLogCount) {
@@ -139,9 +145,9 @@ export default function CommandLog({
     <div className="h-full flex flex-col font-mono bg-transparent text-[var(--re-ink-muted)] min-h-0">
       <div className="flex-none px-3 py-2 border-b border-[var(--re-border)] flex flex-col gap-1.5 bg-[var(--re-surface-alt)] z-10">
         <div className="flex items-center justify-between gap-1.5">
-          <h2 className="text-xs font-black tracking-widest text-[var(--re-ink)] flex items-center gap-1.5 uppercase min-w-0">
+          <h2 className="text-xs font-sans font-black tracking-wide text-[var(--re-ink)] flex items-center gap-1.5 uppercase min-w-0">
             <Terminal className="w-3.5 h-3.5 text-[var(--re-accent-text)] shrink-0" />
-            <span className="truncate">AI Activity</span>
+            <span className="truncate">Activity Log</span>
             <EqualizerVisualizer active={state.isProcessing} />
           </h2>
 
@@ -149,26 +155,25 @@ export default function CommandLog({
             {engineMode === 'live' && liveSession.piiRedactionsCount > 0 && (
               <span
                 data-testid="pii-firewall-badge"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black tracking-wider uppercase"
+                title="Personal contact details automatically hidden"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-bold whitespace-nowrap"
               >
                 <ShieldCheck className="w-2.5 h-2.5" />
-                PII ({liveSession.piiRedactionsCount})
+                Privacy Safe ({liveSession.piiRedactionsCount})
               </span>
             )}
-            <span className="text-[10px] text-[var(--re-ink-subtle)] font-bold tracking-wider uppercase whitespace-nowrap">
+            <span className="text-[10px] font-sans text-[var(--re-ink-subtle)] font-bold whitespace-nowrap">
               {state.isProcessing
-                ? 'PROCESSING...'
-                : engineMode === 'live' && liveSession.toolCallsCount > 0
-                  ? `${liveSession.toolCallsCount} ACTIONS`
-                  : `${visibleLogs.length} EVENTS`}
+                ? 'Updating...'
+                : `${displayedLogs.length} updates`}
             </span>
             {onToggleCollapse && (
               <button
                 type="button"
                 data-testid="toggle-logs-drawer-btn"
                 onClick={onToggleCollapse}
-                title="Collapse AI Activity"
-                aria-label="Collapse AI Activity"
+                title="Collapse Activity Log"
+                aria-label="Collapse Activity Log"
                 aria-expanded={true}
                 className="p-1 rounded-lg border border-[var(--re-border)] bg-[var(--re-surface-card)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] transition-colors cursor-pointer shrink-0"
               >
@@ -178,26 +183,26 @@ export default function CommandLog({
           </div>
         </div>
 
-        {/* Segmented ACTIVITY | TIMELINE Tab Bar */}
+        {/* Segmented Activity | Timeline Tab Bar + Subtle Technical Details Toggle */}
         <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[var(--re-surface-card)] border border-[var(--re-border)]">
           <button
             type="button"
             data-testid="tab-logs"
             onClick={() => setActiveTab('logs')}
-            className={`px-2 py-1 rounded-md text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+            className={`px-2 py-1 rounded-md text-[10px] font-sans font-bold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1 ${
               activeTab === 'logs'
                 ? 're-btn-accent shadow-xs'
                 : 'text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] hover:bg-[var(--re-surface-alt)]'
             }`}
           >
             <Terminal className="w-3 h-3" />
-            <span>Activity ({visibleLogs.length})</span>
+            <span>Activity ({displayedLogs.length})</span>
           </button>
           <button
             type="button"
             data-testid="tab-timeline"
             onClick={() => setActiveTab('timeline')}
-            className={`px-2 py-1 rounded-md text-[10px] font-mono font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+            className={`px-2 py-1 rounded-md text-[10px] font-sans font-bold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1 ${
               activeTab === 'timeline'
                 ? 're-btn-accent shadow-xs'
                 : 'text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] hover:bg-[var(--re-surface-alt)]'
@@ -205,6 +210,27 @@ export default function CommandLog({
           >
             <Clock className="w-3 h-3" />
             <span>Timeline ({liveSession.operationalTimeline.length})</span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <span className="text-[10px] font-sans text-[var(--re-ink-subtle)] truncate">
+            {showTechnicalDetails
+              ? 'Showing internal AI tools & telemetry'
+              : 'Plain-English step timeline'}
+          </span>
+          <button
+            type="button"
+            data-testid="toggle-technical-details-btn"
+            aria-pressed={showTechnicalDetails}
+            onClick={() => setShowTechnicalDetails((prev) => !prev)}
+            className={`px-2 py-0.5 rounded-md border text-[10px] font-sans font-bold transition-colors cursor-pointer shrink-0 ${
+              showTechnicalDetails
+                ? 'bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border-[var(--re-dark-border)]'
+                : 'bg-[var(--re-surface-card)] text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] border-[var(--re-border)]'
+            }`}
+          >
+            {showTechnicalDetails ? 'Hide technical details' : 'Show technical details'}
           </button>
         </div>
       </div>
@@ -215,18 +241,18 @@ export default function CommandLog({
       >
         {activeTab === 'timeline' ? (
           <div data-testid="dual-clock-timeline-pane" className="space-y-2">
-            <div className="p-2 rounded-xl bg-[var(--re-surface-alt)] border border-[var(--re-border)] space-y-1 text-[10px] font-mono">
-              <div className="font-black text-[var(--re-ink)] uppercase tracking-wider">
-                Dual-Clock Operational Transparency
+            <div className="p-2 rounded-xl bg-[var(--re-surface-alt)] border border-[var(--re-border)] space-y-1 text-[10px] font-sans">
+              <div className="font-bold text-[var(--re-ink)] uppercase tracking-wide">
+                AI Speed vs. Rescue Time
               </div>
               <div className="text-[var(--re-ink-muted)] leading-snug">
-                Separates measured AI compute latency (ms) from physics-based field response projections (T+MM:SS).
+                Compares measured AI response speed against real-world rescue travel estimates.
               </div>
             </div>
 
             {liveSession.operationalTimeline.length === 0 ? (
-              <div className="p-4 rounded-xl border border-dashed border-[var(--re-border)] text-center text-[11px] font-mono text-[var(--re-ink-subtle)]">
-                Trigger incident triage or reroute simulation to populate Dual-Clock timeline milestones.
+              <div className="p-4 rounded-xl border border-dashed border-[var(--re-border)] text-center text-[11px] font-sans text-[var(--re-ink-subtle)]">
+                Trigger an alert to view AI timing and field rescue milestones.
               </div>
             ) : (
               liveSession.operationalTimeline.map((entry, idx) => {
@@ -243,7 +269,7 @@ export default function CommandLog({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase tracking-wider ${
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-sans font-bold uppercase tracking-wide ${
                           isAiCompute
                             ? 'bg-[#CC9E4C] text-[#442C1B] border border-[#B88A3B]'
                             : 'bg-[#442C1B] text-[#CC9E4C] border border-[#2C1A0E]'
@@ -254,7 +280,13 @@ export default function CommandLog({
                         ) : (
                           <Clock className="w-2.5 h-2.5" />
                         )}
-                        {isAiCompute ? 'AI COMPUTE' : 'FIELD OPS'}
+                        {showTechnicalDetails
+                          ? isAiCompute
+                            ? 'AI COMPUTE'
+                            : 'FIELD OPS'
+                          : isAiCompute
+                            ? 'AI Speed'
+                            : 'Rescue Time'}
                       </span>
 
                       <span
@@ -273,7 +305,7 @@ export default function CommandLog({
                     <div className="text-[11px] font-black text-[var(--re-ink)] font-sans leading-tight">
                       {entry.label}
                     </div>
-                    <div className="text-[10px] text-[var(--re-ink-muted)] leading-snug font-mono">
+                    <div className="text-[10.5px] text-[var(--re-ink-muted)] leading-snug font-sans">
                       {entry.detail}
                     </div>
                   </div>
@@ -283,7 +315,7 @@ export default function CommandLog({
           </div>
         ) : (
         <div className="space-y-2">
-          {visibleLogs.map((log) => {
+          {displayedLogs.map((log) => {
             if (log.kind === 'citizen_intel' && log.citizenReport) {
               const rep = log.citizenReport;
               const isVerified = rep.verified ?? rep.status_label !== 'UNVERIFIED_NOISE';
@@ -305,9 +337,9 @@ export default function CommandLog({
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex flex-wrap items-center gap-1">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[10px] font-mono font-black tracking-wider uppercase">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[10px] font-sans font-bold">
                           <Megaphone className="w-2.5 h-2.5" />
-                          {rep.channel_source}
+                          Public Reports
                         </span>
                         <span
                           data-testid="citizen-confidence-pill"
@@ -318,48 +350,53 @@ export default function CommandLog({
                           }`}
                         >
                           {isVerified
-                            ? `VERIFIED · ${confPct}%`
-                            : `UNVERIFIED NOISE · ${confPct}%`}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] border border-[var(--re-border)] text-[var(--re-ink-strong)] text-[9px] font-black uppercase">
-                          {hazardLabel}
+                            ? `Verified · ${confPct}%`
+                            : `Unverified · ${confPct}%`}
                         </span>
                         {log.piiRedacted && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-bold">
                             <ShieldCheck className="w-2.5 h-2.5" />
-                            PII SAFE
+                            Privacy Safe
                           </span>
                         )}
                       </div>
                       <span
-                        className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${
+                        className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${
                           rep.corridor_impacted ? 're-pill-danger' : 're-pill-info'
                         }`}
                       >
-                        {rep.status_label}
+                        {rep.corridor_impacted ? 'Route Updated' : 'Monitoring'}
                       </span>
                     </div>
-                    <div className="text-[11px] font-mono font-semibold text-[var(--re-ink)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
+                    <div className="text-[11px] font-sans font-bold text-[var(--re-ink)] leading-snug">
+                      {rep.channel_source}: {hazardLabel}
+                    </div>
+                    <div className="text-[11px] font-sans text-[var(--re-ink-strong)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
                       {rep.sanitized_report}
                     </div>
-                    <div className="text-[10px] font-mono text-[var(--re-ink-muted)] flex flex-wrap gap-2">
-                      <span>Dist: {rep.distance_to_route_m.toFixed(0)}m</span>
-                      <span>Edges Avoided: {rep.invalidated_edges_count}</span>
-                      {rep.impacted_road_names.length > 0 && (
-                        <span>Road: {rep.impacted_road_names.slice(0, 2).join(', ')}</span>
-                      )}
-                    </div>
-                    {rep.corroborating_signals && rep.corroborating_signals.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {rep.corroborating_signals.slice(0, 3).map((sig) => (
-                          <span
-                            key={sig}
-                            className="px-1.5 py-0.2 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[9px] font-mono font-bold text-[#442C1B]"
-                          >
-                            {sig}
-                          </span>
-                        ))}
-                      </div>
+                    {showTechnicalDetails && (
+                      <>
+                        <div className="text-[10px] font-mono text-[var(--re-ink-muted)] flex flex-wrap gap-2">
+                          <span>Status: {rep.status_label}</span>
+                          <span>Dist: {rep.distance_to_route_m.toFixed(0)}m</span>
+                          <span>Edges Avoided: {rep.invalidated_edges_count}</span>
+                          {rep.impacted_road_names.length > 0 && (
+                            <span>Road: {rep.impacted_road_names.slice(0, 2).join(', ')}</span>
+                          )}
+                        </div>
+                        {rep.corroborating_signals && rep.corroborating_signals.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {rep.corroborating_signals.slice(0, 3).map((sig) => (
+                              <span
+                                key={sig}
+                                className="px-1.5 py-0.2 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[9px] font-mono font-bold text-[#442C1B]"
+                              >
+                                {sig}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -373,6 +410,7 @@ export default function CommandLog({
               const timeSaved = clr.estimated_time_saved_s ?? 0;
               const escortRef = clr.escort_dispatch_ref;
               const agencies = clr.agencies_notified ?? [];
+              const timeSavedStr = timeSaved > 0 ? formatDurationHuman(timeSaved) : '';
               return (
                 <div
                   key={log.id}
@@ -384,49 +422,54 @@ export default function CommandLog({
                   </span>
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#442C1B] text-[#CC9E4C] border border-[#CC9E4C]/50 text-[10px] font-mono font-black tracking-wider uppercase">
-                          <RadioTower className="w-2.5 h-2.5" />
-                          CORRIDOR CLEARANCE
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] border border-[var(--re-border)] text-[var(--re-ink-strong)] text-[9px] font-black uppercase">
-                          {clr.lac_sectors.length} LAC SECTORS
-                        </span>
-                      </div>
-                      <span className="px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
-                        {sigCount} SIGNALS PREEMPTED
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#442C1B] text-[#CC9E4C] border border-[#CC9E4C]/50 text-[10px] font-sans font-bold">
+                        <RadioTower className="w-2.5 h-2.5" />
+                        Traffic &amp; Public Alerts
                       </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1 text-[9px] font-mono font-bold text-[#442C1B]">
-                      {dmsCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/70">
-                          DMS GANTRIES: {dmsCount}
-                        </span>
-                      )}
-                      {timeSaved > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/70">
-                          EST. TIME SAVED: ~{timeSaved >= 60 ? `${Math.floor(timeSaved / 60)}m ${Math.round(timeSaved % 60)}s (~${Math.round(timeSaved)}s)` : `${Math.round(timeSaved)}s`}
-                        </span>
-                      )}
-                      {escortRef && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#442C1B] text-[#F6EFE2]">
-                          ESCORT: {escortRef}
+                      {timeSavedStr && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/70 text-[#442C1B] text-[9px] font-bold">
+                          ~{timeSavedStr} saved
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono font-semibold text-[var(--re-ink)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
+                    <div className="text-[11px] font-sans font-bold text-[var(--re-ink)] leading-snug">
+                      Rescue Corridor Cleared Ahead
+                    </div>
+                    <div className="text-[11px] font-sans text-[var(--re-ink-strong)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
                       {clr.summary}
                     </div>
-                    {agencies.length > 0 && (
-                      <div className="text-[9px] font-mono font-bold text-[var(--re-ink-muted)]">
-                        Agencies Notified: {agencies.join(' · ')}
-                      </div>
+                    {showTechnicalDetails && (
+                      <>
+                        <div className="flex flex-wrap gap-1 text-[9px] font-mono font-bold text-[#442C1B]">
+                          <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/70">
+                            Signals/Checkpoints: {sigCount}
+                          </span>
+                          {dmsCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/70">
+                              Signs: {dmsCount}
+                            </span>
+                          )}
+                          <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/70">
+                            {clr.lac_sectors.length} Alert Zones
+                          </span>
+                          {escortRef && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#442C1B] text-[#F6EFE2]">
+                              Escort: {escortRef}
+                            </span>
+                          )}
+                        </div>
+                        {agencies.length > 0 && (
+                          <div className="text-[9px] font-mono font-bold text-[var(--re-ink-muted)]">
+                            Agencies Notified: {agencies.join(' · ')}
+                          </div>
+                        )}
+                      </>
                     )}
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {clr.clearance_channels.map((ch) => (
                         <span
                           key={ch.channel_id}
-                          className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/60 text-[#442C1B] text-[9px] font-mono font-black uppercase"
+                          className="px-1.5 py-0.5 rounded bg-[#CC9E4C]/25 border border-[#CC9E4C]/60 text-[#442C1B] text-[9px] font-sans font-bold"
                         >
                           {ch.agency}
                         </span>
@@ -459,12 +502,6 @@ export default function CommandLog({
                             {log.agentName}
                           </span>
                         )}
-                        {log.piiRedacted && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
-                            <ShieldCheck className="w-2.5 h-2.5" />
-                            PII SAFE
-                          </span>
-                        )}
                       </div>
 
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded re-pill-info border text-[10px] font-black">
@@ -491,6 +528,7 @@ export default function CommandLog({
             }
 
             const levelClass = LOG_LEVEL_CLASS[log.level] ?? 're-log-system';
+            const humanized = humanizeActivityLog(log);
 
             return (
               <div
@@ -500,21 +538,32 @@ export default function CommandLog({
                 <span className="text-[var(--re-ink-subtle)] shrink-0 mt-0.5 text-[10px] font-mono font-bold group-hover:text-[var(--re-ink)] transition-colors">
                   {log.timestamp}
                 </span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                    <span className="re-log-tag inline-block px-2 py-0.5 rounded border text-[10px] font-mono font-black tracking-wider uppercase">
-                      {log.source}
+                <div className="flex-1 min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="re-log-tag inline-block px-2 py-0.5 rounded border text-[10px] font-sans font-bold tracking-wide">
+                      {humanized.roleLabel}
+                    </span>
+                    <span className="text-[11px] font-sans font-black text-[var(--re-ink)]">
+                      {humanized.headline}
                     </span>
                     {log.piiRedacted && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-black uppercase">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded re-pill-accent border text-[9px] font-bold">
                         <ShieldCheck className="w-2.5 h-2.5" />
-                        PII MASKED
+                        Privacy Masked
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] sm:text-xs font-semibold leading-snug font-mono break-words">
-                    {log.message}
+                  <div className="text-[11.5px] font-sans font-medium leading-snug break-words text-[var(--re-ink-strong)]">
+                    {humanized.plainMessage}
                   </div>
+                  {showTechnicalDetails && (
+                    <div
+                      data-testid="log-technical-meta"
+                      className="text-[10px] font-mono text-[var(--re-ink-subtle)] pt-0.5 break-all"
+                    >
+                      {humanized.technicalDetail}
+                    </div>
+                  )}
                 </div>
               </div>
             );

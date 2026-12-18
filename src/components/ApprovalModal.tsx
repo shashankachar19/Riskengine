@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
+import { formatDurationHuman } from '../utils/plainEnglish';
 import {
   ArrowRight,
   CheckCircle2,
@@ -300,20 +301,25 @@ export default function ApprovalModal() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-black tracking-tight uppercase text-[var(--re-ink)]">
+                <h2 className="text-sm font-black tracking-tight text-[var(--re-ink)]">
                   Commander Approval Required
                 </h2>
                 {isLive && (
                   <span
                     data-testid="hitl-replan-count"
-                    className="px-2 py-0.5 rounded bg-[var(--re-dark-bg)] text-[var(--re-dark-fg)] text-[10px] font-mono font-black tracking-wider uppercase"
+                    className="px-2 py-0.5 rounded bg-[var(--re-dark-bg)] text-[var(--re-dark-fg)] text-[10px] font-sans font-bold"
                   >
-                    REPLAN CYCLE #{liveSession.replanCount}
+                    {liveSession.replanCount > 0
+                      ? `Updated Plan #${liveSession.replanCount}`
+                      : 'Initial Plan'}
                   </span>
                 )}
               </div>
-              <span className="text-[10px] font-mono font-bold text-[var(--re-ink-subtle)] uppercase tracking-wider block">
-                SAFETY GATE HITL-409
+              <span className="text-[11px] font-sans font-medium text-[var(--re-ink-muted)] block">
+                Review the AI rescue plan before dispatching units{' '}
+                <span className="text-[10px] text-[var(--re-ink-subtle)]">
+                  · Safety Check HITL-409
+                </span>
               </span>
             </div>
           </div>
@@ -345,11 +351,10 @@ export default function ApprovalModal() {
           )}
 
           {authRole === 'OBSERVER' && (
-            <div className="flex items-start gap-2 p-2.5 rounded-xl re-pill-warn border text-[11px] font-mono font-bold">
+            <div className="flex items-start gap-2 p-2.5 rounded-xl re-pill-warn border text-[11px] font-sans font-semibold">
               <Lock className="w-3.5 h-3.5 text-[var(--re-warn-text)] shrink-0 mt-0.5" />
               <span>
-                OBSERVER ROLE ACTIVE (READ-ONLY JWT): Authorization or
-                Reject-and-Replan attempts will be denied by server RBAC (HTTP 403).
+                Read-only Observer role active: switch to Commander in the top bar to approve or change dispatch plans.
               </span>
             </div>
           )}
@@ -357,11 +362,11 @@ export default function ApprovalModal() {
           {liveSession.isReplanning && (
             <div
               data-testid="hitl-replanning-spinner"
-              className="flex items-center gap-2.5 p-2.5 rounded-xl re-pill-info border text-[11px] font-mono font-bold"
+              className="flex items-center gap-2.5 p-2.5 rounded-xl re-pill-info border text-[11px] font-sans font-bold"
             >
               <Loader className="w-3.5 h-3.5 text-[var(--re-info-text)] animate-spin shrink-0" />
               <span>
-                AI RouteNavigator reasoning over fleet &amp; road graph...
+                AI Route Planner is checking available units and calculating a safe bypass...
               </span>
             </div>
           )}
@@ -377,15 +382,15 @@ export default function ApprovalModal() {
               <span className="flex items-center gap-1.5 truncate">
                 <span className="w-2 h-2 rounded-full bg-[var(--re-danger)] animate-pulse shrink-0" />
                 {isLive && liveSession.liveRouteMode === 'aerial'
-                  ? 'AIR CORRIDOR FALLBACK PROPOSAL'
+                  ? 'Air Rescue Plan Ready'
                   : isLive && contingencyType === 'staging_extraction'
-                    ? 'NON-AERIAL STAGING EXTRACTION PLAN'
+                    ? 'Ground Staging Plan Ready'
                     : activeScenario.planPanel.replanTitle}
               </span>
               {isLive && liveSession.liveRouteMode && (
                 <span
                   data-testid="hitl-route-mode-badge"
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase border shrink-0 ${
+                  className={`px-2 py-0.5 rounded text-[10px] font-sans font-bold border shrink-0 ${
                     liveSession.liveRouteMode === 'aerial'
                       ? 're-pill-info'
                       : contingencyType === 'staging_extraction'
@@ -394,8 +399,10 @@ export default function ApprovalModal() {
                   }`}
                 >
                   {contingencyType === 'staging_extraction'
-                    ? 'STAGING MODE'
-                    : `${liveSession.liveRouteMode} MODE`}
+                    ? 'Ground Staging'
+                    : liveSession.liveRouteMode === 'aerial'
+                      ? 'Air Rescue'
+                      : 'Ground Route'}
                 </span>
               )}
             </h3>
@@ -416,27 +423,27 @@ export default function ApprovalModal() {
                   className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--re-danger-border)]"
                 >
                   {responderUnitLabel && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--re-dark-bg)] text-[var(--re-dark-fg)] text-[10px] font-mono font-bold tracking-wider uppercase">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--re-dark-bg)] text-[var(--re-dark-fg)] text-[10px] font-sans font-bold">
                       <CheckCircle2 className="w-3 h-3 text-[var(--re-dark-accent)]" />
-                      Responder: {responderUnitLabel}
+                      Assigned Unit: {responderUnitLabel}
                     </span>
                   )}
                   {appliedConstraints && !appliedConstraints.allow_aerial && (
-                    <span className="px-2 py-0.5 rounded re-pill-warn border text-[10px] font-mono font-black tracking-wider uppercase">
-                      Constraint: Aerial Restricted
+                    <span className="px-2 py-0.5 rounded re-pill-warn border text-[10px] font-sans font-bold">
+                      No Helicopters
                     </span>
                   )}
                   {contingencyType === 'staging_extraction' && (
-                    <span className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-mono font-black tracking-wider uppercase">
-                      Surface Staging Active
+                    <span className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-sans font-bold">
+                      Backup Ground Staging
                     </span>
                   )}
                   {appliedConstraints?.excluded_units?.map((unit) => (
                     <span
                       key={unit}
-                      className="px-2 py-0.5 rounded bg-[var(--re-danger-soft)] text-[var(--re-danger-text)] border border-[var(--re-danger-border)] text-[10px] font-mono font-black tracking-wider uppercase"
+                      className="px-2 py-0.5 rounded bg-[var(--re-danger-soft)] text-[var(--re-danger-text)] border border-[var(--re-danger-border)] text-[10px] font-sans font-bold"
                     >
-                      Excluded: {unit}
+                      Unavailable: {unit}
                     </span>
                   ))}
                   {filterAndDedupeConstraintBadges(
@@ -446,7 +453,7 @@ export default function ApprovalModal() {
                   ).map((badge) => (
                     <span
                       key={badge}
-                      className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-mono font-bold tracking-wider uppercase"
+                      className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-sans font-bold"
                     >
                       {badge}
                     </span>
@@ -454,8 +461,8 @@ export default function ApprovalModal() {
                   {appliedConstraints?.switch_resource &&
                     (!appliedConstraints.excluded_units ||
                       appliedConstraints.excluded_units.length === 0) && (
-                      <span className="px-2 py-0.5 rounded re-pill-warn border text-[10px] font-mono font-black tracking-wider uppercase">
-                        Resource Swapped
+                      <span className="px-2 py-0.5 rounded re-pill-warn border text-[10px] font-sans font-bold">
+                        Unit Changed
                       </span>
                     )}
                   {dedupeAvoidKeywords(
@@ -464,7 +471,7 @@ export default function ApprovalModal() {
                   ).map((kw) => (
                     <span
                       key={kw}
-                      className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] text-[var(--re-ink-strong)] border border-[var(--re-border-strong)] text-[10px] font-mono font-bold uppercase"
+                      className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] text-[var(--re-ink-strong)] border border-[var(--re-border-strong)] text-[10px] font-sans font-bold"
                     >
                       Avoid: {kw}
                     </span>
@@ -472,27 +479,30 @@ export default function ApprovalModal() {
                   {liveSession.lastDecisionNote && liveSession.replanCount > 0 && (
                     <span
                       title={liveSession.lastDecisionNote}
-                      className="text-[10px] font-mono text-[var(--re-ink-muted)] w-full whitespace-normal break-words line-clamp-3 leading-snug"
+                      className="text-[10.5px] font-sans text-[var(--re-ink-muted)] w-full whitespace-normal break-words line-clamp-3 leading-snug"
                     >
-                      Applied Directive: &ldquo;{liveSession.lastDecisionNote}&rdquo;
+                      Your Instruction: &ldquo;{liveSession.lastDecisionNote}&rdquo;
                     </span>
                   )}
                 </div>
               )}
 
             {delta && (
-              <div className="grid grid-cols-4 gap-1.5 pt-1.5 border-t border-[var(--re-danger-border)] font-mono text-[11px]">
+              <div className="grid grid-cols-4 gap-1.5 pt-1.5 border-t border-[var(--re-danger-border)] font-sans text-[11px]">
                 <div className="bg-[var(--re-surface-card)] px-2 py-1.5 rounded-lg border border-[var(--re-border)]">
-                  <div className="text-[9px] text-[var(--re-ink-subtle)] uppercase font-bold">
-                    Primary
+                  <div className="text-[9.5px] text-[var(--re-ink-subtle)] font-bold">
+                    Main Road
                   </div>
                   <div className="font-black text-[var(--re-danger-text)] truncate">
-                    {delta.primary_status}
+                    {delta.primary_status.toUpperCase() === 'SEVERED' ||
+                    delta.primary_status.toUpperCase() === 'BLOCKED'
+                      ? 'Blocked'
+                      : delta.primary_status}
                   </div>
                 </div>
                 <div className="bg-[var(--re-surface-card)] px-2 py-1.5 rounded-lg border border-[var(--re-border)]">
-                  <div className="text-[9px] text-[var(--re-ink-subtle)] uppercase font-bold">
-                    Dist Delta
+                  <div className="text-[9.5px] text-[var(--re-ink-subtle)] font-bold">
+                    Extra Distance
                   </div>
                   <div className="font-black text-[var(--re-ink)]">
                     {delta.distance_delta_km >= 0 ? '+' : ''}
@@ -500,17 +510,16 @@ export default function ApprovalModal() {
                   </div>
                 </div>
                 <div className="bg-[var(--re-surface-card)] px-2 py-1.5 rounded-lg border border-[var(--re-border)]">
-                  <div className="text-[9px] text-[var(--re-ink-subtle)] uppercase font-bold">
-                    ETA Delta
+                  <div className="text-[9.5px] text-[var(--re-ink-subtle)] font-bold">
+                    Extra Time
                   </div>
                   <div className="font-black text-[var(--re-ink)]">
-                    {delta.eta_delta_seconds >= 0 ? '+' : ''}
-                    {delta.eta_delta_seconds.toFixed(1)}s
+                    {formatDurationHuman(delta.eta_delta_seconds, { signed: true })}
                   </div>
                 </div>
                 <div className="bg-[var(--re-surface-card)] px-2 py-1.5 rounded-lg border border-[var(--re-border)]">
-                  <div className="text-[9px] text-[var(--re-ink-subtle)] uppercase font-bold">
-                    Edges Blocked
+                  <div className="text-[9.5px] text-[var(--re-ink-subtle)] font-bold">
+                    Road Segments Closed
                   </div>
                   <div className="font-black text-[var(--re-warn-text)]">
                     {liveSession.blockedEdgesCount}
@@ -520,8 +529,8 @@ export default function ApprovalModal() {
             )}
 
             {safetyRationale && (
-              <p className="text-[11px] font-mono text-[var(--re-ink-muted)] leading-snug">
-                Safety Rationale: {safetyRationale}
+              <p className="text-[11px] font-sans text-[var(--re-ink-muted)] leading-snug">
+                <strong className="text-[var(--re-ink-strong)]">Safety Check:</strong> {safetyRationale}
               </p>
             )}
           </div>
@@ -529,9 +538,9 @@ export default function ApprovalModal() {
           <div className="space-y-1">
             <label
               htmlFor="commander-directive-note"
-              className="block text-[10px] font-mono font-black uppercase tracking-wider text-[var(--re-ink-muted)]"
+              className="block text-[11px] font-sans font-bold text-[var(--re-ink)]"
             >
-              Commander Tactical Directive (PII-Sanitized)
+              Give the AI an Instruction (Optional)
             </label>
             <textarea
               id="commander-directive-note"
@@ -539,8 +548,8 @@ export default function ApprovalModal() {
               value={commanderNote}
               disabled={!isLive || isBusy}
               onChange={(e) => setCommanderNote(e.target.value)}
-              placeholder="Optional constraint (e.g. 'helicopter air-1 unavailable, use surface workaround')"
-              className="w-full rounded-xl border border-[var(--re-border-strong)] bg-[var(--re-surface-alt)] px-3 py-1.5 text-xs font-mono text-[var(--re-ink)] placeholder:text-[var(--re-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--re-accent)]/40 focus:border-[var(--re-accent)] disabled:opacity-60 resize-none"
+              placeholder="e.g., 'Ambulance 1 is busy, send another unit' or 'Avoid Sheikh Zayed Road'"
+              className="w-full rounded-xl border border-[var(--re-border-strong)] bg-[var(--re-surface-alt)] px-3 py-1.5 text-xs font-sans text-[var(--re-ink)] placeholder:text-[var(--re-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--re-accent)]/40 focus:border-[var(--re-accent)] disabled:opacity-60 resize-none"
             />
           </div>
         </div>
@@ -554,9 +563,9 @@ export default function ApprovalModal() {
             type="button"
             data-testid="inspect-map-btn"
             onClick={closeApprovalModal}
-            className="px-3 py-2 rounded-xl text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] hover:bg-[var(--re-surface-hover)] text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            className="px-3 py-2 rounded-xl text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] hover:bg-[var(--re-surface-hover)] text-xs font-sans font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
-            INSPECT MAP
+            Inspect Map
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -565,12 +574,12 @@ export default function ApprovalModal() {
               data-testid="reject-replan-btn"
               disabled={!isLive || isBusy}
               onClick={handleRejectReplan}
-              className="px-3 py-2 re-pill-warn hover:bg-[var(--re-accent-soft-strong)] border font-mono font-black text-[11px] tracking-wider uppercase whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+              className="px-3.5 py-2 re-pill-warn hover:bg-[var(--re-accent-soft-strong)] border font-sans font-bold text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl transition-all cursor-pointer disabled:opacity-60"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${liveSession.isReplanning ? 'animate-spin' : ''}`}
               />
-              <span>[ REJECT & REPLAN ]</span>
+              <span>Reject &amp; Replan</span>
             </button>
 
             <button
@@ -578,9 +587,9 @@ export default function ApprovalModal() {
               data-testid="authorize-replan-btn"
               disabled={!isLive || isBusy}
               onClick={handleAuthorize}
-              className="px-3.5 py-2 re-btn-accent font-mono font-black text-[11px] tracking-wider uppercase whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl shadow-[0_4px_12px_var(--re-accent-glow)] transition-all cursor-pointer disabled:opacity-60"
+              className="px-4 py-2 re-btn-accent font-sans font-black text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl shadow-[0_4px_12px_var(--re-accent-glow)] transition-all cursor-pointer disabled:opacity-60"
             >
-              <span>[ AUTHORIZE DYNAMIC REPLAN ]</span>
+              <span>Approve &amp; Dispatch</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

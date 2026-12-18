@@ -3,23 +3,23 @@ import { ScenarioConfig } from './types';
 export const dubaiScenario: ScenarioConfig = {
   id: 'dubai-metro-blue',
   name: 'Dubai Metro Blue Line',
-  subtitle: 'Dubai Creek / Festival City Tunnel (25.19°N, 55.38°E)',
+  subtitle: 'Dubai Creek, UAE',
   description:
-    'Deep subterranean transit bore crossing beneath Dubai Creek sabkha formations. Piezometer arrays monitor saline groundwater ingress and Ras Al Khor surface logistics corridors.',
-  hazardType: 'Sabkha Saline Ingress & E44 Arterial Closure',
+    'Water enters the Dubai Creek metro tunnel while the main rescue highway is blocked. AI finds a safe bypass and waits for commander approval.',
+  hazardType: 'Underground Tunnel Flood & Highway Closure',
   riskLevel: 'CRITICAL',
-  badge: 'UAE FLAGSHIP',
+  badge: 'UAE Flagship',
   backgroundImage:
     'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=2000&q=80',
 
   location: {
-    name: 'RTA Metro Blue Line Underground TBM Corridor (Dubai Creek)',
-    district: 'Dubai Creek / Festival City (UAE)',
+    name: 'Dubai Metro Blue Line Tunnel (Dubai Creek)',
+    district: 'Dubai Creek, UAE',
     lat: 25.192,
     lng: 55.378,
-    area: '30.0 km Metro Extension',
-    elevation: '12m ASL (Sub-Creek Depth: -32m)',
-    type: 'Subterranean Sabkha TBM Tunnel',
+    area: 'Dubai Creek Corridor',
+    elevation: 'Tunnel Depth: 32m',
+    type: 'Underground Metro Tunnel',
   },
 
   map: {
@@ -1108,86 +1108,64 @@ export const dubaiScenario: ScenarioConfig = {
 
   steps: [
     {
-      navText: 'ALL SYSTEMS NORMAL. DUBAI METRO BLUE LINE OPERATIONS SECURE.',
-      navButton: '[ TRIGGER ALERT: SALINE INGRESS ]',
-      explainerTitle: 'Phase 1: Hydrostatic Breach',
+      navText: 'All systems normal. Dubai Metro Blue Line operations are secure.',
+      navButton: 'Simulate Crisis: Tunnel Flood',
+      explainerTitle: 'Step 1: Trigger Tunnel Flood Alert',
       explainerText:
-        'Triggers PIEZO-DUBAI-07 hydrostatic pressure surge (16.2 bar) beneath Dubai Creek Sector 4.',
+        'Simulates water entering the underground metro tunnel beneath Dubai Creek so AI assesses crew safety and plans rescue.',
       siteStatus: 'OPERATIONAL',
-      statusLabel: 'SITE OPERATIONAL',
+      statusLabel: 'All Clear',
       processingPhases: [
-        {
-          message: 'Perception: Validating PIEZO-DUBAI-07 hydrostatic reading',
-          duration: 1400,
-        },
-        {
-          message: 'RiskAnalyst: Querying Sector 4 exposed chamber roster (14 crew)',
-          duration: 1200,
-        },
+        { message: 'Checking underground water pressure sensors...', duration: 1400 },
+        { message: 'Counting 14 crew members in Sector 4 tunnel...', duration: 1200 },
       ],
     },
     {
-      navText:
-        'CRITICAL ALERT: PIEZO-DUBAI-07 at 16.2 bar. 14 engineers exposed in Sector 4.',
-      navButton: '[ AUTHORIZE INITIAL DISPATCH ]',
-      explainerTitle: 'Phase 2: E44 Dispatch',
+      navText: 'Crisis active: Tunnel flooding detected. 14 engineers in Sector 4 need rescue.',
+      navButton: 'Send Initial Rescue Unit',
+      explainerTitle: 'Step 2: Initial Rescue Dispatch',
       explainerText:
-        'Dispatches Dubai Civil Defence Rescue Unit 1 toward Sector 4 via Ras Al Khor E44 arterial.',
+        'Sends Dubai Civil Defence Rescue Unit 1 toward Sector 4 via the main Ras Al Khor (E44) highway.',
       siteStatus: 'INCIDENT',
-      statusLabel: 'CRITICAL ALERT',
+      statusLabel: 'Crisis Active',
       processingPhases: [
-        {
-          message: 'FleetDispatcher: Mobilizing DCD Rescue Unit 1 via BLUE-1',
-          duration: 1400,
-        },
+        { message: 'Dispatching DCD Rescue Unit 1 via Ras Al Khor Highway...', duration: 1400 },
       ],
     },
     {
-      navText:
-        'DISPATCH IN PROGRESS. DCD Rescue Unit 1 en route via Ras Al Khor E44.',
-      navButton: '[ REPORT OBSTRUCTION: E44 SUBSIDENCE ]',
-      explainerTitle: 'Phase 3: Arterial Failure',
+      navText: 'Rescue unit dispatched via Ras Al Khor Highway (E44).',
+      navButton: 'Simulate Road Blockage',
+      explainerTitle: 'Step 3: Main Highway Blocked',
       explainerText:
-        'Reports sabkha settlement along the E44 corridor, severing the direct rescue route to Sector 4.',
+        'Reports a severe road collapse blocking the main highway so AI must calculate a safe bypass around the hazard.',
       siteStatus: 'INCIDENT',
-      statusLabel: 'EVACUATION ACTIVE',
+      statusLabel: 'Rescue Dispatched',
       processingPhases: [
-        {
-          message: 'RouteNavigator: Recomputing non-blocked Dubai Creek bypass road graph',
-          duration: 1400,
-        },
+        { message: 'Finding the fastest open bypass road around E44...', duration: 1400 },
       ],
     },
     {
-      navText:
-        'CORRIDOR SEVERED. Festival City / Nad Al Hamar bypass ready for HITL-409 review.',
-      navButton: '[ REVIEW & AUTHORIZE REPLAN ]',
-      explainerTitle: 'Phase 4: HITL-409 Override',
+      navText: 'Main highway blocked. Festival City bypass ready for your approval.',
+      navButton: 'Review & Approve AI Plan',
+      explainerTitle: 'Step 4: Commander Approval',
       explainerText:
-        'Review bypass corridor metrics or enter commander constraints before deploying DCD Tunnel Rescue Unit 2.',
+        'Review the AI bypass route, distance, extra travel time, or give a plain-English instruction before sending the rescue team.',
       siteStatus: 'AWAITING_APPROVAL',
-      statusLabel: 'HITL-409 REQUIRED',
+      statusLabel: 'Crisis Active — Approval Needed',
       processingPhases: [
-        {
-          message: 'FleetDispatcher: Clearing DCD Tunnel Rescue Unit 2 on bypass corridor',
-          duration: 1200,
-        },
+        { message: 'Clearing bypass corridor and alerting traffic signals...', duration: 1200 },
       ],
     },
     {
-      navText:
-        'REPLAN SUCCESSFUL. DCD Tunnel Rescue Unit 2 extracted all 14 Sector 4 engineers.',
-      navButton: '[ VIEW RTA / DCD AUDIT REPORT ]',
-      explainerTitle: 'Phase 5: Mission Complete',
+      navText: 'Mission Complete: DCD Tunnel Rescue Unit 2 rescued all 14 tunnel engineers.',
+      navButton: 'View Mission Report',
+      explainerTitle: 'Step 5: Mission Complete',
       explainerText:
-        'All 52 project personnel verified safe under RTA / Dubai Civil Defence (DCD) compliance audit.',
+        'All 52 staff verified safe with traffic clearance and a full audit log saved.',
       siteStatus: 'RESOLVED',
-      statusLabel: 'INCIDENT RESOLVED',
+      statusLabel: 'Mission Complete',
       processingPhases: [
-        {
-          message: 'AuditSafety: Compiling verified RTA / DCD compliance record',
-          duration: 1000,
-        },
+        { message: 'Preparing mission summary and safety audit report...', duration: 1000 },
       ],
     },
   ],
@@ -1195,36 +1173,33 @@ export const dubaiScenario: ScenarioConfig = {
   planPanel: {
     planSteps: [
       {
-        title: '1. Bulkhead Isolation',
-        description:
-          'Engage Sector 4 TBM hyperbaric bulkhead gates and ramp brine pumps.',
+        title: '1. Seal Tunnel Bulkhead',
+        description: 'Close Sector 4 flood doors and turn on emergency dewatering pumps.',
         color: 'orange',
       },
       {
-        title: '2. Personnel Extraction',
-        description:
-          'Extract 14 tunneling specialists from sub-creek Sector 4 shaft.',
+        title: '2. Rescue Tunnel Crew',
+        description: 'Evacuate 14 engineers from Sector 4 underground access shaft.',
         color: 'accent',
       },
       {
-        title: '3. RTA Green Wave',
-        description:
-          'Preempt signals along Ras Al Khor / Festival City DCD response corridor.',
+        title: '3. Clear City Traffic',
+        description: 'Turn traffic lights green along the Festival City rescue corridor.',
         color: 'blue',
       },
     ],
-    executionMessage: 'EXECUTING DISPATCH...',
-    executionSubMessage: 'DCD RESCUE UNIT 1 EN ROUTE VIA E44 ARTERIAL',
-    replanTitle: 'Dynamic Corridor Replan Required',
+    executionMessage: 'Sending Rescue Team...',
+    executionSubMessage: 'DCD Rescue Unit 1 heading toward Sector 4',
+    replanTitle: 'AI Bypass Plan Ready',
     replanDescription:
-      'Ras Al Khor E44 corridor severed by sabkha subsidence. Deploy DCD Tunnel Rescue Unit 2 via Festival City / Nad Al Hamar bypass.',
+      'The main Ras Al Khor highway is blocked. AI recommends sending DCD Tunnel Rescue Unit 2 through the Festival City bypass.',
   },
 
   impactReport: {
     totalWorkers: 52,
     exposedWorkers: 14,
-    coordCycleTime: '18.4s',
-    replanningTime: '2.1s',
+    coordCycleTime: '18.4 sec',
+    replanningTime: '2.1 sec',
     metrics: [
       {
         label: 'Hydrostatic Threshold Evaluation',

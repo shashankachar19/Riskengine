@@ -63,7 +63,7 @@ vi.mock('../store/SimContext', () => ({
         primary_vs_alternate_delta: {
           primary_status: 'BLOCKED',
           distance_delta_km: 0.9,
-          eta_delta_seconds: 55.0,
+          eta_delta_seconds: 675.8,
           recommended_mode: 'ground',
           contingency_type: 'none',
           responder_unit_label: 'Backup Unit',
@@ -109,12 +109,20 @@ describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
       mockScenario = scenario;
 
       const html = renderToStaticMarkup(React.createElement(ApprovalModal));
-      expect(html).toContain('SAFETY GATE HITL-409');
+      expect(html).toContain('Commander Approval Required');
+      expect(html).toContain('Review the AI rescue plan before dispatching units');
+      expect(html).toContain('Main Road');
+      expect(html).toContain('Extra Distance');
+      expect(html).toContain('Extra Time');
+      expect(html).toContain('Road Segments Closed');
+      expect(html).toContain('+11.3 min');
+      expect(html).toContain('Give the AI an Instruction (Optional)');
       expect(html).toContain('id="commander-directive-note"');
       expect(html).toContain('data-testid="reject-replan-btn"');
-      expect(html).toContain('[ REJECT &amp; REPLAN ]');
+      expect(html).toContain('Reject &amp; Replan');
       expect(html).toContain('data-testid="authorize-replan-btn"');
-      expect(html).toContain('[ AUTHORIZE DYNAMIC REPLAN ]');
+      expect(html).toContain('Approve &amp; Dispatch');
+      expect(html).toContain('Inspect Map');
       expect(html).not.toContain('modal-backend-offline-alert');
     }
   );

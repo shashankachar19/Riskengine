@@ -38,13 +38,13 @@ export default function HoverBottomNav() {
   let buttonClass =
     'bg-[var(--re-surface-alt)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink)]';
 
-  let badgeLabel = 'ALL CLEAR';
+  let badgeLabel = 'All Clear';
   let badgeClass = 're-pill-accent';
 
   switch (state.step) {
     case 0:
       icon = <Terminal className="w-4 h-4 text-[var(--re-accent-text)]" />;
-      badgeLabel = 'ALL CLEAR';
+      badgeLabel = 'All Clear';
       badgeClass = 're-pill-accent';
       buttonClass =
         're-btn-accent animate-[pulse_2s_ease-in-out_infinite] ring-4 ring-[var(--re-accent)]/30 shadow-[0_0_25px_var(--re-accent-glow)]';
@@ -52,7 +52,7 @@ export default function HoverBottomNav() {
       break;
     case 1:
       icon = <AlertTriangle className="w-4 h-4 text-[var(--re-danger-text)]" />;
-      badgeLabel = 'CRITICAL';
+      badgeLabel = 'Crisis';
       badgeClass = 're-pill-danger';
       textClass = 'text-[var(--re-danger-text)] font-bold';
       buttonClass =
@@ -61,7 +61,7 @@ export default function HoverBottomNav() {
       break;
     case 2:
       icon = <ShieldAlert className="w-4 h-4 text-[var(--re-warn-text)]" />;
-      badgeLabel = 'EVACUATING';
+      badgeLabel = 'Dispatched';
       badgeClass = 're-pill-warn';
       textClass = 'text-[var(--re-warn-text)] font-bold';
       buttonClass =
@@ -70,7 +70,7 @@ export default function HoverBottomNav() {
       break;
     case 3:
       icon = <Cpu className="w-4 h-4 text-[var(--re-danger-text)]" />;
-      badgeLabel = 'REPLAN';
+      badgeLabel = 'Approval Needed';
       badgeClass = 're-pill-danger';
       textClass = 'text-[var(--re-danger-text)] font-bold';
       buttonClass =
@@ -79,7 +79,7 @@ export default function HoverBottomNav() {
       break;
     case 4:
       icon = <ShieldCheck className="w-4 h-4 text-[var(--re-accent-text)]" />;
-      badgeLabel = 'RESOLVED';
+      badgeLabel = 'Complete';
       badgeClass = 're-pill-accent';
       textClass = 'text-[var(--re-accent-text)] font-bold';
       buttonClass =
@@ -122,12 +122,12 @@ export default function HoverBottomNav() {
         </div>
         <span
           data-testid="bottom-nav-status-badge"
-          className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-mono font-black tracking-wider uppercase ${badgeClass}`}
+          className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-sans font-bold tracking-wide ${badgeClass}`}
         >
           {badgeLabel}
         </span>
         <div className={`font-sans text-xs tracking-wide truncate ${textClass}`}>
-          {state.isProcessing ? (state.processingMessage || 'Evaluating Telemetry...') : bottomNavText}
+          {state.isProcessing ? (state.processingMessage || 'Evaluating alert telemetry...') : bottomNavText}
         </div>
       </div>
 
@@ -155,7 +155,7 @@ export default function HoverBottomNav() {
               setDismissedUntilLeave(true);
               action();
             }}
-            className={`px-3.5 py-2 rounded-xl font-mono text-[11px] tracking-wider font-black uppercase whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${buttonClass}`}
+            className={`px-4 py-2 rounded-xl font-sans text-xs tracking-wide font-black whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${buttonClass}`}
           >
             {currentStepConfig.navButton}
           </button>

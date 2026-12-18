@@ -5,6 +5,7 @@ import type {
   OperationalTimelineEntry,
 } from '../types/protocol';
 import { formatOffsetClock } from '../utils/fleetSync';
+import { formatDurationHuman } from '../utils/plainEnglish';
 import {
   Download,
   Home,
@@ -24,16 +25,9 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Format raw seconds into concise executive duration text (e.g. '21m 11s' or '12.40s'). */
+/** Format raw seconds into concise executive duration text (e.g. '21.2 min', '45 sec', '12.4 sec'). */
 export function formatExecutiveDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0s';
-  if (seconds < 60) {
-    return `${seconds.toFixed(2)}s`;
-  }
-  const rounded = Math.round(seconds);
-  const mins = Math.floor(rounded / 60);
-  const secs = rounded % 60;
-  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  return formatDurationHuman(seconds);
 }
 
 /** Translate technical tool traces into crisp plain-English executive action summaries. */
@@ -415,7 +409,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
             <tr>
               <td class="cell-strong">Quantified Clearance KPIs</td>
               <td class="ai">${preemptionMetricLabel}: ${corridorClearance.signals_preempted ?? corridorClearance.signal_preemptions_count}<br/>${signboardMetricLabel}: ${corridorClearance.dms_gantries_updated ?? 0}</td>
-              <td class="manual">Est. Time Saved: ~${formatExecutiveDuration(corridorClearance.estimated_time_saved_s ?? 0)} (~${Math.round(corridorClearance.estimated_time_saved_s ?? 0)}s)<br/>V2X Buffer: ${corridorClearance.v2x_buffer_radius_m ?? 500}m · Escort: ${escapeHtml(corridorClearance.escort_dispatch_ref || 'N/A')}</td>
+              <td class="manual">Est. Time Saved: ~${formatExecutiveDuration(corridorClearance.estimated_time_saved_s ?? 0)}<br/>V2X Buffer: ${corridorClearance.v2x_buffer_radius_m ?? 500}m · Escort: ${escapeHtml(corridorClearance.escort_dispatch_ref || 'N/A')}</td>
               <td class="manual">Agencies Notified: ${escapeHtml((corridorClearance.agencies_notified ?? []).join(', ') || corridorClearance.authority)}</td>
             </tr>
             ${corridorClearance.clearance_channels

@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ALL_SCENARIOS } from '../scenarios';
 import { useSimulation } from '../store/SimContext';
+import { formatClearStatusPill } from '../utils/plainEnglish';
 import { RiskEngineLogo } from './icons/SvgIcons';
 
 function LiveClock() {
@@ -110,7 +111,7 @@ export default function Header() {
                     : 'bg-[var(--color-muted)]'
                 }`}
               />
-              {engineMode === 'live' ? 'LIVE OPS' : 'BACKEND OFFLINE'}
+              {engineMode === 'live' ? 'AI Connected' : 'Backend Offline'}
             </span>
           </div>
 
@@ -195,8 +196,8 @@ export default function Header() {
         ) : (
           <>
             <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
-            <span className="text-xs sm:text-sm font-black uppercase truncate">
-              {state.statusLabel}
+            <span className="text-xs sm:text-sm font-black truncate">
+              {formatClearStatusPill(state.step, state.siteStatus)}
             </span>
           </>
         )}
@@ -297,9 +298,8 @@ export default function Header() {
 
         <div className="hidden 2xl:flex items-center gap-1.5">
           <MapPin className="w-4 h-4 text-[var(--re-ink-subtle)]" />
-          <span className="text-xs font-mono font-bold tracking-wider whitespace-nowrap">
-            {activeScenario.location.lat.toFixed(2)}°N{' '}
-            {activeScenario.location.lng.toFixed(2)}°E
+          <span className="text-xs font-sans font-bold tracking-tight whitespace-nowrap">
+            {activeScenario.location.district}
           </span>
         </div>
 
@@ -311,21 +311,21 @@ export default function Header() {
         <button
           type="button"
           onClick={resetSimulation}
-          title="Start New Command Session"
-          className="flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl bg-[var(--re-surface-alt)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink-strong)] text-[11px] font-mono font-black tracking-wider transition-all border border-[var(--re-border)] active:scale-95 cursor-pointer whitespace-nowrap"
+          title="Restart this scenario from the beginning"
+          className="flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl bg-[var(--re-surface-alt)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink-strong)] text-[11px] font-sans font-bold tracking-wide transition-all border border-[var(--re-border)] active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="w-3.5 h-3.5 text-[var(--re-ink-subtle)]" />
-          <span>NEW SESSION</span>
+          <span>Restart</span>
         </button>
 
         <button
           type="button"
           onClick={returnToHome}
-          title="Return to Scenario Picker"
-          className="flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl re-pill-accent hover:bg-[var(--re-accent-soft-strong)] text-[11px] font-mono font-black tracking-wider transition-all border active:scale-95 cursor-pointer whitespace-nowrap"
+          title="Choose a different scenario"
+          className="flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl re-pill-accent hover:bg-[var(--re-accent-soft-strong)] text-[11px] font-sans font-bold tracking-wide transition-all border active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <Home className="w-3.5 h-3.5 text-[var(--re-accent-text)]" />
-          <span>HOME</span>
+          <span>Scenarios</span>
         </button>
       </div>
     </header>

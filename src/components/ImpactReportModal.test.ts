@@ -236,7 +236,8 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     expect(html).toContain('LAC-4242-01');
     expect(html).toContain('Signals Preempted: 12');
     expect(html).toContain('Highway Signs: 5');
-    expect(html).toContain('Est. Time Saved: ~3m 34s (~214s)');
+    expect(html).toContain('Est. Time Saved: ~3.6 min');
+    expect(html).not.toContain('(~214s)');
     expect(html).toContain('ESC-DXB-001');
     expect(html).toContain('RTA_EC3');
 
@@ -248,9 +249,10 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
   });
 
   it('formats long durations and agent tool traces into plain-English executive copy', () => {
-    expect(formatExecutiveDuration(1271.03)).toBe('21m 11s');
-    expect(formatExecutiveDuration(185)).toBe('3m 05s');
-    expect(formatExecutiveDuration(12.4)).toBe('12.40s');
+    expect(formatExecutiveDuration(1271.03)).toBe('21.2 min');
+    expect(formatExecutiveDuration(185)).toBe('3.1 min');
+    expect(formatExecutiveDuration(45)).toBe('45 sec');
+    expect(formatExecutiveDuration(12.4)).toBe('12.4 sec');
 
     const summary = summarizeToolTracePlainEnglish({
       tool_name: 'compute_route',
@@ -259,7 +261,7 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
     });
     expect(summary).toContain('18.14 km');
     expect(summary).toContain('13 blocked segment(s)');
-    expect(summary).toContain('21m 11s drive');
+    expect(summary).toContain('21.2 min drive');
 
     const mineClearanceSummary = summarizeToolTracePlainEnglish({
       tool_name: 'dispatch_corridor_clearance',
@@ -267,7 +269,7 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
       result_summary: 'signals=4, dms=2, saved_s=95.0',
     });
     expect(mineClearanceSummary).toBe(
-      'Cleared 4 haulage ramp checkpoint(s) and 2 pit dispatch signboard(s) (~1m 35s saved)'
+      'Cleared 4 haulage ramp checkpoint(s) and 2 pit dispatch signboard(s) (~1.6 min saved)'
     );
 
     const dubaiClearanceSummary = summarizeToolTracePlainEnglish({
@@ -276,7 +278,7 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
       result_summary: 'signals=12, dms=5, saved_s=214.0',
     });
     expect(dubaiClearanceSummary).toBe(
-      'Cleared 12 traffic signal(s) and 5 highway sign(s) (~3m 34s saved)'
+      'Cleared 12 traffic signal(s) and 5 highway sign(s) (~3.6 min saved)'
     );
 
     const html = buildAuditReportPrintHtml({
@@ -292,7 +294,7 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
       ],
     });
     expect(html).toContain('Verified AI Action Log');
-    expect(html).toContain('Calculated 18.14 km ground rescue route avoiding 13 blocked segment(s) (21m 11s drive)');
+    expect(html).toContain('Calculated 18.14 km ground rescue route avoiding 13 blocked segment(s) (21.2 min drive)');
   });
 
   it('uses mine-specific clearance labels for mine-crisis, preserves Dubai/Teesta signal labels, and includes simulated-data disclosure', () => {

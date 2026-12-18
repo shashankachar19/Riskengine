@@ -79,14 +79,14 @@ function TopographicalBackground() {
           strokeWidth="1.2"
         />
 
-        {/* Contour Height Markers */}
-        <text x="180" y="270" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">ELEV +1,240M</text>
-        <text x="880" y="230" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">ELEV +1,180M</text>
-        <text x="620" y="480" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">CONTOUR 950M</text>
-        <text x="1350" y="400" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">BENCH REF // 04</text>
+        {/* Subtle Zone Tags */}
+        <text x="180" y="270" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">ZONE 1</text>
+        <text x="880" y="230" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">SAFE CORRIDOR</text>
+        <text x="620" y="480" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">RESCUE ROUTE</text>
+        <text x="1350" y="400" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">SECTOR 4</text>
       </svg>
 
-      {/* Rotating High-Tech Geological Radar in Top-Right Corner */}
+      {/* Rotating Topographical Radar in Top-Right Corner */}
       <div className="absolute top-12 right-12 w-64 h-64 rounded-full border border-[var(--re-radar-ring)] pointer-events-none opacity-45">
         <div className="absolute inset-4 rounded-full border border-dashed border-[var(--re-radar-ring)]" />
         <div className="absolute inset-16 rounded-full border border-[var(--re-border-subtle)]" />
@@ -95,13 +95,13 @@ function TopographicalBackground() {
         </div>
       </div>
 
-      {/* Technical Coordinate Stamps in Corners */}
+      {/* Clear Platform Badges in Corners */}
       <div className="absolute top-6 left-8 font-mono text-[10px] text-[var(--re-ink-subtle)] font-bold tracking-widest uppercase flex items-center gap-2">
         <span className="w-2 h-2 rounded-full bg-[var(--re-accent)] animate-pulse" />
-        <span>SYSTEM // RISKENGINE CRISIS OS v2.4</span>
+        <span>AI EMERGENCY DISPATCH PLATFORM</span>
       </div>
       <div className="absolute bottom-6 right-8 font-mono text-[10px] text-[var(--re-ink-subtle)] font-bold tracking-widest uppercase">
-        REAL-TIME TELEMETRY // SAFETY GATE HITL-409 READY
+        HUMAN APPROVAL REQUIRED BEFORE EVERY DISPATCH
       </div>
     </div>
   );
@@ -135,10 +135,10 @@ export default function WelcomeModal() {
   if (missionStarted) return null;
 
   const bootMessages = [
-    'CALIBRATING GEOSPATIAL TELEMETRY...',
-    'SYNCING AUTONOMOUS AGENT ORCHESTRATOR...',
-    'LOADING HIGH-RESOLUTION CORRIDOR TILES...',
-    'INITIALIZING DIGITAL TWIN OPERATIONS CONSOLE...',
+    'Loading crisis map and road network...',
+    'Connecting AI planning assistants...',
+    'Checking safety rules and emergency vehicles...',
+    'Opening Command Center...',
   ];
 
   const handleLaunch = () => {
@@ -197,10 +197,10 @@ export default function WelcomeModal() {
               <div className="absolute -inset-2.5 rounded-full border border-dashed border-[var(--re-accent)]/45 animate-[spin_8s_linear_infinite_reverse]" />
             </div>
 
-            <h2 className="text-xl font-black tracking-widest text-[var(--re-ink)] uppercase mb-1.5">
-              INITIALIZING COMMAND CENTER...
+            <h2 className="text-xl font-black tracking-wide text-[var(--re-ink)] uppercase mb-1.5">
+              Opening Command Center...
             </h2>
-            <p className="text-xs font-mono font-bold text-[var(--re-accent-text)] uppercase tracking-widest mb-4 h-5">
+            <p className="text-xs font-mono font-bold text-[var(--re-accent-text)] tracking-wide mb-4 h-5">
               {bootMessages[bootStep]}
             </p>
 
@@ -212,12 +212,12 @@ export default function WelcomeModal() {
             <div className="mt-4 flex items-center gap-4 text-[11px] font-mono text-[var(--re-ink-subtle)] font-bold uppercase tracking-wider">
               <span className="flex items-center gap-1.5 text-[var(--re-ink-muted)]">
                 <Radio className="w-3.5 h-3.5 text-[var(--re-accent-text)] animate-pulse" />
-                SENSORS: ACTIVE
+                Sensors Ready
               </span>
               <span>•</span>
               <span className="flex items-center gap-1.5 text-[var(--re-ink-muted)]">
                 <Cpu className="w-3.5 h-3.5 text-[var(--re-accent-text)] animate-pulse" />
-                AGENTS: READY
+                AI Planner Ready
               </span>
             </div>
 
@@ -240,14 +240,14 @@ export default function WelcomeModal() {
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-[var(--re-ink)] uppercase">
                   RISK<span className="text-[var(--re-accent-text)]">ENGINE.</span>
                 </h1>
-                <span className="text-[10px] font-mono font-black tracking-widest uppercase re-pill-neutral px-2 py-0.5 rounded-lg border">
-                  CRISIS COMMAND PLATFORM
+                <span className="text-[10px] font-mono font-black tracking-wider uppercase re-pill-neutral px-2 py-0.5 rounded-lg border">
+                  Emergency Dispatch
                 </span>
               </div>
-              <p className="text-[11px] font-medium text-[var(--re-ink-muted)] max-w-2xl leading-tight">
-                Autonomous 7-agent crisis orchestration. Select an operational theatre below.{' '}
-                <span className="text-[var(--re-ink-subtle)] font-mono text-[10px]">
-                  (Simulated Telemetry &amp; Agency Broadcasts)
+              <p className="text-[12px] font-medium text-[var(--re-ink-muted)] max-w-2xl leading-snug">
+                AI emergency dispatch and live rerouting with human approval. Choose a crisis scenario to test.{' '}
+                <span className="text-[var(--re-ink-subtle)] text-[11px] font-normal">
+                  (Simulated demo data &amp; agency alerts)
                 </span>
               </p>
               {!isCheckingBackend && engineMode === 'offline' && (
@@ -354,18 +354,14 @@ export default function WelcomeModal() {
                               {scenario.hazardType}
                             </span>
                           </div>
-                          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[var(--re-border-subtle)] text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
+                          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--re-border-subtle)] text-[11px] font-mono font-bold text-[var(--re-ink-muted)]">
                             <div>
-                              <div className="text-[8px] uppercase text-[var(--re-ink-subtle)]">Exposure</div>
-                              <div className="text-[var(--re-ink)]">{scenario.impactReport.exposedWorkers}/{scenario.impactReport.totalWorkers} Crew</div>
+                              <div className="text-[9px] uppercase text-[var(--re-ink-subtle)]">People on Site</div>
+                              <div className="text-[var(--re-ink)]">{scenario.impactReport.totalWorkers} Crew on Site</div>
                             </div>
                             <div>
-                              <div className="text-[8px] uppercase text-[var(--re-ink-subtle)]">Depth</div>
-                              <div className="text-[var(--re-ink)]">-32m Creek</div>
-                            </div>
-                            <div>
-                              <div className="text-[8px] uppercase text-[var(--re-ink-subtle)]">Coords</div>
-                              <div className="text-[var(--re-ink)]">{scenario.location.lat.toFixed(2)}°N</div>
+                              <div className="text-[9px] uppercase text-[var(--re-ink-subtle)]">Facility</div>
+                              <div className="text-[var(--re-ink)]">Tunnel Depth: 32m</div>
                             </div>
                           </div>
                         </div>
@@ -373,8 +369,11 @@ export default function WelcomeModal() {
                     ) : (
                       <>
                         <div>
-                          {/* Risk Level Badge */}
+                          {/* Risk & Capability Badge */}
                           <div className="flex flex-wrap items-center gap-1.5 mb-1 pr-6">
+                            <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border border-[var(--re-dark-border)] tracking-wider">
+                              {scenario.badge}
+                            </span>
                             <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
@@ -387,9 +386,6 @@ export default function WelcomeModal() {
                               />
                               {scenario.riskLevel} RISK
                             </span>
-                            <span className="text-[9px] font-mono text-[var(--re-ink-subtle)] font-bold uppercase">
-                              {scenario.location.type.split(' ')[0]}
-                            </span>
                           </div>
 
                           {/* Title & Location */}
@@ -399,7 +395,7 @@ export default function WelcomeModal() {
                             </h3>
                             <span className="inline-flex items-center gap-0.5 text-[10px] text-[var(--re-ink-muted)] font-medium shrink-0">
                               <MapPin className="w-2.5 h-2.5 text-[var(--re-ink-subtle)]" />
-                              {scenario.location.district.split(' ')[0]}
+                              {scenario.location.district}
                             </span>
                           </div>
 
@@ -419,10 +415,12 @@ export default function WelcomeModal() {
 
                         {/* Card Footer */}
                         <div className="mt-1.5 pt-1 border-t border-[var(--re-border-subtle)] flex items-center justify-between text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
-                          <span>{scenario.location.lat.toFixed(2)}°N {scenario.location.lng.toFixed(2)}°E</span>
+                          <span>{scenario.location.district}</span>
                           <span className="flex items-center gap-1 text-[var(--re-ink-strong)]">
                             <Users className="w-3 h-3 text-[var(--re-ink-subtle)]" />
-                            {scenario.impactReport.totalWorkers} Personnel
+                            {scenario.id === 'mine-crisis'
+                              ? `${scenario.impactReport.totalWorkers} Workers on Site`
+                              : `${scenario.impactReport.totalWorkers} Staff on Site`}
                           </span>
                         </div>
                       </>
@@ -435,21 +433,24 @@ export default function WelcomeModal() {
             {/* Pinned Single-Row Footer */}
             <div className="shrink-0 flex items-center justify-between gap-3 pt-2.5 border-t border-[var(--re-border)] bg-transparent">
               <div className="text-xs text-[var(--re-ink-muted)] font-medium truncate">
-                Active Selection:{' '}
-                <strong className="text-[var(--re-ink)] font-bold uppercase">{selectedScenario.name}</strong>{' '}
-                <span className="text-[var(--re-ink-subtle)] hidden sm:inline">({selectedScenario.location.district})</span>
+                <strong className="text-[var(--re-ink)] font-bold">
+                  Human Approval Required Before Every Dispatch
+                </strong>
+                <span className="text-[var(--re-ink-subtle)] hidden sm:inline">
+                  {' '}· Selected: {selectedScenario.name}
+                </span>
               </div>
 
               <button
                 type="button"
                 data-testid="launch-simulation-btn"
                 onClick={handleLaunch}
-                className="px-5 py-2 re-btn-accent font-mono text-xs tracking-wider font-black uppercase rounded-xl shadow-[0_8px_22px_var(--re-accent-glow)] transition-all duration-200 flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 relative overflow-hidden group cursor-pointer shrink-0 whitespace-nowrap"
+                className="px-5 py-2 re-btn-accent font-sans text-xs tracking-wide font-black rounded-xl shadow-[0_8px_22px_var(--re-accent-glow)] transition-all duration-200 flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 relative overflow-hidden group cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <div className="absolute inset-0 w-1/2 h-full bg-white/20 skew-x-12 -translate-x-full group-hover:animate-[shimmer-sweep_1.5s_infinite]" />
 
-                <Play className="w-3.5 h-3.5 fill-currentColor" />
-                <span>[ LAUNCH COMMAND CENTER ]</span>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Launch Command Center</span>
                 <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

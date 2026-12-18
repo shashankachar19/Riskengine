@@ -1,5 +1,6 @@
 import type { LiveSessionState, ScenarioConfig } from '../scenarios/types';
 import type { FleetUnitState } from '../types/protocol';
+import { formatDurationHuman } from './plainEnglish';
 
 const DEFAULT_EXPOSED_CREW: Record<string, number> = {
   'dubai-metro-blue': 14,
@@ -129,11 +130,12 @@ export function getLiveHudCopy(params: {
   if (step === 1 && telemetry) {
     const exposed = telemetry.exposedWorkersCount;
     return {
-      bottomNavText: `CRITICAL ALERT: ${telemetry.sensorId} at ${telemetry.readingValue} ${telemetry.unit}. ${exposed} personnel exposed in ${telemetry.sectorId}.`,
+      bottomNavText: `Crisis active: ${exposed} personnel in ${telemetry.sectorId} need rescue.`,
       guidedTooltip: baseTooltip
         ? {
             ...baseTooltip,
-            text: `${telemetry.sensorId} breached at ${telemetry.readingValue} ${telemetry.unit} in ${telemetry.sectorId}. ${exposed} workers at risk.`,
+            title: baseTooltip.title,
+            text: `Alert reading: ${telemetry.readingValue} ${telemetry.unit}. ${exposed} crew members need evacuation.`,
           }
         : undefined,
     };
@@ -141,7 +143,7 @@ export function getLiveHudCopy(params: {
 
   if (step === 2) {
     return {
-      bottomNavText: `EVACUATION IN PROGRESS. ${scenario.map.primaryResponder.label} deployed via ${primaryCorridor}.`,
+      bottomNavText: `${scenario.map.primaryResponder.label} dispatched via ${primaryCorridor}.`,
       guidedTooltip: baseTooltip,
     };
   }
@@ -149,14 +151,19 @@ export function getLiveHudCopy(params: {
   if (step === 3) {
     const stuckSuffix =
       stuckUnits.length > 0
-        ? ` · Unavailable: ${stuckUnits.map((u) => u.unit_id).join(', ')}`
+        ? ` (Unavailable: ${stuckUnits.map((u) => u.unit_id).join(', ')})`
+        : '';
+    const altEta =
+      liveSession.liveAlternateEtaSeconds !== null
+        ? ` (${formatDurationHuman(liveSession.liveAlternateEtaSeconds)} drive)`
         : '';
     return {
-      bottomNavText: liveSession.liveProposal?.proposal_summary || stepConfig.navText,
+      bottomNavText: `${activeResponderLabel} ready via ${alternateCorridor}${altEta} — waiting for your approval.`,
       guidedTooltip: baseTooltip
         ? {
             ...baseTooltip,
-            text: `${primaryCorridor} obstructed${stuckSuffix}. Proposed: ${activeResponderLabel} via ${alternateCorridor}.`,
+            title: 'Road Blocked — Approval Needed',
+            text: `${primaryCorridor} blocked${stuckSuffix}. AI proposes ${activeResponderLabel} via ${alternateCorridor}.`,
           }
         : undefined,
     };
@@ -170,13 +177,13 @@ export function getLiveHudCopy(params: {
       liveSession.liveContingencyType === 'aerial_fallback';
     const isStaging = liveSession.liveContingencyType === 'staging_extraction';
     const resolvedTitle = isAerial
-      ? 'Aerial Hoist Active'
+      ? 'Air Rescue Active'
       : isStaging
-        ? 'Surface Staging Active'
-        : baseTooltip?.title || 'Replan Executed';
+        ? 'Backup Staging Active'
+        : baseTooltip?.title || 'Rescue Dispatched';
 
     return {
-      bottomNavText: `REPLAN SUCCESSFUL. ${activeResponderLabel} routed via ${alternateCorridor}. ${workersCount} crew extracted.`,
+      bottomNavText: `Mission Complete: ${activeResponderLabel} routed via ${alternateCorridor}. All ${workersCount} crew safe.`,
       guidedTooltip: baseTooltip
         ? {
             ...baseTooltip,

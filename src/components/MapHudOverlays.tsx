@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Gauge,
+  Map as MapIcon,
   MapPin,
   Maximize2,
   Megaphone,
@@ -19,6 +22,7 @@ import { useSimulation } from '../store/SimContext';
 import type { CitizenHazardType } from '../types/protocol';
 import { getDefaultChannelForSite } from '../utils/citizenFeedAdapter';
 import { getLiveHudCopy } from '../utils/liveBannerCopy';
+import { getLocationHeaderLabel } from '../utils/plainEnglish';
 import { getMarkerSvgHtml } from './icons/SvgIcons';
 
 export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
@@ -46,8 +50,8 @@ export function SlopeDisplacementPanel({
 
   const title = panel?.title || 'Slope Displacement';
   const sensorId = liveTelemetry
-    ? `${liveTelemetry.sensorId} — LIVE FEED`
-    : panel?.sensorId || 'GEO-SENSOR 402 — LIVE FEED';
+    ? `${liveTelemetry.sensorId} — Live`
+    : panel?.sensorId || 'Pit Sensor';
   const readings = panel?.readings || [
     {
       offsetMin: 6,
@@ -79,7 +83,7 @@ export function SlopeDisplacementPanel({
     },
   ];
   const footer = liveTelemetry
-    ? `${liveTelemetry.severity.toUpperCase()} THRESHOLD BREACH — SECTOR ${liveTelemetry.sectorId} (${liveTelemetry.exposedWorkersCount} CREW)`
+    ? `${liveTelemetry.severity === 'critical' || liveTelemetry.severity === 'extreme' ? 'Critical alert' : 'Warning alert'} in ${liveTelemetry.sectorId} (${liveTelemetry.exposedWorkersCount} crew exposed)`
     : panel?.footer || 'Threshold exceeded — Evacuation triggered';
   const latestReading = liveTelemetry
     ? `${liveTelemetry.readingValue} ${liveTelemetry.unit}`
@@ -182,10 +186,10 @@ export function SlopeDisplacementPanel({
       </div>
 
       <div className="px-2.5 py-1.5 font-sans">
-        <div className="text-[9px] font-bold text-[var(--re-ink-muted)] uppercase tracking-wider mb-1 flex items-center justify-between gap-1">
-          <span className="truncate">{sensorId.toUpperCase()}</span>
-          <span className="text-[9px] font-mono re-pill-accent px-1 py-0.2 rounded border font-black shrink-0">
-            SYNCED
+        <div className="text-[9px] font-bold text-[var(--re-ink-muted)] tracking-wide mb-1 flex items-center justify-between gap-1">
+          <span className="truncate">{sensorId}</span>
+          <span className="text-[9px] font-mono re-pill-accent px-1.5 py-0.2 rounded border font-bold shrink-0">
+            Live
           </span>
         </div>
 
@@ -241,6 +245,69 @@ export interface MapHudOverlaysProps {
   playbackSpeed: PlaybackSpeed;
   onSetPlaybackSpeed: (speed: PlaybackSpeed) => void;
   pickPinLabel?: string;
+  viewMode?: '2d' | '3d';
+}
+
+/** Compact collapsible Dune Map Legend card showing 4 clear visual route/hazard keys. */
+export function MapLegendCard({
+  isOpen,
+  onToggle,
+}: {
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div
+      data-testid="map-legend-card"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      className="absolute top-[82px] right-2.5 z-[1000] pointer-events-auto select-none bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md border border-[var(--re-map-hud-border)] rounded-xl shadow-lg overflow-hidden"
+    >
+      <button
+        type="button"
+        data-testid="map-legend-toggle-btn"
+        aria-expanded={isOpen}
+        onClick={onToggle}
+        className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider hover:bg-white/5 transition-colors cursor-pointer"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <MapIcon className="w-3 h-3 text-[#CC9E4C] shrink-0" />
+          <span>Legend</span>
+        </span>
+        {isOpen ? (
+          <ChevronUp className="w-3 h-3 text-[#E0D0B6] shrink-0" />
+        ) : (
+          <ChevronDown className="w-3 h-3 text-[#E0D0B6] shrink-0" />
+        )}
+      </button>
+
+      {isOpen && (
+        <div className="px-2.5 pb-2 pt-1 border-t border-[var(--re-map-hud-border)]/70 space-y-1.5 text-[10px] font-sans font-semibold text-[#F6EFE2] w-[192px]">
+          <div className="flex items-center gap-2">
+            <span className="w-5 h-1 rounded-full bg-[#CC9E4C] shrink-0" />
+            <span>Active Rescue Route</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-5 border-t-2 border-dashed border-[#6B2717] shrink-0" />
+            <span>Blocked Road or Hazard</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-[#6B2717] bg-[#6B2717]/35 shrink-0 mx-0.5" />
+            <span>Alert / Danger Zone</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className="w-5 flex items-center justify-center shrink-0"
+              dangerouslySetInnerHTML={{
+                __html: getMarkerSvgHtml('ambulance', '#CC9E4C', 14),
+              }}
+            />
+            <span>Assigned Rescue Unit</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -257,6 +324,7 @@ export default function MapHudOverlays({
   playbackSpeed,
   onSetPlaybackSpeed,
   pickPinLabel = 'Pick Pin on Map',
+  viewMode = '2d',
 }: MapHudOverlaysProps) {
   const {
     state,
@@ -279,6 +347,7 @@ export default function MapHudOverlays({
     getDefaultChannelForSite(activeScenario.id)
   );
   const [hazardType, setHazardType] = useState<CitizenHazardType>('vehicle_obstruction');
+  const [isLegendOpen, setIsLegendOpen] = useState(true);
 
   useEffect(() => {
     onSetCitizenPopoverOpen(false);
@@ -355,13 +424,16 @@ export default function MapHudOverlays({
     liveSession,
   });
   const showInjectButton = isLive && missionStarted && state.step < 4;
+  const locationHeader = getLocationHeaderLabel(activeScenario.id, viewMode);
 
   return (
     <>
-      {/* Top Left Telemetry Pill */}
-      <div className="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold tracking-wider text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none">
-        SYS.COORD // {activeScenario.location.lat.toFixed(4)}°N{' '}
-        {activeScenario.location.lng.toFixed(4)}°E
+      {/* Top Left Location Header Pill */}
+      <div
+        data-testid="map-location-header"
+        className="absolute top-2.5 left-2.5 text-[11px] font-sans font-bold tracking-wide text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none"
+      >
+        {locationHeader}
       </div>
 
       {/* Contextual Top-Left Controls (2D Basemap Toggle or 3D Camera Presets) */}
@@ -449,8 +521,8 @@ export default function MapHudOverlays({
               <span className="px-1.5 py-0.5 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-mono font-black uppercase tracking-wider shrink-0">
                 {effectiveChannel}
               </span>
-              <span className="text-[11px] font-black uppercase tracking-wide truncate">
-                Field Obstruction Report
+              <span className="text-[11px] font-black tracking-wide truncate">
+                Report Road Hazard
               </span>
             </div>
             <button
@@ -463,6 +535,10 @@ export default function MapHudOverlays({
             </button>
           </div>
 
+          <p className="text-[10.5px] font-sans text-[#5C422E] leading-snug">
+            Submit a field or public report — AI verifies credibility before rerouting.
+          </p>
+
           <div className="flex items-center gap-1.5 text-[10px] font-mono">
             <button
               type="button"
@@ -471,7 +547,7 @@ export default function MapHudOverlays({
               className="flex-1 px-2 py-1 rounded-lg bg-[#EFE4D0] hover:bg-[#E8D8BC] border border-[#8B9EA5]/60 font-bold text-[#442C1B] flex items-center justify-center gap-1 cursor-pointer"
             >
               <Crosshair className="w-3 h-3 text-[#7A5412]" />
-              <span>Snap Active Route</span>
+              <span>Pin Active Route</span>
             </button>
             <button
               type="button"
@@ -488,12 +564,9 @@ export default function MapHudOverlays({
           </div>
 
           {liveSession.pendingCitizenCoord && (
-            <div className="px-2 py-1 rounded-lg bg-[#EFE4D0] border border-[#CC9E4C]/70 text-[10px] font-mono font-bold text-[#442C1B] flex items-center justify-between">
-              <span>
-                PIN: {liveSession.pendingCitizenCoord[0].toFixed(5)}°N,{' '}
-                {liveSession.pendingCitizenCoord[1].toFixed(5)}°E
-              </span>
-              <span>RADIUS: {citizenRadiusM}m</span>
+            <div className="px-2 py-1 rounded-lg bg-[#EFE4D0] border border-[#CC9E4C]/70 text-[10px] font-sans font-bold text-[#442C1B] flex items-center justify-between">
+              <span>Selected Road Pin</span>
+              <span>Impact Radius: {citizenRadiusM}m</span>
             </div>
           )}
 
@@ -561,9 +634,9 @@ export default function MapHudOverlays({
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold text-[#465B63] uppercase">
+            <span className="inline-flex items-center gap-1 text-[9.5px] font-sans font-bold text-[#465B63]">
               <ShieldCheck className="w-3 h-3 text-[#7A5412]" />
-              PII Firewall Enforced
+              Personal Info Auto-Hidden
             </span>
             <button
               type="submit"
@@ -619,10 +692,16 @@ export default function MapHudOverlays({
 
       <div
         data-testid="map-district-badge"
-        className="absolute top-2.5 right-2.5 text-[11px] font-mono font-bold tracking-wider text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none max-w-[62%] whitespace-nowrap truncate"
+        className="absolute top-2.5 right-2.5 text-[11px] font-sans font-bold tracking-wide text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none max-w-[62%] whitespace-nowrap truncate"
       >
-        {activeScenario.badge} // {activeScenario.location.district.toUpperCase()}
+        {activeScenario.badge} · {activeScenario.location.district}
       </div>
+
+      {/* Compact Collapsible Map Legend Card */}
+      <MapLegendCard
+        isOpen={isLegendOpen}
+        onToggle={() => setIsLegendOpen((prev) => !prev)}
+      />
 
       {/* Presentation Vehicle Animation Playback Controls (Visual speed only; telemetry ETAs stay intact) */}
       <div

@@ -3,6 +3,7 @@ import { useSimulation } from '../store/SimContext';
 import { getMarkerSvgHtml, type MarkerIconType } from './icons/SvgIcons';
 import { closestPointIndexOnPolyline } from '../utils/geo';
 import { resolveLiveResponderState } from '../utils/liveBannerCopy';
+import { formatPublicAlertZoneLabel } from '../utils/plainEnglish';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -1844,8 +1845,9 @@ export default function GISMap() {
       (state.step >= 4 || liveSession.backendStatus === 'RESOLVED')
     ) {
       const clearance = liveSession.corridorClearance;
-      for (const sec of clearance.lac_sectors) {
+      clearance.lac_sectors.forEach((sec, idx) => {
         const centerLatLng: [number, number] = [sec.center_coord[1], sec.center_coord[0]];
+        const zoneLabel = formatPublicAlertZoneLabel(idx);
         L.circle(centerLatLng, {
           radius: Math.max(260, Math.min(sec.radius_m, 1100)),
           color: '#8B9EA5',
@@ -1858,13 +1860,13 @@ export default function GISMap() {
         }).addTo(routeLayers);
 
         const lacBadgeHtml = `
-          <div data-testid="map-lac-sector-badge" style="pointer-events:none;background:rgba(68,44,27,0.92);color:#F6EFE2;border:1.5px solid #8B9EA5;padding:1.5px 6px;border-radius:6px;font-size:9px;font-weight:900;letter-spacing:0.5px;font-family:monospace;white-space:nowrap;box-shadow:0 2px 8px rgba(68,44,27,0.3)">
-            ${escapeHtmlAttr(sec.lac_code)}
+          <div data-testid="map-lac-sector-badge" style="pointer-events:none;background:rgba(68,44,27,0.92);color:#F6EFE2;border:1.5px solid #8B9EA5;padding:1.5px 6px;border-radius:6px;font-size:9px;font-weight:900;letter-spacing:0.3px;font-family:sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(68,44,27,0.3)">
+            ${escapeHtmlAttr(zoneLabel)}
           </div>
         `;
         L.marker(centerLatLng, {
           interactive: false,
-          icon: createIcon(lacBadgeHtml, [92, 22]),
+          icon: createIcon(lacBadgeHtml, [112, 22]),
         }).addTo(routeLayers);
 
         const jLatLng: [number, number] = [sec.junction_coord[1], sec.junction_coord[0]];
@@ -1882,13 +1884,13 @@ export default function GISMap() {
           .addTo(layers)
           .bindTooltip(
             `<div style="font-family:'Outfit',sans-serif;width:228px;white-space:normal">
-              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(sec.lac_code)} // ${escapeHtmlAttr(sec.sector_name)}</div>
-              <div style="font-size:10px;font-weight:700;color:#F6EFE2;margin:3px 0">Signal &amp; Corridor Clearance Active</div>
+              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(zoneLabel)} · ${escapeHtmlAttr(sec.sector_name)}</div>
+              <div style="font-size:10px;font-weight:700;color:#F6EFE2;margin:3px 0">Corridor Traffic &amp; Public Alerts Active</div>
               ${channelListHtml}
             </div>`,
             { ...tooltipOpts }
           );
-      }
+      });
     }
 
     const backupTitle =
