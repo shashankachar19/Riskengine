@@ -74,19 +74,24 @@ Full results & Cost-per-Task model: [docs/riskbench_report.md](docs/riskbench_re
 
 ## Local Quickstart & 24/7 Cloud Hosting
 
-### Local Development
-1. Copy `.env.example` to `.env` (defaults to offline `LLM_PROVIDER=mock` + SQLite; set `LLM_PROVIDER=ollama` or `cloud` as needed).
-2. **Backend (Python 3.12+ / 3.14):**
+### Local Development (`dev:local` Unified Port `:8000`)
+1. Copy `.env.example` to `.env` (defaults to Profile A local Ollama `hermes3:8b`, or set Profile B `LLM_PROVIDER=gemini` with API keys / `LLM_PROVIDER=mock` offline).
+2. **One-Step Launch (Recommended — runs migrations, FastAPI `:8000`, and Vite `:5173`):**
+   ```powershell
+   .\scripts\start-dev.ps1
+   ```
+   Optional LLM override: `.\scripts\start-dev.ps1 -LlmProvider mock` (or `ollama` / `gemini`).
+3. **Or run Backend & Frontend manually (Python 3.12+ / 3.14 & Node 18+):**
    ```powershell
    backend\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head
-   backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+   backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
    ```
-   Optional PostgreSQL (`docker-compose.yml`): `docker compose up -d`.
-3. **Frontend (Node 18+):**
+   In a second terminal:
    ```powershell
    npm install
    npm run dev
    ```
+   Optional PostgreSQL (`docker-compose.yml`): `docker compose up -d`.
 4. **Offline Verification Gates:**
    ```powershell
    backend\.venv\Scripts\python.exe -m backend.evals.run_riskbench

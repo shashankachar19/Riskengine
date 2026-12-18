@@ -1,4 +1,4 @@
-import React, {
+import {
   createContext,
   useCallback,
   useContext,
@@ -56,12 +56,15 @@ export type EngineMode = 'live' | 'offline';
 type WorkflowPhase = 'idle' | 'triggered' | 'hazard_active' | 'resolved';
 
 const DEMO_TENANT_ID = 'tenant-riskengine-live';
+const BACKEND_OFFLINE_MESSAGE = 'Backend Offline — Start FastAPI on :8000';
 
 interface SimContextType {
   state: SimulationState;
   activeScenario: ScenarioConfig;
   missionStarted: boolean;
   engineMode: EngineMode;
+  isCheckingBackend: boolean;
+  retryBackendConnection: () => Promise<boolean>;
   llmProvider: LlmProvider | null;
   authRole: AuthRole;
   liveSession: LiveSessionState;
@@ -101,26 +104,14 @@ interface SimContextType {
   resetSimulation: () => void;
   goToStep: (step: number) => void;
   nextStep: () => void;
-  approveAndResolve: () => void;
   visibleLogs: LogEntry[];
-  closePlanPanel: () => void;
   openApprovalModal: () => void;
   closeApprovalModal: () => void;
   openImpactReport: () => void;
   closeImpactReport: () => void;
-  pendingStep: number | null;
-  setPendingStep: (step: number | null) => void;
-  executePendingStep: () => void;
 }
 
 const SimContext = createContext<SimContextType | undefined>(undefined);
-
-function isForcedOfflineMode(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  return new URLSearchParams(window.location.search).get('demo') === 'offline';
-}
 
 function formatClockTime(isoOrUndefined?: string): string {
   const date = isoOrUndefined ? new Date(isoOrUndefined) : new Date();
@@ -208,36 +199,22 @@ function createInitialLiveSession(siteId: string): LiveSessionState {
   };
 }
 
-function createInitialState(
-  scenario: ScenarioConfig,
-  liveBaselineMode = false
-): SimulationState {
+function createInitialState(scenario: ScenarioConfig): SimulationState {
   return {
     step: 0,
     isProcessing: false,
     processingMessage: '',
     siteStatus: scenario.steps[0].siteStatus,
     statusLabel: scenario.steps[0].statusLabel,
-    visibleLogs: liveBaselineMode
-      ? scenario.logs
-          .filter((l) => l.step === 0)
-          .slice(0, 1)
-          .map((l) => ({
-            ...l,
-            timestamp: formatClockTime(),
-            kind: 'system',
-          }))
-      : scenario.logs
-          .filter((l) => l.step === 0)
-          .map((l, idx) => ({
-            ...l,
-            timestamp: new Date(Date.now() + idx * 1000).toLocaleTimeString(
-              'en-GB',
-              { hour12: false }
-            ),
-          })),
+    visibleLogs: scenario.logs
+      .filter((l) => l.step === 0)
+      .slice(0, 1)
+      .map((l) => ({
+        ...l,
+        timestamp: formatClockTime(),
+        kind: 'system',
+      })),
     resources: scenario.resources,
-    showPlanPanel: false,
     showApprovalModal: false,
     showImpactReport: false,
   };
@@ -266,11 +243,10 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const activeScenarioRef = useRef<ScenarioConfig>(dubaiScenario);
   activeScenarioRef.current = activeScenario;
 
-  const [engineMode, setEngineMode] = useState<EngineMode>(() =>
-    isForcedOfflineMode() ? 'offline' : 'offline'
-  );
+  const [engineMode, setEngineMode] = useState<EngineMode>('offline');
   const engineModeRef = useRef<EngineMode>(engineMode);
   engineModeRef.current = engineMode;
+  const [isCheckingBackend, setIsCheckingBackend] = useState<boolean>(true);
 
   const [llmProvider, setLlmProvider] = useState<LlmProvider | null>(null);
   const [authRole, setAuthRole] = useState<AuthRole>('COMMANDER');
@@ -291,7 +267,6 @@ export function SimProvider({ children }: { children: ReactNode }) {
   liveSessionRef.current = liveSession;
 
   const [missionStarted, setMissionStarted] = useState(false);
-  const [pendingStep, setPendingStep] = useState<number | null>(null);
   const [rbacBanner, setRbacBanner] = useState<string | null>(null);
   const [connectionErrorBanner, setConnectionErrorBanner] = useState<string | null>(
     null
@@ -679,7 +654,6 @@ export function SimProvider({ children }: { children: ReactNode }) {
             statusLabel: isHazardActive
               ? currentScenario.steps[3].statusLabel
               : currentScenario.steps[1].statusLabel,
-            showPlanPanel: !isHazardActive ? true : prev.showPlanPanel,
             showApprovalModal: isHazardActive ? true : prev.showApprovalModal,
             visibleLogs: [
               ...prev.visibleLogs,
@@ -895,40 +869,61 @@ export function SimProvider({ children }: { children: ReactNode }) {
     [applyProtocolEvent]
   );
 
-  // Detect live FastAPI backend cleanly (honors ?demo=offline andStrictMode unmount)
-  useEffect(() => {
-    if (isForcedOfflineMode()) {
-      setEngineMode('offline');
-      engineModeRef.current = 'offline';
-      setLlmProvider(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    const detect = async () => {
+  const probeBackendHealth = useCallback(
+    async (signal?: AbortSignal): Promise<boolean> => {
       try {
-        const health = await checkHealth(controller.signal);
-        if (controller.signal.aborted) {
-          return;
+        const health = await checkHealth(signal);
+        if (signal?.aborted) {
+          return false;
         }
         setEngineMode('live');
         engineModeRef.current = 'live';
         setLlmProvider(health.llm_provider);
+        setIsCheckingBackend(false);
+        setConnectionErrorBanner((prev) =>
+          prev === BACKEND_OFFLINE_MESSAGE ? null : prev
+        );
+        return true;
       } catch {
-        if (controller.signal.aborted) {
-          return;
+        if (signal?.aborted) {
+          return false;
         }
         setEngineMode('offline');
         engineModeRef.current = 'offline';
         setLlmProvider(null);
+        setIsCheckingBackend(false);
+        setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+        return false;
       }
-    };
+    },
+    []
+  );
 
-    void detect();
+  const retryBackendConnection = useCallback(async (): Promise<boolean> => {
+    setIsCheckingBackend(true);
+    return probeBackendHealth();
+  }, [probeBackendHealth]);
+
+  // Continuously verify live FastAPI backend on :8000 (auto-recovers when uvicorn starts)
+  useEffect(() => {
+    const controller = new AbortController();
+    void probeBackendHealth(controller.signal);
+
+    if (engineMode === 'live') {
+      return () => {
+        controller.abort();
+      };
+    }
+
+    const pollId = setInterval(() => {
+      void probeBackendHealth(controller.signal);
+    }, 3000);
+
     return () => {
       controller.abort();
+      clearInterval(pollId);
     };
-  }, []);
+  }, [engineMode, probeBackendHealth]);
 
   // Initialize tenant JWT, backend incident, baseline graph route & WS stream
   useEffect(() => {
@@ -948,7 +943,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
     workflowPhaseRef.current = 'idle';
 
     const scenario = activeScenarioRef.current;
-    setState(createInitialState(scenario, true));
+    setState(createInitialState(scenario));
     setLiveSession(createInitialLiveSession(scenario.id));
     setRbacBanner(null);
     setConnectionErrorBanner(null);
@@ -1011,12 +1006,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted || sessionEpochRef.current !== myEpoch) {
           return;
         }
-        // Automatic graceful fallback if backend disappeared between health check and launch
         if (!(err instanceof RiskEngineApiError)) {
           setEngineMode('offline');
           engineModeRef.current = 'offline';
           setLlmProvider(null);
-          setState(createInitialState(scenario, false));
+          setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+          setState(createInitialState(scenario));
           return;
         }
         setConnectionErrorBanner(
@@ -1098,6 +1093,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setConnectionErrorBanner(null);
 
       if (engineModeRef.current !== 'live') {
+        setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+        void probeBackendHealth();
         return;
       }
       if (liveInitPromiseRef.current) {
@@ -1214,6 +1211,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
       mediaRef?: string;
     }) => {
       if (engineModeRef.current !== 'live') {
+        setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+        void probeBackendHealth();
         return;
       }
       if (liveInitPromiseRef.current) {
@@ -1357,6 +1356,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const injectLiveBlockage = useCallback(
     async (lat: number, lng: number, radiusM?: number, label?: string) => {
       if (engineModeRef.current !== 'live') {
+        setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+        void probeBackendHealth();
         return;
       }
       if (liveInitPromiseRef.current) {
@@ -1442,9 +1443,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const submitLiveHitlDecision = useCallback(
     async (decision: HitlDecisionType, commanderNote = '') => {
       if (engineModeRef.current !== 'live') {
-        if (decision === 'approve') {
-          void simulateProcessing(4);
-        }
+        setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+        void probeBackendHealth();
         return;
       }
       if (liveInitPromiseRef.current) {
@@ -1529,13 +1529,20 @@ export function SimProvider({ children }: { children: ReactNode }) {
         : scenarioOrId;
     setActiveScenario(nextScenario);
     activeScenarioRef.current = nextScenario;
-    setState(createInitialState(nextScenario, engineModeRef.current === 'live'));
+    setState(createInitialState(nextScenario));
     setLiveSession(createInitialLiveSession(nextScenario.id));
     setRbacBanner(null);
-    setConnectionErrorBanner(null);
+    setConnectionErrorBanner(
+      engineModeRef.current === 'offline' && !isCheckingBackend
+        ? BACKEND_OFFLINE_MESSAGE
+        : null
+    );
   };
 
   const startMission = () => {
+    if (engineModeRef.current !== 'live') {
+      void retryBackendConnection();
+    }
     setMissionStarted(true);
   };
 
@@ -1543,112 +1550,30 @@ export function SimProvider({ children }: { children: ReactNode }) {
     socketRef.current?.close();
     socketRef.current = null;
     setMissionStarted(false);
-    setState(createInitialState(activeScenarioRef.current, engineModeRef.current === 'live'));
+    setState(createInitialState(activeScenarioRef.current));
     setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
-    setPendingStep(null);
     setRbacBanner(null);
-    setConnectionErrorBanner(null);
+    setConnectionErrorBanner(
+      engineModeRef.current === 'offline' && !isCheckingBackend
+        ? BACKEND_OFFLINE_MESSAGE
+        : null
+    );
   };
 
   const resetSimulation = () => {
-    setPendingStep(null);
     setRbacBanner(null);
-    setConnectionErrorBanner(null);
-    setState(createInitialState(activeScenarioRef.current, engineModeRef.current === 'live'));
+    setConnectionErrorBanner(
+      engineModeRef.current === 'offline' && !isCheckingBackend
+        ? BACKEND_OFFLINE_MESSAGE
+        : null
+    );
+    setState(createInitialState(activeScenarioRef.current));
     setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
     if (engineModeRef.current === 'live') {
       setSessionNonce((n) => n + 1);
+    } else {
+      void retryBackendConnection();
     }
-  };
-
-  const executePendingStep = async () => {
-    if (pendingStep === null) {
-      return;
-    }
-    const targetStep = pendingStep;
-    setPendingStep(null);
-    goToStep(targetStep);
-  };
-
-  const simulateProcessing = async (targetStep: number) => {
-    const currentScenario = activeScenarioRef.current;
-    const stepConfig = currentScenario.steps[targetStep];
-    const phases = stepConfig?.processingPhases || [
-      { message: 'AI Processing...', duration: 2000 },
-    ];
-
-    for (const phase of phases) {
-      setState((prev) => ({
-        ...prev,
-        isProcessing: true,
-        processingMessage: phase.message,
-      }));
-      await new Promise((resolve) => setTimeout(resolve, phase.duration));
-    }
-
-    setState((prev) => {
-      const targetStepConfig = currentScenario.steps[targetStep];
-      const newState: SimulationState = {
-        ...prev,
-        step: targetStep,
-        isProcessing: false,
-        processingMessage: '',
-        siteStatus: targetStepConfig?.siteStatus || 'OPERATIONAL',
-        statusLabel: targetStepConfig?.statusLabel || 'ACTIVE',
-      };
-
-      const stepLogs = currentScenario.logs
-        .filter((l) => l.step === targetStep)
-        .map((l, idx) => ({
-          ...l,
-          timestamp: new Date(Date.now() + idx * 1000).toLocaleTimeString(
-            'en-GB',
-            { hour12: false }
-          ),
-        }));
-
-      newState.visibleLogs = [...prev.visibleLogs, ...stepLogs];
-
-      if (targetStep === 1) {
-        newState.showPlanPanel = true;
-      } else if (targetStep === 2) {
-        const primaryId = currentScenario.resources[0]?.id;
-        const rescueId = currentScenario.resources[2]?.id;
-        newState.resources = prev.resources.map((r) =>
-          r.id === primaryId || r.id === rescueId
-            ? {
-                ...r,
-                status: 'en_route',
-                location: currentScenario.map.primaryRoute.label,
-              }
-            : r
-        );
-      } else if (targetStep === 3) {
-        const primaryId = currentScenario.resources[0]?.id;
-        const obstacleId = currentScenario.resources[3]?.id;
-        newState.resources = prev.resources.map((r) =>
-          r.id === obstacleId || r.id === primaryId
-            ? {
-                ...r,
-                status: 'locked',
-                location: currentScenario.map.primaryRoute.label,
-              }
-            : r
-        );
-      } else if (targetStep === 4) {
-        const backupId = currentScenario.resources[1]?.id;
-        const hazardSector =
-          currentScenario.map.sectors.find((s) => s.isHazardZone)?.label ||
-          'Hazard Zone';
-        newState.resources = prev.resources.map((r) =>
-          r.id === backupId
-            ? { ...r, status: 'deployed', location: hazardSector }
-            : r
-        );
-      }
-
-      return newState;
-    });
   };
 
   const runLiveStepTransition = async (targetStep: number) => {
@@ -1682,7 +1607,6 @@ export function SimProvider({ children }: { children: ReactNode }) {
           processingMessage: '',
           siteStatus: 'INCIDENT',
           statusLabel: scenario.steps[1].statusLabel,
-          showPlanPanel: true,
         }));
       } catch (err) {
         workflowPhaseRef.current = 'idle';
@@ -1752,11 +1676,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
   };
 
   const goToStep = (targetStep: number) => {
-    if (engineModeRef.current === 'live') {
-      void runLiveStepTransition(targetStep);
+    if (engineModeRef.current !== 'live') {
+      setConnectionErrorBanner(BACKEND_OFFLINE_MESSAGE);
+      void retryBackendConnection();
       return;
     }
-    void simulateProcessing(targetStep);
+    void runLiveStepTransition(targetStep);
   };
 
   const nextStep = () => {
@@ -1765,20 +1690,6 @@ export function SimProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const approveAndResolve = () => {
-    if (engineModeRef.current === 'live') {
-      void submitLiveHitlDecision(
-        'approve',
-        liveSessionRef.current.lastDecisionNote ||
-          'Commander authorized dynamic alternate route override.'
-      );
-      return;
-    }
-    goToStep(4);
-  };
-
-  const closePlanPanel = () =>
-    setState((prev) => ({ ...prev, showPlanPanel: false }));
   const openApprovalModal = () =>
     setState((prev) => ({ ...prev, showApprovalModal: true }));
   const closeApprovalModal = () =>
@@ -1795,6 +1706,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
         activeScenario,
         missionStarted,
         engineMode,
+        isCheckingBackend,
+        retryBackendConnection,
         llmProvider,
         authRole,
         liveSession,
@@ -1816,16 +1729,11 @@ export function SimProvider({ children }: { children: ReactNode }) {
         resetSimulation,
         goToStep,
         nextStep,
-        approveAndResolve,
         visibleLogs: state.visibleLogs,
-        closePlanPanel,
         openApprovalModal,
         closeApprovalModal,
         openImpactReport,
         closeImpactReport,
-        pendingStep,
-        setPendingStep,
-        executePendingStep,
       }}
     >
       {children}

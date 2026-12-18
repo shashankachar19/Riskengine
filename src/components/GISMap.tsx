@@ -447,7 +447,6 @@ export default function GISMap() {
     activeScenario,
     openImpactReport,
     engineMode,
-    missionStarted,
     liveSession,
     setPendingCitizenCoord,
     injectLiveBlockage,

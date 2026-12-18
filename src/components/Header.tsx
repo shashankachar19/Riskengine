@@ -110,7 +110,7 @@ export default function Header() {
                     : 'bg-[var(--color-muted)]'
                 }`}
               />
-              {engineMode === 'live' ? 'LIVE OPS' : 'OFFLINE DRILL'}
+              {engineMode === 'live' ? 'LIVE OPS' : 'BACKEND OFFLINE'}
             </span>
           </div>
 

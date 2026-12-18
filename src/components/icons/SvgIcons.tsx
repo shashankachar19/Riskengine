@@ -1,5 +1,3 @@
-import React from 'react';
-
 // Crisp SVG paths for Leaflet markers and UI components
 export type MarkerIconType =
   | 'hospital'

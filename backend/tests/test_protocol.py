@@ -51,7 +51,10 @@ def test_settings_parses_single_and_comma_separated_cors_origins(
     default_settings = Settings(_env_file=None)
     assert default_settings.app_version == "0.1.0"
     assert default_settings.llm_provider == "ollama"
-    assert default_settings.cors_origins == ["http://localhost:5173"]
+    assert default_settings.cors_origins == [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
 
     monkeypatch.setenv(
         "CORS_ORIGINS",

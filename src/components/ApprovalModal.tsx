@@ -14,12 +14,12 @@ export default function ApprovalModal() {
   const {
     state,
     activeScenario,
-    approveAndResolve,
     closeApprovalModal,
     engineMode,
     authRole,
     liveSession,
     submitLiveHitlDecision,
+    retryBackendConnection,
     rbacBanner,
   } = useSimulation();
 
@@ -73,7 +73,6 @@ export default function ApprovalModal() {
     appliedConstraints?.applied_constraint_badges ??
     [];
   const isBusy = liveSession.isReplanning || state.isProcessing;
-  const isObserver = isLive && authRole === 'OBSERVER';
 
   const handleRejectReplan = async () => {
     if (!isLive || isBusy || submittingRef.current) {
@@ -91,22 +90,17 @@ export default function ApprovalModal() {
   };
 
   const handleAuthorize = async () => {
-    if (isBusy || submittingRef.current) {
+    if (!isLive || isBusy || submittingRef.current) {
       return;
     }
-    if (isLive) {
-      submittingRef.current = true;
-      const noteToSend =
-        commanderNote.trim() || 'Commander authorized HITL-409 override.';
-      try {
-        await submitLiveHitlDecision('approve', noteToSend);
-      } finally {
-        submittingRef.current = false;
-      }
-      return;
+    submittingRef.current = true;
+    const noteToSend =
+      commanderNote.trim() || 'Commander authorized HITL-409 override.';
+    try {
+      await submitLiveHitlDecision('approve', noteToSend);
+    } finally {
+      submittingRef.current = false;
     }
-    closeApprovalModal();
-    approveAndResolve();
   };
 
   return (
@@ -156,7 +150,23 @@ export default function ApprovalModal() {
 
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 bg-[var(--re-surface-card)] space-y-2.5 custom-scrollbar">
-          {isObserver && (
+          {!isLive && (
+            <div
+              data-testid="modal-backend-offline-alert"
+              className="flex items-center justify-between gap-2 p-2.5 rounded-xl re-pill-danger border text-[11px] font-mono font-bold"
+            >
+              <span>Backend Offline — Start FastAPI on :8000</span>
+              <button
+                type="button"
+                onClick={() => void retryBackendConnection()}
+                className="px-2 py-1 rounded-lg bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border border-[var(--re-dark-border)] text-[10px] font-black uppercase cursor-pointer shrink-0"
+              >
+                Retry :8000
+              </button>
+            </div>
+          )}
+
+          {authRole === 'OBSERVER' && (
             <div className="flex items-start gap-2 p-2.5 rounded-xl re-pill-warn border text-[11px] font-mono font-bold">
               <Lock className="w-3.5 h-3.5 text-[var(--re-warn-text)] shrink-0 mt-0.5" />
               <span>
@@ -336,33 +346,23 @@ export default function ApprovalModal() {
             )}
           </div>
 
-          {isLive && (
-            <div className="space-y-1">
-              <label
-                htmlFor="commander-directive-note"
-                className="block text-[10px] font-mono font-black uppercase tracking-wider text-[var(--re-ink-muted)]"
-              >
-                Commander Tactical Directive (PII-Sanitized)
-              </label>
-              <textarea
-                id="commander-directive-note"
-                rows={2}
-                value={commanderNote}
-                disabled={isBusy}
-                onChange={(e) => setCommanderNote(e.target.value)}
-                placeholder="Optional constraint (e.g. 'helicopter air-1 unavailable, use surface workaround')"
-                className="w-full rounded-xl border border-[var(--re-border-strong)] bg-[var(--re-surface-alt)] px-3 py-1.5 text-xs font-mono text-[var(--re-ink)] placeholder:text-[var(--re-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--re-accent)]/40 focus:border-[var(--re-accent)] disabled:opacity-60 resize-none"
-              />
-            </div>
-          )}
-
-          {!isLive && (
-            <div className="text-xs text-[var(--re-ink-muted)] font-sans leading-relaxed">
-              By authorizing, you approve the AI coordinator to override the
-              initial route, seize dispatch telemetry, and deploy backup
-              responders via the alternate vector.
-            </div>
-          )}
+          <div className="space-y-1">
+            <label
+              htmlFor="commander-directive-note"
+              className="block text-[10px] font-mono font-black uppercase tracking-wider text-[var(--re-ink-muted)]"
+            >
+              Commander Tactical Directive (PII-Sanitized)
+            </label>
+            <textarea
+              id="commander-directive-note"
+              rows={2}
+              value={commanderNote}
+              disabled={!isLive || isBusy}
+              onChange={(e) => setCommanderNote(e.target.value)}
+              placeholder="Optional constraint (e.g. 'helicopter air-1 unavailable, use surface workaround')"
+              className="w-full rounded-xl border border-[var(--re-border-strong)] bg-[var(--re-surface-alt)] px-3 py-1.5 text-xs font-mono text-[var(--re-ink)] placeholder:text-[var(--re-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--re-accent)]/40 focus:border-[var(--re-accent)] disabled:opacity-60 resize-none"
+            />
+          </div>
         </div>
 
         {/* Pinned Single-Row Horizontal Footer */}
@@ -376,29 +376,27 @@ export default function ApprovalModal() {
             onClick={closeApprovalModal}
             className="px-3 py-2 rounded-xl text-[var(--re-ink-muted)] hover:text-[var(--re-ink)] hover:bg-[var(--re-surface-hover)] text-[11px] font-mono font-bold tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
-            {isLive ? 'INSPECT MAP' : 'CANCEL'}
+            INSPECT MAP
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
-            {isLive && (
-              <button
-                type="button"
-                data-testid="reject-replan-btn"
-                disabled={isBusy}
-                onClick={handleRejectReplan}
-                className="px-3 py-2 re-pill-warn hover:bg-[var(--re-accent-soft-strong)] border font-mono font-black text-[11px] tracking-wider uppercase whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl transition-all cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${liveSession.isReplanning ? 'animate-spin' : ''}`}
-                />
-                <span>[ REJECT & REPLAN ]</span>
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="reject-replan-btn"
+              disabled={!isLive || isBusy}
+              onClick={handleRejectReplan}
+              className="px-3 py-2 re-pill-warn hover:bg-[var(--re-accent-soft-strong)] border font-mono font-black text-[11px] tracking-wider uppercase whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${liveSession.isReplanning ? 'animate-spin' : ''}`}
+              />
+              <span>[ REJECT & REPLAN ]</span>
+            </button>
 
             <button
               type="button"
               data-testid="authorize-replan-btn"
-              disabled={isBusy}
+              disabled={!isLive || isBusy}
               onClick={handleAuthorize}
               className="px-3.5 py-2 re-btn-accent font-mono font-black text-[11px] tracking-wider uppercase whitespace-nowrap shrink-0 flex items-center gap-1.5 rounded-xl shadow-[0_4px_12px_var(--re-accent-glow)] transition-all cursor-pointer disabled:opacity-60"
             >

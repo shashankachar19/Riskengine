@@ -8,7 +8,7 @@ import RightSidebarResizable from './RightSidebarResizable';
 import ImpactReportModal from './ImpactReportModal';
 import ApprovalModal from './ApprovalModal';
 import { useSimulation } from '../store/SimContext';
-import { ShieldAlert, WifiOff, X } from 'lucide-react';
+import { RefreshCw, ShieldAlert, WifiOff, X } from 'lucide-react';
 
 const Mine3DTwin = lazy(() => import('./Mine3DTwin'));
 
@@ -31,6 +31,9 @@ export default function CommandCenter() {
     state,
     activeScenario,
     missionStarted,
+    engineMode,
+    isCheckingBackend,
+    retryBackendConnection,
     rbacBanner,
     clearRbacBanner,
     connectionErrorBanner,
@@ -89,8 +92,36 @@ export default function CommandCenter() {
         </div>
       )}
 
+      {/* Persistent Dune Backend Offline Status Banner (no silent fallback) */}
+      {!isCheckingBackend && engineMode === 'offline' && !rbacBanner && (
+        <div
+          role="alert"
+          data-testid="backend-offline-banner"
+          className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[300] max-w-lg w-[92vw] bg-[var(--re-dark-bg)] text-[#F6EFE2] border border-[#CC9E4C]/75 rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_rgba(44,26,14,0.45)] flex items-center gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
+        >
+          <WifiOff className="w-5 h-5 text-[#CC9E4C] shrink-0" />
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] font-mono font-black tracking-widest uppercase text-[#CC9E4C]">
+              FastAPI Engine Unreachable
+            </div>
+            <div className="text-xs font-mono font-bold text-[#F6EFE2] break-words">
+              Backend Offline — Start FastAPI on :8000
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="retry-backend-btn"
+            onClick={() => void retryBackendConnection()}
+            className="px-2.5 py-1.5 rounded-xl bg-[#CC9E4C] hover:bg-[#b88b3d] text-[#442C1B] font-mono font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
       {/* Backend / Network Connection Error Banner (Top-Center below Header, zero log header overlap) */}
-      {connectionErrorBanner && !rbacBanner && (
+      {engineMode === 'live' && connectionErrorBanner && !rbacBanner && (
         <div
           role="alert"
           data-testid="connection-error-banner"

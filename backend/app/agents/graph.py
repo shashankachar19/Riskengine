@@ -27,7 +27,6 @@ from backend.app.agents.llm import (
 )
 from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
-    SITE_TELEMETRY_PROFILES,
     build_operational_timeline,
     build_site_fleet_states,
     find_fleet_asset,
@@ -66,7 +65,6 @@ from backend.app.schemas.protocol import (
     ToolCallEvent,
 )
 from backend.app.security.guardrails import (
-    GUARDRAIL_STRIPPED_MARKER,
     evaluate_directive_guardrail,
     normalize_sanitized_directive,
 )

@@ -102,7 +102,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 120
     enable_demo_auth: bool = True
-    cors_origins: CommaSeparatedOrigins = ["http://localhost:5173"]
+    cors_origins: CommaSeparatedOrigins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
 
     def resolve_gemini_api_keys(self) -> list[str]:
         """Return unique non-empty Gemini keys (pool first, then single-key fallback)."""

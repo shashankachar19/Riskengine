@@ -1,4 +1,3 @@
-import React from 'react';
 import { useSimulation } from '../store/SimContext';
 import { computeResourceCategoryState } from '../utils/fleetSync';
 import {

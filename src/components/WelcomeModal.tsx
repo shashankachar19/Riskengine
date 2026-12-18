@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { ALL_SCENARIOS } from '../scenarios';
 import { ScenarioConfig } from '../scenarios/types';
-import { Play, Shield, MapPin, AlertTriangle, Users, ChevronRight, Check, Compass, Radio, Activity, Cpu } from 'lucide-react';
+import { Play, MapPin, AlertTriangle, Users, ChevronRight, Check, Compass, Radio, Cpu, WifiOff, RefreshCw } from 'lucide-react';
 import { RiskEngineLogo } from './icons/SvgIcons';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -108,7 +108,15 @@ function TopographicalBackground() {
 }
 
 export default function WelcomeModal() {
-  const { startMission, missionStarted, selectScenario, activeScenario } = useSimulation();
+  const {
+    startMission,
+    missionStarted,
+    selectScenario,
+    activeScenario,
+    engineMode,
+    isCheckingBackend,
+    retryBackendConnection,
+  } = useSimulation();
   const [selectedScenario, setSelectedScenario] = useState<ScenarioConfig>(activeScenario);
   const [isBooting, setIsBooting] = useState(false);
   const [bootStep, setBootStep] = useState(0);
@@ -242,6 +250,23 @@ export default function WelcomeModal() {
                   (Simulated Telemetry &amp; Agency Broadcasts)
                 </span>
               </p>
+              {!isCheckingBackend && engineMode === 'offline' && (
+                <div
+                  data-testid="welcome-backend-offline-banner"
+                  className="mt-1.5 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[var(--re-dark-bg)] text-[#F6EFE2] border border-[#CC9E4C]/70 text-[10px] font-mono font-bold shadow-sm"
+                >
+                  <WifiOff className="w-3.5 h-3.5 text-[#CC9E4C] shrink-0" />
+                  <span>Backend Offline — Start FastAPI on :8000</span>
+                  <button
+                    type="button"
+                    onClick={() => void retryBackendConnection()}
+                    className="px-2 py-0.5 rounded-lg bg-[#CC9E4C] text-[#442C1B] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-2.5 h-2.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Balanced 3-Scenario Layout: Flagship Top Hero + 2 Side-by-Side Theatres */}

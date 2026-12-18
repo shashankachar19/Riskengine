@@ -8,7 +8,6 @@ import { MINE_TOPOLOGY_FALLBACK } from '../scenarios/mineTopologyFallback';
 import type { SiteTopologyResponse } from '../types/protocol';
 import {
   MINE_3D_ANCHOR,
-  MINE_PIT_CENTER_LNGLAT,
   getMinePitCenterXZ,
   lonLatToWorld3,
   worldToLonLat,
@@ -52,11 +51,6 @@ interface ProjectedLabelSpec {
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
-}
-
-function easeOutCubic(t: number): number {
-  const x = 1 - clamp(t, 0, 1);
-  return 1 - x * x * x;
 }
 
 function easeTrapezoid(t: number, accelFrac = 0.14): number {
@@ -200,7 +194,6 @@ export default function Mine3DTwin() {
     activeScenario,
     openImpactReport,
     engineMode,
-    missionStarted,
     liveSession,
     setPendingCitizenCoord,
     injectLiveBlockage,

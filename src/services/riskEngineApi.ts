@@ -14,7 +14,7 @@ import type {
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 const DEFAULT_WS_BASE_URL = 'ws://localhost:8000';
-const DEFAULT_HEALTH_TIMEOUT_MS = 2500;
+const DEFAULT_HEALTH_TIMEOUT_MS = 4000;
 const DEFAULT_MUTATION_TIMEOUT_MS = 90000;
 
 /** Optional dependency injection and base URL overrides for testing. */
@@ -61,13 +61,16 @@ export class RiskEngineApiError extends Error {
 }
 
 function readEnvVar(key: string): string | undefined {
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  if (proc?.env && Object.prototype.hasOwnProperty.call(proc.env, key)) {
+    const nodeVal = proc.env[key];
+    return typeof nodeVal === 'string' && nodeVal.trim() ? nodeVal.trim() : undefined;
+  }
   const metaEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
   if (metaEnv && typeof metaEnv[key] === 'string' && metaEnv[key]?.trim()) {
     return metaEnv[key]!.trim();
   }
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  const nodeVal = proc?.env?.[key];
-  return typeof nodeVal === 'string' && nodeVal.trim() ? nodeVal.trim() : undefined;
+  return undefined;
 }
 
 function normalizeBaseUrl(rawUrl: string): string {

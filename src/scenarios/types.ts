@@ -338,7 +338,6 @@ export interface SimulationState {
   activeRoute?: string;
   visibleLogs: LogEntry[];
   resources: Resource[];
-  showPlanPanel: boolean;
   showApprovalModal: boolean;
   showImpactReport: boolean;
 }
