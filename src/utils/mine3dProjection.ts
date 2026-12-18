@@ -307,7 +307,7 @@ interface SpatialCarveIndex {
 }
 
 let cachedCarveIndex: SpatialCarveIndex | null = null;
-const CARVE_INFLUENCE_PAD_M = 46;
+const CARVE_INFLUENCE_PAD_M = 52;
 
 function getRoadCarveIndex(anchor: GeoJsonLngLat): SpatialCarveIndex {
   const anchorKey = `${anchor[0].toFixed(5)},${anchor[1].toFixed(5)}`;

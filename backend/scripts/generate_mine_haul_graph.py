@@ -261,10 +261,10 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     x_hq, z_hq = polar_to_xz(1650.0, th_hq)
     n_hq = builder.add_node(x_hq, 88.0, z_hq, "medical_hq")
 
-    # Rim Dispatch Portals hugging upper rim crest (r = 1560m..1620m, y = +84..+86m)
-    th_n_portal = -1.18
-    x_np, z_np = polar_to_xz(1560.0, th_n_portal)
-    n_rim_n_portal = builder.add_node(x_np, 84.0, z_np, "rim_nw_portal")
+    # Rim Dispatch Portals hugging upper rim crest (r = 1480m..1600m, y = +82..+86m)
+    th_n_portal = -1.04
+    x_np, z_np = polar_to_xz(1460.0, th_n_portal)
+    n_rim_n_portal = builder.add_node(x_np, 82.0, z_np, "rim_nw_portal")
 
     # North Rim Ore Crusher staging pad on North crest shelf (theta = -1.68, r = 1640m, y = +88m)
     x_cr, z_cr = polar_to_xz(1640.0, -1.68)
@@ -282,36 +282,39 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     x_wr, z_wr = polar_to_xz(1600.0, th_west_rim)
     n_rim_w = builder.add_node(x_wr, 86.0, z_wr, "rim_west")
 
-    # --- West Spiral Haul Ramp (~2.78 km total HQ -> Sector 4, steady <= 9.8% continuous spiral grade) ---
-    x_w1, z_w1 = polar_to_xz(1180.0, -1.58)
-    n_west_b1 = builder.add_node(x_w1, 48.0, z_w1, "west_b1")
+    # --- West Spiral Haul Ramp (~2.95 km, ~224° continuous wall-hugging spiral HQ -> Sector 4) ---
+    x_w1, z_w1 = polar_to_xz(1010.0, -1.54)
+    n_west_b1 = builder.add_node(x_w1, 46.0, z_w1, "west_b1")
 
     x_w2, z_w2 = polar_to_xz(760.0, -2.06)
     n_west_b2 = builder.add_node(x_w2, 6.0, z_w2, "west_b2")
 
-    x_w3, z_w3 = polar_to_xz(410.0, -2.62)
+    x_w3, z_w3 = polar_to_xz(380.0, -2.92)
     n_west_b3 = builder.add_node(x_w3, -36.0, z_w3, "west_b3")
 
-    x_sw, z_sw = polar_to_xz(180.0, -3.38)
-    n_sump_w = builder.add_node(x_sw, -66.0, z_sw, "sump_w")
+    x_w4, z_w4 = polar_to_xz(200.0, -4.02)
+    n_west_b4 = builder.add_node(x_w4, -58.0, z_w4, "west_b4")
+
+    x_sw, z_sw = polar_to_xz(115.0, -4.96)
+    n_sump_w = builder.add_node(x_sw, -71.0, z_sw, "sump_w")
 
     n_s4 = builder.add_node(PIT_CENTER_XZ[0], -78.0, PIT_CENTER_XZ[1], "sector_4")
 
-    # --- East Switchback Emergency Ramp (~4.18 km total HQ -> East Rim -> Sector 1 -> Switchback -> Sector 4) ---
-    x_e1, z_e1 = polar_to_xz(1180.0, 0.28)
-    n_east_hairpin1 = builder.add_node(x_e1, 30.0, z_e1, "east_hairpin1")
+    # --- East Switchback Emergency Ramp (~4.32 km, ~263° wall-hugging curved switchback & lower spiral) ---
+    x_e1, z_e1 = polar_to_xz(1180.0, 0.42)
+    n_east_hairpin1 = builder.add_node(x_e1, 32.0, z_e1, "east_hairpin1")
 
     x_s1, z_s1 = polar_to_xz(1210.0, 0.16)
     n_sector1 = builder.add_node(x_s1, 32.0, z_s1, "sector_1")
 
-    x_e2, z_e2 = polar_to_xz(860.0, -0.06)
-    n_east_hairpin2 = builder.add_node(x_e2, -14.0, z_e2, "east_hairpin2")
+    x_e2, z_e2 = polar_to_xz(740.0, -0.26)
+    n_east_hairpin2 = builder.add_node(x_e2, -12.0, z_e2, "east_hairpin2")
 
-    x_e3, z_e3 = polar_to_xz(520.0, 0.72)
-    n_east_b3 = builder.add_node(x_e3, -44.0, z_e3, "east_b3")
+    x_e3, z_e3 = polar_to_xz(460.0, 0.88)
+    n_east_b3 = builder.add_node(x_e3, -40.0, z_e3, "east_b3")
 
-    x_se, z_se = polar_to_xz(210.0, 1.48)
-    n_sump_e = builder.add_node(x_se, -66.0, z_se, "sump_e")
+    x_se, z_se = polar_to_xz(175.0, 2.18)
+    n_sump_e = builder.add_node(x_se, -70.0, z_se, "sump_e")
 
     def arc_points(
         r0: float,
@@ -320,7 +323,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
         th1: float,
         y0: float,
         y1: float,
-        n: int = 16,
+        n: int = 24,
     ) -> list[tuple[float, float, float]]:
         pts: list[tuple[float, float, float]] = []
         for i in range(1, n):
@@ -331,180 +334,206 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
             pts.append((x, lerp(y0, y1, t), z))
         return pts
 
+    def spiral_bench_curve(
+        r0: float,
+        r1: float,
+        th0: float,
+        th1: float,
+        y0: float,
+        y1: float,
+        n: int = 28,
+    ) -> list[tuple[float, float, float]]:
+        """Smooth polar bench-wall curve preserving concentric contour tangent (zero radial chords)."""
+        pts: list[tuple[float, float, float]] = []
+        for i in range(1, n):
+            t = i / n
+            # Smooth S-ease on radial transition so turnaround ends hug bench contours closely
+            rt = t * t * (3.0 - 2.0 * t)
+            r = lerp(r0, r1, 0.65 * t + 0.35 * rt)
+            th = lerp(th0, th1, t)
+            x, z = polar_to_xz(r, th)
+            pts.append((x, lerp(y0, y1, t), z))
+        return pts
+
     # 1. Rim Dispatch Loop & North Rim Road
     builder.add_corridor(
         n_hq,
         n_rim_n_portal,
-        arc_points(1650.0, 1560.0, th_hq, th_n_portal, 88.0, 84.0, 10),
+        arc_points(1650.0, 1460.0, th_hq, th_n_portal, 88.0, 82.0, 14),
         name="North Rim Haul Road",
         highway="service",
         speed_kph=34.0,
         role="rim",
         half_width_m=18.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_rim_n_portal,
         n_crusher,
-        arc_points(1560.0, 1640.0, th_n_portal, -1.68, 84.0, 88.0, 12),
+        arc_points(1460.0, 1640.0, th_n_portal, -1.68, 82.0, 88.0, 16),
         name="North Rim Haul Road",
         highway="service",
         speed_kph=32.0,
         role="rim",
         half_width_m=18.0,
+        chunk_m=145.0,
     )
     builder.add_corridor(
         n_crusher,
         n_rim_w,
-        arc_points(1640.0, 1600.0, -1.68, th_west_rim - 2 * math.pi, 88.0, 86.0, 16),
+        arc_points(1640.0, 1600.0, -1.68, th_west_rim - 2 * math.pi, 88.0, 86.0, 20),
         name="Rim Dispatch Loop Northwest",
         highway="service",
         speed_kph=32.0,
         role="rim",
-        half_width_m=17.0,
+        half_width_m=17.5,
+        chunk_m=150.0,
     )
     builder.add_corridor(
         n_rim_w,
         n_rim_s,
-        arc_points(1600.0, 1600.0, th_west_rim, th_south_rim, 86.0, 86.0, 14),
+        arc_points(1600.0, 1600.0, th_west_rim, th_south_rim, 86.0, 86.0, 18),
         name="Rim Dispatch Loop Southwest",
         highway="service",
         speed_kph=32.0,
         role="rim",
-        half_width_m=17.0,
+        half_width_m=17.5,
+        chunk_m=150.0,
     )
     builder.add_corridor(
         n_rim_s,
         n_rim_e_portal,
-        arc_points(1600.0, 1590.0, th_south_rim, th_east_portal, 86.0, 84.0, 16),
+        arc_points(1600.0, 1590.0, th_south_rim, th_east_portal, 86.0, 84.0, 20),
         name="Rim Dispatch Loop South",
         highway="service",
         speed_kph=32.0,
         role="rim",
-        half_width_m=17.0,
+        half_width_m=17.5,
+        chunk_m=150.0,
     )
     builder.add_corridor(
         n_rim_e_portal,
         n_hq,
-        arc_points(1590.0, 1650.0, th_east_portal, th_hq, 84.0, 88.0, 12),
+        arc_points(1590.0, 1650.0, th_east_portal, th_hq, 84.0, 88.0, 14),
         name="Rim Dispatch Loop East",
         highway="service",
         speed_kph=34.0,
         role="rim",
         half_width_m=18.0,
+        chunk_m=140.0,
     )
 
-    # 2. West Spiral Haul Ramp (Primary Continuous <= 9.2% Spiral)
+    # 2. West Spiral Haul Ramp (~224° continuous wall-hugging descent <= 8.5% grade)
     builder.add_corridor(
         n_rim_n_portal,
         n_west_b1,
-        arc_points(1560.0, 1180.0, th_n_portal, -1.58, 84.0, 46.0, 14),
+        spiral_bench_curve(1460.0, 1010.0, th_n_portal, -1.54, 82.0, 46.0, 22),
         name="West Spiral Haul Ramp",
         highway="haul_road",
         speed_kph=28.0,
         role="ramp",
         half_width_m=19.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_west_b1,
         n_west_b2,
-        arc_points(1180.0, 760.0, -1.58, -2.06, 46.0, 2.0, 16),
+        spiral_bench_curve(1010.0, 760.0, -1.54, -2.06, 46.0, 6.0, 24),
         name="West Spiral Haul Ramp",
         highway="haul_road",
         speed_kph=27.0,
         role="ramp",
         half_width_m=19.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_west_b2,
         n_west_b3,
-        arc_points(760.0, 410.0, -2.06, -2.62, 2.0, -44.0, 14),
+        spiral_bench_curve(760.0, 380.0, -2.06, -2.92, 6.0, -36.0, 24),
         name="West Spiral Haul Ramp",
         highway="haul_road",
         speed_kph=26.0,
         role="ramp",
         half_width_m=19.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_west_b3,
+        n_west_b4,
+        spiral_bench_curve(380.0, 200.0, -2.92, -4.02, -36.0, -58.0, 20),
+        name="West Spiral Haul Ramp",
+        highway="haul_road",
+        speed_kph=25.0,
+        role="ramp",
+        half_width_m=18.5,
+        chunk_m=135.0,
+    )
+    builder.add_corridor(
+        n_west_b4,
         n_sump_w,
-        arc_points(410.0, 180.0, -2.62, -3.38, -44.0, -72.0, 12),
+        spiral_bench_curve(200.0, 115.0, -4.02, -4.96, -58.0, -71.0, 16),
         name="West Spiral Haul Ramp",
         highway="haul_road",
         speed_kph=24.0,
         role="ramp",
         half_width_m=18.0,
+        chunk_m=135.0,
     )
 
-    # 3. East Switchback Emergency Ramp (Opposite Wall Hairpin Detour past Sector 1)
+    # 3. East Switchback Emergency Ramp (~263° Opposite-Wall Curved Bench Switchback + Lower Spiral)
     builder.add_corridor(
         n_rim_e_portal,
         n_east_hairpin1,
-        arc_points(1590.0, 1180.0, th_east_portal, 0.28, 84.0, 30.0, 18),
+        spiral_bench_curve(1590.0, 1180.0, th_east_portal, 0.42, 84.0, 32.0, 26),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=25.0,
         role="ramp",
         half_width_m=19.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_east_hairpin1,
         n_sector1,
-        sample_curve_points([(x_e1, 30.0, z_e1), (x_s1, 32.0, z_s1)], 36.0)[1:-1],
+        arc_points(1180.0, 1210.0, 0.42, 0.16, 32.0, 32.0, 14),
         name="Sector 1 Active Bench Access",
         highway="unclassified",
         speed_kph=24.0,
         role="spur",
-        half_width_m=17.0,
+        half_width_m=17.5,
     )
-
-    def switchback_curve(
-        p0: tuple[float, float, float],
-        apex_r: float,
-        apex_th: float,
-        apex_y: float,
-        p1: tuple[float, float, float],
-        n: int = 18,
-    ) -> list[tuple[float, float, float]]:
-        ax, az = polar_to_xz(apex_r, apex_th)
-        pts: list[tuple[float, float, float]] = []
-        for i in range(1, n):
-            t = i / n
-            omt = 1.0 - t
-            qx = omt * omt * p0[0] + 2 * omt * t * ax + t * t * p1[0]
-            qy = omt * omt * p0[1] + 2 * omt * t * apex_y + t * t * p1[1]
-            qz = omt * omt * p0[2] + 2 * omt * t * az + t * t * p1[2]
-            pts.append((qx, qy, qz))
-        return pts
-
     builder.add_corridor(
         n_east_hairpin1,
         n_east_hairpin2,
-        switchback_curve((x_e1, 30.0, z_e1), 1100.0, 0.62, 6.0, (x_e2, -14.0, z_e2), 18),
+        spiral_bench_curve(1180.0, 740.0, 0.42, -0.26, 32.0, -12.0, 24),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
         role="ramp",
         half_width_m=19.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_east_hairpin2,
         n_east_b3,
-        switchback_curve((x_e2, -14.0, z_e2), 780.0, -0.44, -32.0, (x_e3, -48.0, z_e3), 18),
+        spiral_bench_curve(740.0, 460.0, -0.26, 0.88, -12.0, -40.0, 24),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
         role="ramp",
         half_width_m=19.0,
+        chunk_m=140.0,
     )
     builder.add_corridor(
         n_east_b3,
         n_sump_e,
-        arc_points(520.0, 210.0, 0.72, 1.48, -48.0, -72.0, 12),
+        spiral_bench_curve(460.0, 175.0, 0.88, 2.18, -40.0, -70.0, 20),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
         role="ramp",
-        half_width_m=18.0,
+        half_width_m=18.5,
+        chunk_m=135.0,
     )
 
     # 4. Intermediate Bench Perimeter Loops
@@ -513,52 +542,56 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_east_hairpin1,
         n_b1_s,
-        arc_points(1180.0, 1180.0, 0.28, 1.75, 30.0, 38.0, 16),
+        arc_points(1180.0, 1180.0, 0.42, 1.75, 32.0, 38.0, 20),
         name="Bench B1 Ring",
         highway="unclassified",
         speed_kph=30.0,
         role="bench",
         half_width_m=18.0,
+        chunk_m=160.0,
     )
     builder.add_corridor(
         n_b1_s,
         n_west_b1,
-        arc_points(1180.0, 1180.0, 1.75, 4.703, 38.0, 46.0, 20),
+        arc_points(1180.0, 1010.0, 1.75, 4.743, 38.0, 46.0, 28),
         name="Bench B1 Ring",
         highway="unclassified",
         speed_kph=30.0,
         role="bench",
         half_width_m=18.0,
+        chunk_m=160.0,
     )
 
-    x_b2_s, z_b2_s = polar_to_xz(480.0, 1.85)
-    n_b2_s = builder.add_node(x_b2_s, -46.0, z_b2_s, "bench_b2_south")
+    x_b2_s, z_b2_s = polar_to_xz(420.0, 1.92)
+    n_b2_s = builder.add_node(x_b2_s, -38.0, z_b2_s, "bench_b2_south")
     builder.add_corridor(
         n_east_b3,
         n_b2_s,
-        arc_points(520.0, 480.0, 0.72, 1.85, -48.0, -46.0, 12),
+        arc_points(460.0, 420.0, 0.88, 1.92, -40.0, -38.0, 16),
         name="Bench B2 Haul Loop",
         highway="unclassified",
         speed_kph=28.0,
         role="bench",
         half_width_m=18.0,
+        chunk_m=165.0,
     )
     builder.add_corridor(
         n_b2_s,
         n_west_b3,
-        arc_points(480.0, 410.0, 1.85, 3.663, -46.0, -44.0, 14),
+        arc_points(420.0, 380.0, 1.92, 3.363, -38.0, -36.0, 18),
         name="Bench B2 Haul Loop",
         highway="unclassified",
         speed_kph=28.0,
         role="bench",
         half_width_m=18.0,
+        chunk_m=165.0,
     )
 
-    # Pit Sump Floor Access Loop
+    # Pit Sump Floor Tangential Entries & Floor Loop
     builder.add_corridor(
         n_sump_w,
         n_s4,
-        sample_curve_points([(x_sw, -72.0, z_sw), (PIT_CENTER_XZ[0], -84.0, PIT_CENTER_XZ[1])], 40.0)[1:-1],
+        arc_points(115.0, 6.0, -4.96, -5.98, -71.0, -78.0, 12),
         name="Pit Sump Loop",
         highway="service",
         speed_kph=22.0,
@@ -568,7 +601,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_sump_e,
         n_s4,
-        sample_curve_points([(x_se, -72.0, z_se), (PIT_CENTER_XZ[0], -84.0, PIT_CENTER_XZ[1])], 40.0)[1:-1],
+        arc_points(175.0, 6.0, 2.18, 3.12, -70.0, -78.0, 12),
         name="Pit Sump Loop",
         highway="service",
         speed_kph=22.0,
@@ -578,7 +611,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_sump_e,
         n_sump_w,
-        arc_points(210.0, 180.0, 1.48, 2.903, -72.0, -72.0, 10),
+        arc_points(175.0, 115.0, 2.18, 1.323, -70.0, -71.0, 12),
         name="Pit Sump Loop",
         highway="service",
         speed_kph=24.0,

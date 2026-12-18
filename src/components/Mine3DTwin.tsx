@@ -135,7 +135,7 @@ function createSolidLabelBadgeClass(variant: ProjectedLabelSpec['variant']): str
     case 'depot':
       return 'bg-[#F6EFE2]/95 text-[#442C1B] border-[#8B9EA5]';
     case 'rl':
-      return 'bg-[#E0D0B6]/85 text-[#442C1B] border-[#442C1B]/45';
+      return 'bg-[#E0D0B6]/80 text-[#442C1B]/85 border-[#442C1B]/35 !text-[8px] !px-1.5';
     case 'route':
       return 'bg-[#EFE4D0]/95 text-[#442C1B] border-[#442C1B]/60';
     case 'sector':
@@ -438,11 +438,13 @@ export default function Mine3DTwin() {
     rimLight.position.set(pitCenterXZ.x + 2500, 1550, pitCenterXZ.z + 1900);
     scene.add(hemiLight, sunLight, sunLight.target, rimLight);
 
-    // Hard-Stepped Open-Pit Quarry + Creased Rock Walls + Outer Lease Context
+    // Polar Concentric Open-Pit Quarry + Creased Rock Walls + Tiled Gravel Detail + Outer Context
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const { terrainMesh, contourLines } = buildTerracedTerrainResources({
-      segments: 200,
+      segments: 180,
+      anisotropy: maxAniso,
     });
-    const wasteDumps = buildOverburdenWasteDumps(MINE_3D_ANCHOR);
+    const wasteDumps = buildOverburdenWasteDumps(MINE_3D_ANCHOR, maxAniso);
     const surveyGrid = buildSurveyGridOverlay(MINE_3D_ANCHOR);
     scene.add(terrainMesh, contourLines, wasteDumps, surveyGrid);
     terrainTargetsRef.current = [terrainMesh];
@@ -762,8 +764,8 @@ export default function Mine3DTwin() {
           if (safeX < 335 && safeY > h - 240 && h > 340) {
             safeY = h - 244;
           }
-          if (safeX > w - 275 && safeY > h - 165 && h > 280) {
-            safeY = h - 168;
+          if (safeX > w - 310 && safeY > h - 220 && h > 300) {
+            safeY = h - 224;
           }
           for (const prev of placedBoxes) {
             if (Math.abs(safeX - prev.x) < 166 && Math.abs(safeY - prev.y) < 24) {
@@ -1028,9 +1030,9 @@ export default function Mine3DTwin() {
     }
 
     // 2. Primary Rescue Corridor Flush Surface-Hugging Ribbon (West Spiral Haul Ramp)
-    const densePrimaryLatLngs = densifyLatLngPath(primaryPath, 14);
+    const densePrimaryLatLngs = densifyLatLngPath(primaryPath, 10);
     const primaryArc = buildDrapedRouteArc(densePrimaryLatLngs, {
-      yOffset: 0.58,
+      yOffset: 0.16,
       sampleHeight: surfaceY,
     });
     const isPrimaryBlocked = state.step >= 2;
@@ -1038,9 +1040,9 @@ export default function Mine3DTwin() {
       if (isPrimaryBlocked) {
         overlayGroup.add(
           buildDashedRouteRibbonMesh(primaryArc.points, {
-            halfWidthM: 9.8,
-            dashLengthM: 42,
-            gapLengthM: 28,
+            halfWidthM: 8.4,
+            dashLengthM: 38,
+            gapLengthM: 26,
             color: MINE_3D_COLORS.sealBrown,
             opacity: 0.90,
           })
@@ -1048,8 +1050,8 @@ export default function Mine3DTwin() {
       } else {
         overlayGroup.add(
           buildTacticalRouteRibbonMesh(primaryArc.points, {
-            halfWidthM: 11.2,
-            borderWidthM: 2.6,
+            halfWidthM: 8.8,
+            borderWidthM: 1.8,
             color: MINE_3D_COLORS.gold,
             borderColor: MINE_3D_COLORS.bistre,
             opacity: 0.96,
@@ -1078,9 +1080,9 @@ export default function Mine3DTwin() {
       isLive &&
       (liveSession.liveRouteMode === 'aerial' ||
         liveSession.liveContingencyType === 'aerial_fallback');
-    const denseAltLatLngs = densifyLatLngPath(alternatePath, 14);
+    const denseAltLatLngs = densifyLatLngPath(alternatePath, 10);
     const alternateArc = buildDrapedRouteArc(denseAltLatLngs, {
-      yOffset: 0.65,
+      yOffset: 0.18,
       aerial: isAerialRoute,
       sampleHeight: surfaceY,
     });
@@ -1088,16 +1090,16 @@ export default function Mine3DTwin() {
       const altColor = isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.gold;
       overlayGroup.add(
         buildTacticalRouteRibbonMesh(alternateArc.points, {
-          halfWidthM: isAerialRoute ? 10.2 : 11.8,
-          borderWidthM: 2.6,
+          halfWidthM: isAerialRoute ? 8.8 : 9.2,
+          borderWidthM: 1.8,
           color: altColor,
           borderColor: MINE_3D_COLORS.bistre,
           opacity: isAerialRoute ? 0.90 : 0.97,
-          emissiveIntensity: isAerialRoute ? 0.30 : 0.42,
+          emissiveIntensity: isAerialRoute ? 0.30 : 0.40,
         })
       );
 
-      const chevrons = buildRouteFlowChevrons(7, MINE_3D_COLORS.dunLight);
+      const chevrons = buildRouteFlowChevrons(8, MINE_3D_COLORS.dunLight);
       for (const ch of chevrons) {
         overlayGroup.add(ch);
       }
@@ -1117,7 +1119,7 @@ export default function Mine3DTwin() {
         worldPos: altMid.position.clone().add(new THREE.Vector3(0, 68, 0)),
       });
     } else if (primaryArc.points.length >= 2 && state.step < 2) {
-      const chevrons = buildRouteFlowChevrons(6, MINE_3D_COLORS.dunLight);
+      const chevrons = buildRouteFlowChevrons(8, MINE_3D_COLORS.dunLight);
       for (const ch of chevrons) {
         overlayGroup.add(ch);
       }
@@ -1233,12 +1235,12 @@ export default function Mine3DTwin() {
       worldPos: new THREE.Vector3(depotWorld.x, depotWorld.y + 108, depotWorld.z),
     });
 
-    // RL Elevation Bench Survey Callouts across quarry tiers
+    // RL Elevation Bench Survey Callouts (positioned on clear north/east/west rims away from HUD controls)
     const pitXZSurvey = getMinePitCenterXZ(MINE_3D_ANCHOR);
     const rlMarkers: ReadonlyArray<{ id: string; text: string; dx: number; dz: number }> = [
-      { id: 'rl-rim', text: 'RL +560M RIM', dx: -1480, dz: 620 },
-      { id: 'rl-b1', text: 'RL +510M BENCH B1', dx: 1080, dz: 980 },
-      { id: 'rl-b2', text: 'RL +455M BENCH B2', dx: -720, dz: -520 },
+      { id: 'rl-rim', text: 'RL +560M RIM', dx: -920, dz: -1320 },
+      { id: 'rl-b1', text: 'RL +510M BENCH B1', dx: 1020, dz: -460 },
+      { id: 'rl-b2', text: 'RL +455M BENCH B2', dx: -680, dz: 240 },
       { id: 'rl-sump', text: 'RL +370M SUMP', dx: 240, dz: -180 },
     ];
     for (const rl of rlMarkers) {

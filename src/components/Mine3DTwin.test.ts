@@ -248,12 +248,17 @@ describe('Mine3DTwin scene & interaction helpers', () => {
     disposeObjectTree(bermMesh);
   });
 
-  it('builds creased high-resolution stepped terrain, surface ribbons, waste dumps, and survey grid cleanly', () => {
-    const creased = buildTerracedTerrainResources({ segments: 128 });
+  it('builds polar concentric stepped terrain with tiled rock textures, surface ribbons, and faceted spoil ridges cleanly', () => {
+    const creased = buildTerracedTerrainResources({ segments: 160, anisotropy: 12 });
     const cMat = creased.terrainMesh.material as THREE.MeshStandardMaterial;
     expect(cMat.flatShading).toBe(false);
     expect(cMat.vertexColors).toBe(true);
+    expect(cMat.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(cMat.map?.wrapT).toBe(THREE.RepeatWrapping);
+    expect(cMat.map?.anisotropy).toBe(12);
+    expect(cMat.normalMap?.wrapS).toBe(THREE.RepeatWrapping);
     expect(creased.terrainMesh.geometry.getIndex()).toBeNull();
+    expect(creased.terrainMesh.geometry.attributes.color).toBeDefined();
     expect(creased.terrainMesh.geometry.attributes.position.count).toBeGreaterThan(128 * 128);
 
     const ribbonPts = [
@@ -272,9 +277,14 @@ describe('Mine3DTwin scene & interaction helpers', () => {
     const chevrons = buildRouteFlowChevrons(3, MINE_3D_COLORS.dunLight);
     expect(chevrons).toHaveLength(3);
 
-    const dumps = buildOverburdenWasteDumps();
+    const dumps = buildOverburdenWasteDumps(undefined, 12);
     expect(dumps.name).toBe('mine-overburden-waste-dumps');
     expect(dumps.children.length).toBe(4);
+    const firstSpoilMesh = dumps.children[0].children[0] as THREE.Mesh;
+    const spoilMat = firstSpoilMesh.material as THREE.MeshStandardMaterial;
+    expect(spoilMat.vertexColors).toBe(true);
+    expect(spoilMat.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(firstSpoilMesh.geometry.attributes.position.count).toBeGreaterThan(200);
 
     const grid = buildSurveyGridOverlay();
     expect(grid.name).toBe('mine-gis-survey-grid');

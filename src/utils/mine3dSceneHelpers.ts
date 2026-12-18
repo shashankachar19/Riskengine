@@ -281,12 +281,283 @@ export function sampleWorldArcAtDistance(
   return { position, yawRad, traversed };
 }
 
+export interface RockDetailTextureSet {
+  detailMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+  normalMap: THREE.DataTexture;
+}
+
+/** Integer periodic hash in [0, 1) guaranteed seamless over period `period`. */
+function periodicHash(ix: number, iy: number, period: number, seed: number): number {
+  const px = ((ix % period) + period) % period;
+  const py = ((iy % period) + period) % period;
+  let h = (px * 374761393 + py * 668265263 + seed * 1442695041) | 0;
+  h = ((h ^ (h >> 13)) * 1274126177) | 0;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth periodic value noise in [0, 1) tileable seamlessly across [0..1) UVs. */
+function periodicValueNoise(u: number, v: number, cells: number, seed: number): number {
+  const x = u * cells;
+  const y = v * cells;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = x - x0;
+  const fy = y - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const n00 = periodicHash(x0, y0, cells, seed);
+  const n10 = periodicHash(x0 + 1, y0, cells, seed);
+  const n01 = periodicHash(x0, y0 + 1, cells, seed);
+  const n11 = periodicHash(x0 + 1, y0 + 1, cells, seed);
+  const nx0 = n00 + (n10 - n00) * sx;
+  const nx1 = n01 + (n11 - n01) * sx;
+  return nx0 + (nx1 - nx0) * sy;
+}
+
 /**
- * Split indexed terrain geometry at dihedral corners exceeding `creaseAngleDeg` so flat
- * horizontal quarry benches meet steep faceted rock walls with crisp razor edges.
+ * Generate seamless, high-frequency tiled procedural rock/gravel detail, roughness, and normal maps
+ * (`RepeatWrapping`) so macro terrain & rock-spoil ridges read crisp at close zoom.
  */
-function buildCreasedQuarryGeometry(
+export function createSeamlessRockDetailTextures(
+  size = 512,
+  anisotropy = 8
+): RockDetailTextureSet {
+  const total = size * size;
+  const heightField = new Float32Array(total);
+  const texData = new Uint8Array(total * 4);
+  const roughData = new Uint8Array(total * 4);
+  const normData = new Uint8Array(total * 4);
+
+  for (let py = 0; py < size; py += 1) {
+    const v = py / size;
+    for (let px = 0; px < size; px += 1) {
+      const u = px / size;
+      // 4 seamless periodic noise octaves + directional fissure ridges + crisp crushed pebbles
+      const n1 = periodicValueNoise(u, v, 8, 11);
+      const n2 = periodicValueNoise(u, v, 24, 29);
+      const n3 = periodicValueNoise(u, v, 64, 53);
+      const n4 = periodicValueNoise(u, v, 128, 97);
+      const fissure =
+        1 -
+        Math.abs(
+          Math.sin((u * 3 + v * 2 + n1 * 0.6) * Math.PI * 2) *
+            Math.cos((v * 4 - u * 1 + n2 * 0.45) * Math.PI * 2)
+        );
+      const pebble = periodicHash(px, py, size, 131) * 0.22;
+      const h = clamp(n1 * 0.34 + n2 * 0.28 + n3 * 0.22 + n4 * 0.16 + pebble * 0.38 - (1 - fissure) * 0.24, 0, 1);
+
+      const cell = py * size + px;
+      heightField[cell] = h;
+
+      // Neutral high-contrast multiplier texture [0.76..1.05] so vertex geology colors stay true & gritty
+      const grainShade = clamp(0.76 + h * 0.27 + (fissure > 0.85 ? 0.04 : -0.05 * (1 - fissure)), 0.72, 1.04);
+      const warmTint = clamp(grainShade * 1.01, 0, 1);
+      const coolTint = clamp(grainShade * 0.96, 0, 1);
+      const idx = cell * 4;
+      texData[idx] = Math.round(warmTint * 255);
+      texData[idx + 1] = Math.round(clamp(grainShade * 0.99, 0, 1) * 255);
+      texData[idx + 2] = Math.round(coolTint * 255);
+      texData[idx + 3] = 255;
+
+      const roughByte = Math.round(clamp(0.64 + (1 - h) * 0.32, 0.56, 0.98) * 255);
+      roughData[idx] = roughByte;
+      roughData[idx + 1] = roughByte;
+      roughData[idx + 2] = roughByte;
+      roughData[idx + 3] = 255;
+    }
+  }
+
+  for (let py = 0; py < size; py += 1) {
+    const py0 = (py - 1 + size) % size;
+    const py1 = (py + 1) % size;
+    for (let px = 0; px < size; px += 1) {
+      const px0 = (px - 1 + size) % size;
+      const px1 = (px + 1) % size;
+      const dnx = (heightField[py * size + px1] - heightField[py * size + px0]) * 2.4;
+      const dny = (heightField[py1 * size + px] - heightField[py0 * size + px]) * 2.4;
+      const nx = -dnx;
+      const ny = -dny;
+      const nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      const idx = (py * size + px) * 4;
+      normData[idx] = Math.round(((nx * invLen) * 0.5 + 0.5) * 255);
+      normData[idx + 1] = Math.round(((ny * invLen) * 0.5 + 0.5) * 255);
+      normData[idx + 2] = Math.round(((nz * invLen) * 0.5 + 0.5) * 255);
+      normData[idx + 3] = 255;
+    }
+  }
+
+  const safeAniso = clamp(Math.floor(anisotropy), 1, 16);
+  const configureTex = (data: Uint8Array, srgb: boolean): THREE.DataTexture => {
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = safeAniso;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    detailMap: configureTex(texData, true),
+    roughnessMap: configureTex(roughData, false),
+    normalMap: configureTex(normData, false),
+  };
+}
+
+function pitFacetScale(theta: number): number {
+  return (
+    1 +
+    0.055 * Math.cos(6 * theta - 0.55) +
+    0.028 * Math.cos(10 * theta + 0.85) +
+    0.032 * Math.sin(3 * theta + 0.9)
+  );
+}
+
+interface PolarRingSpec {
+  rM: number;
+  outerBlend: number;
+}
+
+/**
+ * Build a custom polar concentric ring BufferGeometry aligned natively to every bench lip & toe
+ * (`angularSegments` wedges around 360°), eliminating square-grid diagonal sawtooth aliasing.
+ */
+function buildPolarQuarryIndexedGeometry(
+  angularSegments: number,
+  tileSizeM: number,
+  anchor: GeoJsonLngLat
+): {
+  geometry: THREE.BufferGeometry;
+  roadMasks: Float32Array;
+  bermMasks: Float32Array;
+} {
+  const pitXZ = getMinePitCenterXZ(anchor);
+  const pitSteps = MINE_PIT_BENCH_COUNT;
+  const stepW = MINE_RIM_RADIUS_M / pitSteps;
+  const ringSpecs: PolarRingSpec[] = [];
+
+  // Concentric pit rings placed precisely along flat shelves and sharp bench lip/toe pairs
+  const sumpFracs = [0.08, 0.22, 0.42, 0.64, 0.81, 0.838, 0.844, 0.90, 0.96, 0.996];
+  for (const f of sumpFracs) {
+    ringSpecs.push({ rM: f * stepW, outerBlend: 0 });
+  }
+  const benchFracs = [0.004, 0.16, 0.34, 0.54, 0.72, 0.822, 0.838, 0.844, 0.90, 0.96, 0.996];
+  for (let b = 1; b < pitSteps; b += 1) {
+    for (const f of benchFracs) {
+      ringSpecs.push({ rM: (b + f) * stepW, outerBlend: 0 });
+    }
+  }
+
+  // Exact rim crest + outer apron plateau rings blending smoothly out to Sandur hills horizon
+  const outerRadii = [
+    MINE_RIM_RADIUS_M,
+    MINE_RIM_RADIUS_M + 18,
+    MINE_RIM_RADIUS_M + 48,
+    MINE_RIM_RADIUS_M + 95,
+    1820,
+    1940,
+    2100,
+    2300,
+    2550,
+    2850,
+    3200,
+    3620,
+    4120,
+    4720,
+    5420,
+    6250,
+    7250,
+    8450,
+    9800,
+  ];
+  for (const rOuter of outerRadii) {
+    const blend = smoothstep01((rOuter - MINE_RIM_RADIUS_M) / 1900);
+    ringSpecs.push({ rM: rOuter, outerBlend: blend });
+  }
+
+  const numRings = ringSpecs.length;
+  const totalVerts = 1 + numRings * angularSegments;
+  const positions = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const roadMasks = new Float32Array(totalVerts);
+  const bermMasks = new Float32Array(totalVerts);
+
+  const centerCarve = sampleMineRoadCarveField(pitXZ.x, pitXZ.z, anchor);
+  positions[0] = pitXZ.x;
+  positions[1] = centerCarve.elevationM;
+  positions[2] = pitXZ.z;
+  uvs[0] = pitXZ.x / tileSizeM;
+  uvs[1] = pitXZ.z / tileSizeM;
+  roadMasks[0] = centerCarve.roadMask;
+  bermMasks[0] = centerCarve.bermMask;
+
+  let vIdx = 1;
+  for (let rIdx = 0; rIdx < numRings; rIdx += 1) {
+    const { rM, outerBlend } = ringSpecs[rIdx];
+    for (let s = 0; s < angularSegments; s += 1) {
+      const th = (s / angularSegments) * Math.PI * 2;
+      const facet = pitFacetScale(th);
+      const effFacet = facet + (1 - facet) * outerBlend;
+      const scaleX = 1.14 + (1.0 - 1.14) * outerBlend;
+      const scaleZ = 0.92 + (1.0 - 0.92) * outerBlend;
+      const baseR = rM / Math.max(0.5, effFacet);
+
+      const x = pitXZ.x + Math.cos(th) * baseR * scaleX;
+      const z = pitXZ.z + Math.sin(th) * baseR * scaleZ;
+      const carve = sampleMineRoadCarveField(x, z, anchor);
+
+      positions[vIdx * 3] = x;
+      positions[vIdx * 3 + 1] = carve.elevationM;
+      positions[vIdx * 3 + 2] = z;
+      uvs[vIdx * 2] = x / tileSizeM;
+      uvs[vIdx * 2 + 1] = z / tileSizeM;
+      roadMasks[vIdx] = carve.roadMask;
+      bermMasks[vIdx] = carve.bermMask;
+      vIdx += 1;
+    }
+  }
+
+  const indices: number[] = [];
+  // Inner triangle fan around sump center (CW/CCW verified so upward normal points +Y!)
+  for (let s = 0; s < angularSegments; s += 1) {
+    const sNext = (s + 1) % angularSegments;
+    indices.push(0, 1 + sNext, 1 + s);
+  }
+  // Concentric quad rings
+  for (let rIdx = 0; rIdx < numRings - 1; rIdx += 1) {
+    const rowA = 1 + rIdx * angularSegments;
+    const rowB = 1 + (rIdx + 1) * angularSegments;
+    for (let s = 0; s < angularSegments; s += 1) {
+      const sNext = (s + 1) % angularSegments;
+      const a0 = rowA + s;
+      const a1 = rowA + sNext;
+      const b0 = rowB + s;
+      const b1 = rowB + sNext;
+      indices.push(a0, a1, b1, a0, b1, b0);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return { geometry: geo, roadMasks, bermMasks };
+}
+
+/**
+ * Split indexed terrain geometry along dihedral corners exceeding `creaseAngleDeg`,
+ * snap flat horizontal benches to pure `(0,1,0)`, and bake rich per-vertex iron-ore geology,
+ * horizontal rock strata seams, bench-toe crevice AO, compacted dark-slate roadbeds & safety berms.
+ */
+function buildCreasedQuarryGeometryWithGeology(
   indexedGeo: THREE.BufferGeometry,
+  roadMasks: Float32Array,
+  bermMasks: Float32Array,
   creaseAngleDeg = 24
 ): THREE.BufferGeometry {
   const index = indexedGeo.getIndex();
@@ -336,6 +607,21 @@ function buildCreasedQuarryGeometry(
     vertToTris[i2].push(t);
   }
 
+  const cSumpDeep = new THREE.Color(MINE_3D_COLORS.sealBrown);
+  const cBasaltRiser = new THREE.Color(MINE_3D_COLORS.basaltRiser);
+  const cHematiteRust = new THREE.Color(MINE_3D_COLORS.hematiteRust);
+  const cHematiteOchre = new THREE.Color(MINE_3D_COLORS.hematiteOchre);
+  const cSandstone = new THREE.Color(MINE_3D_COLORS.sandstone);
+  const cBenchLight = new THREE.Color(MINE_3D_COLORS.dun);
+  const cSlateRock = new THREE.Color(MINE_3D_COLORS.slateRock);
+  const cMountainCrest = new THREE.Color(MINE_3D_COLORS.mountainCrest);
+  const cRoadCompacted = new THREE.Color('#6B6056');
+  const cRoadTrackDark = new THREE.Color('#4E443B');
+  const cBermRock = new THREE.Color(MINE_3D_COLORS.haulRoadShoulder);
+  const scratch = new THREE.Color();
+  const wallScratch = new THREE.Color();
+  const reliefSpan = MINE_RIM_VISUAL_Y - MINE_SUMP_VISUAL_Y;
+
   const outPos = new Float32Array(numTris * 9);
   const outNorm = new Float32Array(numTris * 9);
   const outUv = new Float32Array(numTris * 6);
@@ -346,28 +632,42 @@ function buildCreasedQuarryGeometry(
     const baseNy = triNormals[t * 3 + 1];
     const baseNz = triNormals[t * 3 + 2];
     const isFlatShelf = baseNy > 0.965;
+    const triSlope = Math.hypot(baseNx, baseNz);
+    const riserBlend = smoothstep01((triSlope - 0.16) / 0.42);
 
     for (let corner = 0; corner < 3; corner += 1) {
       const vi = indices[t * 3 + corner];
       const vOut = (t * 3 + corner) * 3;
       const uvOut = (t * 3 + corner) * 2;
 
-      outPos[vOut] = posAttr.getX(vi);
-      outPos[vOut + 1] = posAttr.getY(vi);
-      outPos[vOut + 2] = posAttr.getZ(vi);
+      const vx = posAttr.getX(vi);
+      const vy = posAttr.getY(vi);
+      const vz = posAttr.getZ(vi);
+      outPos[vOut] = vx;
+      outPos[vOut + 1] = vy;
+      outPos[vOut + 2] = vz;
       outUv[uvOut] = uvAttr.getX(vi);
       outUv[uvOut + 1] = uvAttr.getY(vi);
 
       let maxNeighborDot = 1;
+      let neighborYAvg = vy;
+      const adj = vertToTris[vi];
       if (isFlatShelf) {
         outNorm[vOut] = 0;
         outNorm[vOut + 1] = 1;
         outNorm[vOut + 2] = 0;
+        for (let k = 0; k < adj.length; k += 1) {
+          const ot = adj[k];
+          const dot =
+            baseNx * triNormals[ot * 3] +
+            baseNy * triNormals[ot * 3 + 1] +
+            baseNz * triNormals[ot * 3 + 2];
+          maxNeighborDot = Math.min(maxNeighborDot, dot);
+        }
       } else {
         let sx = 0;
         let sy = 0;
         let sz = 0;
-        const adj = vertToTris[vi];
         for (let k = 0; k < adj.length; k += 1) {
           const ot = adj[k];
           const onx = triNormals[ot * 3];
@@ -387,11 +687,71 @@ function buildCreasedQuarryGeometry(
         outNorm[vOut + 2] = sz / slen;
       }
 
-      // Subtle crease shading boost along cliff toes vs crisp flat bench tops
-      const vertShade = isFlatShelf ? 1.02 : maxNeighborDot < 0.72 ? 0.91 : 0.97;
-      outColor[vOut] = vertShade;
-      outColor[vOut + 1] = vertShade;
-      outColor[vOut + 2] = vertShade;
+      // Compute authentic bench-toe crevice AO using incident triangle slopes around vertex
+      let higherNeighborSlope = 0;
+      for (let k = 0; k < adj.length; k += 1) {
+        const ot = adj[k];
+        if (triNormals[ot * 3 + 1] < 0.78) {
+          higherNeighborSlope = 1;
+          break;
+        }
+      }
+      const isToeCrevice = maxNeighborDot < 0.74 && higherNeighborSlope > 0;
+      const toeAO = isToeCrevice ? 0.76 : isFlatShelf ? 1.03 : 0.96;
+      const macroVar =
+        0.5 +
+        0.34 * Math.sin(vx * 0.0085 + vz * 0.0068) +
+        0.16 * Math.cos(vx * 0.022 - vz * 0.017);
+      const strataBand = 0.5 + 0.5 * Math.sin(vy * 0.24 + vx * 0.0024 - vz * 0.0021);
+      void neighborYAvg;
+
+      if (vy < -130) {
+        const floorFade = smoothstep01((vy - (MINE_SUMP_VISUAL_Y - 12)) / 78);
+        scratch
+          .copy(cHematiteRust)
+          .lerp(cHematiteOchre, 0.26 + floorFade * 0.44 + macroVar * 0.18)
+          .lerp(cSumpDeep, (1 - floorFade) * 0.42);
+      } else if (vy < MINE_RIM_VISUAL_Y + 3) {
+        const benchBand = clamp((vy - MINE_SUMP_VISUAL_Y) / Math.max(1, reliefSpan), 0, 1);
+        const depthShade = 0.70 + 0.30 * benchBand;
+        scratch
+          .copy(cSandstone)
+          .lerp(cBenchLight, 0.26 + benchBand * 0.40 + macroVar * 0.14)
+          .multiplyScalar(depthShade);
+        wallScratch
+          .copy(cBasaltRiser)
+          .lerp(cHematiteRust, 0.28 + strataBand * 0.44 + benchBand * 0.22)
+          .multiplyScalar(0.84 + 0.16 * benchBand);
+        scratch.lerp(wallScratch, riserBlend * 0.92);
+      } else {
+        const peakMix = clamp((vy - (MINE_RIM_VISUAL_Y + 3)) / 420, 0, 1);
+        const leasePatch = 0.5 + 0.5 * Math.sin(vx * 0.0026 - vz * 0.0021);
+        scratch
+          .copy(cSandstone)
+          .lerp(cHematiteOchre, leasePatch * 0.28)
+          .lerp(cSlateRock, 0.26 + peakMix * 0.50)
+          .lerp(cMountainCrest, peakMix * 0.58 + macroVar * 0.12);
+        scratch.lerp(cHematiteRust, riserBlend * 0.34);
+      }
+
+      scratch.multiplyScalar(toeAO);
+
+      const roadMask = roadMasks[vi] ?? 0;
+      const bermMask = bermMasks[vi] ?? 0;
+      if (roadMask > 0.05) {
+        const wearTone = cRoadCompacted
+          .clone()
+          .lerp(cRoadTrackDark, 0.32 + macroVar * 0.24);
+        scratch.lerp(wearTone, clamp(roadMask * 0.92, 0, 0.94));
+      }
+      if (bermMask > 0.08) {
+        const bermTone = cBermRock.clone().lerp(cBenchLight, 0.32 + macroVar * 0.22);
+        scratch.lerp(bermTone, clamp(bermMask * 0.90, 0, 0.92));
+      }
+
+      outColor[vOut] = clamp(scratch.r, 0, 1);
+      outColor[vOut + 1] = clamp(scratch.g, 0, 1);
+      outColor[vOut + 2] = clamp(scratch.b, 0, 1);
     }
   }
 
@@ -404,280 +764,74 @@ function buildCreasedQuarryGeometry(
 }
 
 /**
- * Build crisp stepped open-cast hematite quarry terrain mesh (with polygonOffset)
- * and angular polygonal bench contour lines.
+ * Build polar concentric stepped hematite quarry terrain mesh (or small-grid smoke geometry for tests)
+ * with tiled procedural rock/gravel detail textures and angular bench contour lines.
  */
 export function buildTerracedTerrainResources(
   options: {
     segments?: number;
     spanM?: number;
     anchor?: GeoJsonLngLat;
+    anisotropy?: number;
   } = {}
 ): {
   terrainMesh: THREE.Mesh;
   contourLines: THREE.LineSegments;
 } {
   const {
-    segments = 200,
+    segments = 160,
     spanM = MINE_TERRAIN_SPAN_M,
     anchor = MINE_3D_ANCHOR,
+    anisotropy = 8,
   } = options;
 
-  const baseGeo = new THREE.PlaneGeometry(spanM, spanM, segments, segments);
-  baseGeo.rotateX(-Math.PI / 2);
+  const tileSizeM = 300;
+  const usePolarCreased = segments >= 128;
+  let geometry: THREE.BufferGeometry;
 
-  const posAttr = baseGeo.attributes.position as THREE.BufferAttribute;
-  const uvAttr = baseGeo.attributes.uv as THREE.BufferAttribute;
-  const count = posAttr.count;
-  const halfSpan = spanM * 0.5;
-  const pitCenterXZ = getMinePitCenterXZ(anchor);
-
-  for (let i = 0; i < count; i += 1) {
-    // Focus dense triangle resolution across the carved quarry pit walls, ramps, and benches
-    const rawX = posAttr.getX(i);
-    const rawZ = posAttr.getZ(i);
-    const minX = -halfSpan;
-    const maxX = halfSpan;
-    const tx =
-      rawX >= pitCenterXZ.x
-        ? (rawX - pitCenterXZ.x) / Math.max(1, maxX - pitCenterXZ.x)
-        : (rawX - pitCenterXZ.x) / Math.max(1, pitCenterXZ.x - minX);
-    const tz =
-      rawZ >= pitCenterXZ.z
-        ? (rawZ - pitCenterXZ.z) / Math.max(1, maxX - pitCenterXZ.z)
-        : (rawZ - pitCenterXZ.z) / Math.max(1, pitCenterXZ.z - minX);
-    const wx = tx * (0.14 + 0.86 * tx * tx);
-    const wz = tz * (0.14 + 0.86 * tz * tz);
-    const x =
-      rawX >= pitCenterXZ.x
-        ? pitCenterXZ.x + wx * (maxX - pitCenterXZ.x)
-        : pitCenterXZ.x + wx * (pitCenterXZ.x - minX);
-    const z =
-      rawZ >= pitCenterXZ.z
-        ? pitCenterXZ.z + wz * (maxX - pitCenterXZ.z)
-        : pitCenterXZ.z + wz * (pitCenterXZ.z - minX);
-    posAttr.setX(i, x);
-    posAttr.setZ(i, z);
-    posAttr.setY(i, sampleMineElevation(x, z, anchor));
-    uvAttr.setXY(i, x / spanM + 0.5, z / spanM + 0.5);
-  }
-
-  const useCreased = segments >= 128;
-  const geometry = useCreased ? buildCreasedQuarryGeometry(baseGeo, 24) : baseGeo;
-  if (!useCreased) {
-    geometry.computeVertexNormals();
+  if (usePolarCreased) {
+    const angularSegments = Math.max(160, Math.min(200, segments));
+    const {
+      geometry: polarBase,
+      roadMasks,
+      bermMasks,
+    } = buildPolarQuarryIndexedGeometry(angularSegments, tileSizeM, anchor);
+    geometry = buildCreasedQuarryGeometryWithGeology(
+      polarBase,
+      roadMasks,
+      bermMasks,
+      24
+    );
+    polarBase.dispose();
   } else {
-    baseGeo.dispose();
-  }
-
-  // Bake high-relief iron-ore strata, bench-toe crevice AO, compacted roadbeds & rock berms
-  const texSize = segments >= 128 ? 768 : segments >= 64 ? 448 : 128;
-  const texData = new Uint8Array(texSize * texSize * 4);
-  const roughData = new Uint8Array(texSize * texSize * 4);
-  const normSize = segments >= 128 ? 512 : segments >= 64 ? 256 : 64;
-  const normData = new Uint8Array(normSize * normSize * 4);
-
-  const elevGrid = new Float32Array(texSize * texSize);
-  const roadGrid = new Float32Array(texSize * texSize);
-  const bermGrid = new Float32Array(texSize * texSize);
-  for (let py = 0; py < texSize; py += 1) {
-    const wz = (py / (texSize - 1) - 0.5) * spanM;
-    for (let px = 0; px < texSize; px += 1) {
-      const wx = (px / (texSize - 1) - 0.5) * spanM;
-      const carve = sampleMineRoadCarveField(wx, wz, anchor);
-      const cell = py * texSize + px;
-      elevGrid[cell] = carve.elevationM;
-      roadGrid[cell] = carve.roadMask;
-      bermGrid[cell] = carve.bermMask;
+    geometry = new THREE.PlaneGeometry(spanM, spanM, segments, segments);
+    geometry.rotateX(-Math.PI / 2);
+    const posAttr = geometry.attributes.position as THREE.BufferAttribute;
+    const uvAttr = geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < posAttr.count; i += 1) {
+      const x = posAttr.getX(i);
+      const z = posAttr.getZ(i);
+      posAttr.setY(i, sampleMineElevation(x, z, anchor));
+      uvAttr.setXY(i, x / tileSizeM, z / tileSizeM);
     }
+    geometry.computeVertexNormals();
   }
 
-  const cSumpDeep = new THREE.Color(MINE_3D_COLORS.sealBrown);
-  const cBasaltRiser = new THREE.Color(MINE_3D_COLORS.basaltRiser);
-  const cHematiteRust = new THREE.Color(MINE_3D_COLORS.hematiteRust);
-  const cHematiteOchre = new THREE.Color(MINE_3D_COLORS.hematiteOchre);
-  const cSandstone = new THREE.Color(MINE_3D_COLORS.sandstone);
-  const cBenchLight = new THREE.Color(MINE_3D_COLORS.dun);
-  const cSlateRock = new THREE.Color(MINE_3D_COLORS.slateRock);
-  const cMountainCrest = new THREE.Color(MINE_3D_COLORS.mountainCrest);
-  const cRoadCompacted = new THREE.Color(MINE_3D_COLORS.haulRoadCompacted);
-  const cRoadTrackShadow = new THREE.Color('#64584D');
-  const cBermRock = new THREE.Color(MINE_3D_COLORS.haulRoadShoulder);
-  const scratch = new THREE.Color();
-  const cellSpanM = spanM / Math.max(1, texSize - 1);
-  const reliefSpan = MINE_RIM_VISUAL_Y - MINE_SUMP_VISUAL_Y;
-
-  for (let py = 0; py < texSize; py += 1) {
-    const wz = (py / (texSize - 1) - 0.5) * spanM;
-    const py0 = Math.max(0, py - 1);
-    const py1 = Math.min(texSize - 1, py + 1);
-    for (let px = 0; px < texSize; px += 1) {
-      const wx = (px / (texSize - 1) - 0.5) * spanM;
-      const px0 = Math.max(0, px - 1);
-      const px1 = Math.min(texSize - 1, px + 1);
-      const cell = py * texSize + px;
-      const y = elevGrid[cell];
-      const gx =
-        (elevGrid[py * texSize + px1] - elevGrid[py * texSize + px0]) /
-        Math.max(1, (px1 - px0) * cellSpanM);
-      const gz =
-        (elevGrid[py1 * texSize + px] - elevGrid[py0 * texSize + px]) /
-        Math.max(1, (py1 - py0) * cellSpanM);
-      const euclideanSlope = Math.hypot(gx, gz);
-      const riserBlend = smoothstep01((euclideanSlope - 0.14) / 0.34);
-
-      // Local concavity (positive at cliff toes/crevices -> darken AO; negative at sharp lips -> brighten)
-      const avgN =
-        (elevGrid[py * texSize + px0] +
-          elevGrid[py * texSize + px1] +
-          elevGrid[py0 * texSize + px] +
-          elevGrid[py1 * texSize + px]) *
-        0.25;
-      const concavity = clamp((avgN - y) / 14.0, -0.45, 0.95);
-      const creviceAO = 1.0 - Math.max(0, concavity) * 0.30 + Math.min(0, concavity) * -0.14;
-
-      const mineralGrain =
-        0.5 +
-        0.34 * Math.sin(wx * 0.011 + wz * 0.0085) +
-        0.16 * Math.cos(wx * 0.024 - wz * 0.019);
-
-      if (y < -130) {
-        const floorFade = smoothstep01((y - (MINE_SUMP_VISUAL_Y - 12)) / 78);
-        scratch
-          .copy(cHematiteRust)
-          .lerp(cHematiteOchre, 0.30 + floorFade * 0.42 + mineralGrain * 0.14)
-          .lerp(cSumpDeep, (1 - floorFade) * 0.46);
-      } else if (y < MINE_RIM_VISUAL_Y + 3) {
-        const benchBand = clamp((y - MINE_SUMP_VISUAL_Y) / Math.max(1, reliefSpan), 0, 1);
-        const depthShade = 0.72 + 0.28 * benchBand;
-        scratch
-          .copy(cSandstone)
-          .lerp(cBenchLight, 0.25 + benchBand * 0.42 + mineralGrain * 0.16)
-          .multiplyScalar(depthShade);
-        const wallTone = cBasaltRiser
-          .clone()
-          .lerp(cHematiteRust, 0.36 + benchBand * 0.34)
-          .multiplyScalar(0.84 + 0.16 * benchBand);
-        scratch.lerp(wallTone, riserBlend * 0.90);
-      } else {
-        const peakMix = clamp((y - (MINE_RIM_VISUAL_Y + 3)) / 420, 0, 1);
-        const leasePatch = 0.5 + 0.5 * Math.sin(wx * 0.0028 - wz * 0.0023);
-        scratch
-          .copy(cSandstone)
-          .lerp(cHematiteOchre, leasePatch * 0.26)
-          .lerp(cSlateRock, 0.28 + peakMix * 0.48)
-          .lerp(cMountainCrest, peakMix * 0.58 + mineralGrain * 0.12);
-        scratch.lerp(cHematiteRust, riserBlend * 0.28);
-      }
-
-      scratch.multiplyScalar(clamp(creviceAO, 0.64, 1.12));
-
-      const roadMask = roadGrid[cell];
-      const bermMask = bermGrid[cell];
-
-      // Compacted crushed-sandstone/basalt haul carriageway (clearly visible against dark cut risers)
-      if (roadMask > 0.05) {
-        const laneWear = 0.14 * Math.sin(wx * 0.032 + wz * 0.028);
-        const trackTone = cRoadCompacted
-          .clone()
-          .lerp(cRoadTrackShadow, 0.22 + mineralGrain * 0.18 + laneWear);
-        scratch.lerp(trackTone, roadMask * 0.86);
-      }
-
-      // Sunlit coarse crushed iron-ore DGMS boulder berm along pitward drop-off shoulder
-      if (bermMask > 0.08) {
-        const bermTone = cBermRock.clone().lerp(cBenchLight, 0.36 + mineralGrain * 0.2);
-        scratch.lerp(bermTone, bermMask * 0.88);
-      }
-
-      const idx = cell * 4;
-      texData[idx] = Math.round(clamp(scratch.r, 0, 1) * 255);
-      texData[idx + 1] = Math.round(clamp(scratch.g, 0, 1) * 255);
-      texData[idx + 2] = Math.round(clamp(scratch.b, 0, 1) * 255);
-      texData[idx + 3] = 255;
-
-      const roadSmoothFactor = roadMask * 0.18;
-      const bermRoughBoost = bermMask * 0.12;
-      const roughByte = Math.round(
-        clamp(0.76 + riserBlend * 0.19 + bermRoughBoost - roadSmoothFactor, 0.58, 0.98) * 255
-      );
-      roughData[idx] = roughByte;
-      roughData[idx + 1] = roughByte;
-      roughData[idx + 2] = roughByte;
-      roughData[idx + 3] = 255;
-    }
-  }
-
-  for (let py = 0; py < normSize; py += 1) {
-    const wz = (py / (normSize - 1) - 0.5) * spanM;
-    for (let px = 0; px < normSize; px += 1) {
-      const wx = (px / (normSize - 1) - 0.5) * spanM;
-      const dnx =
-        0.28 * Math.cos(wx * 0.017 + wz * 0.009) +
-        0.18 * Math.cos(wx * 0.048 - wz * 0.041);
-      const dny =
-        0.28 * Math.sin(wz * 0.016 - wx * 0.008) +
-        0.18 * Math.sin(wz * 0.044 + wx * 0.036);
-      const nx = -dnx;
-      const ny = -dny;
-      const nz = 1.0;
-      const invLen = 1 / Math.hypot(nx, ny, nz);
-      const idx = (py * normSize + px) * 4;
-      normData[idx] = Math.round(((nx * invLen) * 0.5 + 0.5) * 255);
-      normData[idx + 1] = Math.round(((ny * invLen) * 0.5 + 0.5) * 255);
-      normData[idx + 2] = Math.round(((nz * invLen) * 0.5 + 0.5) * 255);
-      normData[idx + 3] = 255;
-    }
-  }
-
-  const strataTexture = new THREE.DataTexture(
-    texData,
-    texSize,
-    texSize,
-    THREE.RGBAFormat
+  const texRes = usePolarCreased ? 512 : 128;
+  const { detailMap, roughnessMap, normalMap } = createSeamlessRockDetailTextures(
+    texRes,
+    anisotropy
   );
-  strataTexture.colorSpace = THREE.SRGBColorSpace;
-  strataTexture.minFilter = THREE.LinearFilter;
-  strataTexture.magFilter = THREE.LinearFilter;
-  strataTexture.wrapS = THREE.ClampToEdgeWrapping;
-  strataTexture.wrapT = THREE.ClampToEdgeWrapping;
-  strataTexture.flipY = false;
-  strataTexture.needsUpdate = true;
-
-  const roughnessMap = new THREE.DataTexture(
-    roughData,
-    texSize,
-    texSize,
-    THREE.RGBAFormat
-  );
-  roughnessMap.minFilter = THREE.LinearFilter;
-  roughnessMap.magFilter = THREE.LinearFilter;
-  roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
-  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
-  roughnessMap.flipY = false;
-  roughnessMap.needsUpdate = true;
-
-  const normalMap = new THREE.DataTexture(
-    normData,
-    normSize,
-    normSize,
-    THREE.RGBAFormat
-  );
-  normalMap.minFilter = THREE.LinearFilter;
-  normalMap.magFilter = THREE.LinearFilter;
-  normalMap.wrapS = THREE.RepeatWrapping;
-  normalMap.wrapT = THREE.RepeatWrapping;
-  normalMap.flipY = false;
-  normalMap.needsUpdate = true;
 
   const terrainMaterial = new THREE.MeshStandardMaterial({
-    map: strataTexture,
+    map: detailMap,
     roughnessMap,
     normalMap,
-    normalScale: new THREE.Vector2(1.08, 1.08),
-    roughness: 0.92,
+    normalScale: new THREE.Vector2(1.18, 1.18),
+    roughness: 0.90,
     metalness: 0.04,
-    vertexColors: useCreased,
+    vertexColors: usePolarCreased,
+    color: usePolarCreased ? '#FFFFFF' : MINE_3D_COLORS.sandstone,
     flatShading: false,
     polygonOffset: true,
     polygonOffsetFactor: 2,
@@ -689,10 +843,10 @@ export function buildTerracedTerrainResources(
   terrainMesh.castShadow = true;
   terrainMesh.receiveShadow = true;
 
-  // Angular polygonal bench crest contour lines broken wherever haul ramps cut through shelves
+  // Angular polygonal bench crest contour lines aligned tightly with polar concentric shelves
   const pitXZ = getMinePitCenterXZ(anchor);
   const contourVertices: number[] = [];
-  const angularSteps = 108;
+  const angularSteps = 180;
   const benchCount = MINE_PIT_BENCH_COUNT;
   const rimRadiusM = MINE_RIM_RADIUS_M;
 
@@ -701,18 +855,8 @@ export function buildTerracedTerrainResources(
     for (let s = 0; s < angularSteps; s += 1) {
       const a0 = (s / angularSteps) * Math.PI * 2;
       const a1 = ((s + 1) / angularSteps) * Math.PI * 2;
-      const f0 =
-        1 +
-        0.055 * Math.cos(6 * a0 - 0.55) +
-        0.028 * Math.cos(10 * a0 + 0.85) +
-        0.032 * Math.sin(3 * a0 + 0.9);
-      const f1 =
-        1 +
-        0.055 * Math.cos(6 * a1 - 0.55) +
-        0.028 * Math.cos(10 * a1 + 0.85) +
-        0.032 * Math.sin(3 * a1 + 0.9);
-      const r0 = rTarget / f0;
-      const r1 = rTarget / f1;
+      const r0 = rTarget / pitFacetScale(a0);
+      const r1 = rTarget / pitFacetScale(a1);
       const x0 = pitXZ.x + Math.cos(a0) * r0 * 1.14;
       const z0 = pitXZ.z + Math.sin(a0) * r0 * 0.92;
       const x1 = pitXZ.x + Math.cos(a1) * r1 * 1.14;
@@ -720,16 +864,16 @@ export function buildTerracedTerrainResources(
 
       const s0 = sampleMineRoadCarveField(x0, z0, anchor);
       const s1 = sampleMineRoadCarveField(x1, z1, anchor);
-      if (s0.roadMask >= 0.32 || s1.roadMask >= 0.32) {
+      if (s0.roadMask >= 0.30 || s1.roadMask >= 0.30) {
         continue;
       }
 
       contourVertices.push(
         x0,
-        s0.elevationM + 1.8,
+        s0.elevationM + 1.4,
         z0,
         x1,
-        s1.elevationM + 1.8,
+        s1.elevationM + 1.4,
         z1
       );
     }
@@ -743,7 +887,7 @@ export function buildTerracedTerrainResources(
   const contourMat = new THREE.LineBasicMaterial({
     color: MINE_3D_COLORS.bistreDeep,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.34,
   });
   const contourLines = new THREE.LineSegments(contourGeom, contourMat);
   contourLines.name = 'mine-terrace-contours';
@@ -916,7 +1060,7 @@ export function buildTacticalRouteRibbonMesh(
   borderMesh.renderOrder = 2;
 
   const coreMesh = new THREE.Mesh(
-    buildStripGeo(halfWidthM, 0.25),
+    buildStripGeo(halfWidthM, 0.08),
     new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -1385,46 +1529,167 @@ export function buildRockfallHazardCluster(radiusM: number): {
 }
 
 /**
- * Construct sculpted overburden waste-rock dump terraces & scree mounds across the outer mining lease
- * so Isometric, Low-Angle, and Top-Down views integrate seamlessly with the surrounding Sandur valley.
+ * Build an irregular, weathered, faceted rock-spoil ridge mesh blending iron-oxide strata
+ * and world-space tiled rock textures into the surrounding Bellary hills.
+ */
+function buildFacetedRockSpoilRidgeGeometry(
+  seed: number,
+  radiusXM: number,
+  radiusZM: number,
+  heightM: number,
+  tileSizeM = 300
+): THREE.BufferGeometry {
+  const angSegs = 28;
+  const radRings = 9;
+  const verts: Array<{ x: number; y: number; z: number; hFrac: number }> = [];
+
+  verts.push({ x: 0, y: heightM * 0.88, z: 0, hFrac: 1 });
+  for (let ri = 1; ri <= radRings; ri += 1) {
+    const rFrac = ri / radRings;
+    for (let s = 0; s < angSegs; s += 1) {
+      const th = (s / angSegs) * Math.PI * 2;
+      const lobeMod =
+        1.0 +
+        0.24 * Math.cos(2 * th + seed) +
+        0.16 * Math.sin(3 * th - seed * 1.3) +
+        0.11 * Math.cos(5 * th + seed * 0.7) +
+        0.06 * Math.sin(7 * th - seed * 2.1);
+      const x = Math.cos(th) * radiusXM * rFrac * lobeMod;
+      const z = Math.sin(th) * radiusZM * rFrac * lobeMod;
+
+      // Stepped & eroded asymmetric ridge slope burying -18m skirt below plateau floor
+      const ridgeCrest = Math.cos(th - seed * 0.6) * 0.16 + 0.12 * Math.sin(2 * th + seed);
+      const gullyCut = Math.max(0, Math.sin(4 * th + seed * 1.7)) * 0.18 * smoothstep01(rFrac);
+      const stepShelf = rFrac < 0.32 ? 1.0 - rFrac * 0.28 : Math.max(0, 1.0 - Math.pow((rFrac - 0.18) / 0.82, 1.15));
+      const hFrac = clamp(stepShelf + ridgeCrest * (1 - rFrac * 0.8) - gullyCut, 0, 1);
+      const y = ri === radRings ? -18 : heightM * hFrac - 6 * (1 - hFrac);
+      verts.push({ x, y, z, hFrac });
+    }
+  }
+
+  const indices: number[] = [];
+  for (let s = 0; s < angSegs; s += 1) {
+    const sNext = (s + 1) % angSegs;
+    indices.push(0, 1 + sNext, 1 + s);
+  }
+  for (let ri = 0; ri < radRings - 1; ri += 1) {
+    const rowA = 1 + ri * angSegs;
+    const rowB = 1 + (ri + 1) * angSegs;
+    for (let s = 0; s < angSegs; s += 1) {
+      const sNext = (s + 1) % angSegs;
+      const a0 = rowA + s;
+      const a1 = rowA + sNext;
+      const b0 = rowB + s;
+      const b1 = rowB + sNext;
+      indices.push(a0, a1, b1, a0, b1, b0);
+    }
+  }
+
+  const numTris = Math.floor(indices.length / 3);
+  const outPos = new Float32Array(numTris * 9);
+  const outNorm = new Float32Array(numTris * 9);
+  const outUv = new Float32Array(numTris * 6);
+  const outCol = new Float32Array(numTris * 9);
+
+  const cRust = new THREE.Color(MINE_3D_COLORS.hematiteRust);
+  const cOchre = new THREE.Color(MINE_3D_COLORS.hematiteOchre);
+  const cBasalt = new THREE.Color(MINE_3D_COLORS.basaltRiser);
+  const cSand = new THREE.Color(MINE_3D_COLORS.sandstone);
+  const scratch = new THREE.Color();
+
+  for (let t = 0; t < numTris; t += 1) {
+    const va = verts[indices[t * 3]];
+    const vb = verts[indices[t * 3 + 1]];
+    const vc = verts[indices[t * 3 + 2]];
+
+    const ux = vb.x - va.x;
+    const uy = vb.y - va.y;
+    const uz = vb.z - va.z;
+    const wx = vc.x - va.x;
+    const wy = vc.y - va.y;
+    const wz = vc.z - va.z;
+    let nx = uy * wz - uz * wy;
+    let ny = uz * wx - ux * wz;
+    let nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+
+    const cornerArr = [va, vb, vc];
+    for (let k = 0; k < 3; k += 1) {
+      const p = cornerArr[k];
+      const o = (t * 3 + k) * 3;
+      const uo = (t * 3 + k) * 2;
+      outPos[o] = p.x;
+      outPos[o + 1] = p.y;
+      outPos[o + 2] = p.z;
+      outNorm[o] = nx;
+      outNorm[o + 1] = ny;
+      outNorm[o + 2] = nz;
+      outUv[uo] = p.x / tileSizeM;
+      outUv[uo + 1] = p.z / tileSizeM;
+
+      const strata = 0.5 + 0.5 * Math.sin(p.y * 0.22 + seed);
+      scratch
+        .copy(cBasalt)
+        .lerp(cRust, 0.35 + strata * 0.40)
+        .lerp(cOchre, p.hFrac * 0.52)
+        .lerp(cSand, Math.max(0, ny - 0.65) * 0.85);
+      outCol[o] = clamp(scratch.r, 0, 1);
+      outCol[o + 1] = clamp(scratch.g, 0, 1);
+      outCol[o + 2] = clamp(scratch.b, 0, 1);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(outUv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
+  return geo;
+}
+
+/**
+ * Construct irregular, weathered, faceted rock-spoil overburden ridges across the outer lease
+ * sharing crisp tiled rock texture + strata shading so they blend naturally into Bellary hills.
  */
 export function buildOverburdenWasteDumps(
-  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR,
+  anisotropy = 8
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = 'mine-overburden-waste-dumps';
   const pitXZ = getMinePitCenterXZ(anchor);
+  const { detailMap, roughnessMap, normalMap } = createSeamlessRockDetailTextures(
+    256,
+    anisotropy
+  );
 
-  const tier1Mat = new THREE.MeshStandardMaterial({
-    color: MINE_3D_COLORS.hematiteOchre,
-    roughness: 0.94,
+  const spoilMat = new THREE.MeshStandardMaterial({
+    map: detailMap,
+    roughnessMap,
+    normalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughness: 0.93,
     metalness: 0.03,
-    flatShading: true,
-  });
-  const tier2Mat = new THREE.MeshStandardMaterial({
-    color: MINE_3D_COLORS.hematiteRust,
-    roughness: 0.95,
-    metalness: 0.03,
-    flatShading: true,
-  });
-  const tier3Mat = new THREE.MeshStandardMaterial({
-    color: MINE_3D_COLORS.sandstone,
-    roughness: 0.91,
-    metalness: 0.02,
-    flatShading: true,
+    vertexColors: true,
+    flatShading: false,
   });
 
   const dumpSpecs: ReadonlyArray<{
     dx: number;
     dz: number;
     rotY: number;
-    scaleXZ: number;
-    heightScale: number;
+    rx: number;
+    rz: number;
+    h: number;
+    seed: number;
   }> = [
-    { dx: -2450, dz: -1150, rotY: 0.42, scaleXZ: 1.18, heightScale: 1.15 },
-    { dx: -2150, dz: 1450, rotY: -0.65, scaleXZ: 1.05, heightScale: 1.0 },
-    { dx: 1950, dz: 1620, rotY: 0.88, scaleXZ: 1.12, heightScale: 1.08 },
-    { dx: 2550, dz: 180, rotY: -0.25, scaleXZ: 0.92, heightScale: 0.92 },
+    { dx: -2520, dz: -1200, rotY: 0.42, rx: 520, rz: 360, h: 112, seed: 1.4 },
+    { dx: -2240, dz: 1480, rotY: -0.65, rx: 460, rz: 330, h: 98, seed: 3.1 },
+    { dx: 2020, dz: 1650, rotY: 0.88, rx: 490, rz: 340, h: 104, seed: 4.8 },
+    { dx: 2620, dz: 240, rotY: -0.25, rx: 410, rz: 295, h: 90, seed: 6.2 },
   ];
 
   for (const spec of dumpSpecs) {
@@ -1432,34 +1697,20 @@ export function buildOverburdenWasteDumps(
     const wz = pitXZ.z + spec.dz;
     const baseY = sampleMineElevation(wx, wz, anchor);
     const dump = new THREE.Group();
-    dump.position.set(wx, baseY - 12, wz);
+    dump.position.set(wx, baseY, wz);
     dump.rotation.y = spec.rotY;
 
-    const benchA = new THREE.Mesh(
-      new THREE.CylinderGeometry(310 * spec.scaleXZ, 410 * spec.scaleXZ, 36 * spec.heightScale, 7),
-      tier1Mat
+    const mainRidge = new THREE.Mesh(
+      buildFacetedRockSpoilRidgeGeometry(spec.seed, spec.rx, spec.rz, spec.h),
+      spoilMat
     );
-    benchA.position.y = 18 * spec.heightScale;
-
-    const benchB = new THREE.Mesh(
-      new THREE.CylinderGeometry(205 * spec.scaleXZ, 290 * spec.scaleXZ, 32 * spec.heightScale, 7),
-      tier2Mat
+    const shoulderSpur = new THREE.Mesh(
+      buildFacetedRockSpoilRidgeGeometry(spec.seed + 2.3, spec.rx * 0.56, spec.rz * 0.62, spec.h * 0.68),
+      spoilMat
     );
-    benchB.position.set(28, 48 * spec.heightScale, -18);
+    shoulderSpur.position.set(-spec.rx * 0.36, -6, spec.rz * 0.28);
 
-    const crownC = new THREE.Mesh(
-      new THREE.CylinderGeometry(115 * spec.scaleXZ, 185 * spec.scaleXZ, 24 * spec.heightScale, 7),
-      tier3Mat
-    );
-    crownC.position.set(40, 72 * spec.heightScale, -22);
-
-    const conePeak = new THREE.Mesh(
-      new THREE.ConeGeometry(84 * spec.scaleXZ, 46 * spec.heightScale, 8),
-      tier2Mat
-    );
-    conePeak.position.set(-140 * spec.scaleXZ, 42 * spec.heightScale, 90 * spec.scaleXZ);
-
-    dump.add(benchA, benchB, crownC, conePeak);
+    dump.add(mainRidge, shoulderSpur);
     group.add(dump);
   }
 
@@ -1535,22 +1786,22 @@ export function buildRouteFlowChevrons(
   colorHex: string = MINE_3D_COLORS.gold
 ): THREE.Mesh[] {
   const chevrons: THREE.Mesh[] = [];
-  // Craft a crisp V-shaped directional blade oriented +Z forward lying nearly flush above the route ribbon
+  // Craft a compact, sleek V-shaped directional blade oriented +Z forward lying flush over the route ribbon
   const shape = new THREE.Shape();
-  shape.moveTo(0, 18);
-  shape.lineTo(15, -10);
-  shape.lineTo(7, -14);
-  shape.lineTo(0, 4);
-  shape.lineTo(-7, -14);
-  shape.lineTo(-15, -10);
+  shape.moveTo(0, 11.5);
+  shape.lineTo(9.5, -6.5);
+  shape.lineTo(4.2, -9.2);
+  shape.lineTo(0, 2.5);
+  shape.lineTo(-4.2, -9.2);
+  shape.lineTo(-9.5, -6.5);
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 2.2,
+    depth: 1.3,
     bevelEnabled: false,
   });
   geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 1.4, 0);
+  geo.translate(0, 0.75, 0);
 
   const mat = new THREE.MeshStandardMaterial({
     color: colorHex,
