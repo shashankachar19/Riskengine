@@ -915,7 +915,22 @@ _BOILERPLATE_BADGE_KEYS = {
     "ground unit reassigned",
     "unit reassigned",
     "resource reassigned",
+    "fleet roster active",
+    "fleet active",
+    "active fleet roster",
+    "roster active",
+    "live fleet roster",
 }
+
+_GENERIC_AVOID_TOKENS = frozenset({
+    "hazard",
+    "blocked",
+    "block",
+    "danger",
+    "obstruction",
+    "obstacle",
+    "roadblock",
+})
 
 _ROAD_ABBREV_MAP = {
     "rd": "road",
@@ -947,6 +962,20 @@ def _canonical_road_tokens(text: str) -> frozenset[str]:
     return frozenset(filtered)
 
 
+def _is_generic_avoid_text(text: str) -> bool:
+    low = (text or "").lower().strip()
+    sig = _canonical_road_tokens(low)
+    non_generic = sig - _GENERIC_AVOID_TOKENS
+    if non_generic:
+        return False
+    return bool(
+        "avoid" in low
+        or "blocked" in low
+        or "hazard" in low
+        or (sig and sig <= _GENERIC_AVOID_TOKENS)
+    )
+
+
 def clean_and_dedupe_constraint_badges(
     badges: Sequence[str],
     avoid_keywords: Sequence[str] = (),
@@ -955,6 +984,14 @@ def clean_and_dedupe_constraint_badges(
     kw_signatures = [
         sig for kw in avoid_keywords if (sig := _canonical_road_tokens(str(kw)))
     ]
+    has_specific_constraint = any(
+        bool(sig - _GENERIC_AVOID_TOKENS) for sig in kw_signatures
+    ) or any(
+        (clean_b := " ".join(str(b).split()).strip())
+        and clean_b.lower() not in _BOILERPLATE_BADGE_KEYS
+        and not _is_generic_avoid_text(clean_b)
+        for b in badges
+    )
     seen_exact: set[str] = set()
     seen_avoid_sigs: list[frozenset[str]] = []
     out: list[str] = []
@@ -965,6 +1002,8 @@ def clean_and_dedupe_constraint_badges(
             continue
         low = badge.lower()
         if low in _BOILERPLATE_BADGE_KEYS:
+            continue
+        if has_specific_constraint and _is_generic_avoid_text(badge):
             continue
 
         is_avoid_phrase = "avoid" in low or low.startswith("blocked ")

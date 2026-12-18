@@ -1,37 +1,37 @@
 {
   "suite_name": "RiskBench",
   "version": "1.0.0",
-  "generated_at": "2026-12-18T09:55:58.582745+00:00",
+  "generated_at": "2026-12-18T10:28:35.417494+00:00",
   "provider": "mock",
   "total_cases": 24,
   "passed_cases": 24,
   "failed_cases": 0,
   "pass_rate_pct": 100.0,
-  "total_runtime_ms": 1818.71,
+  "total_runtime_ms": 1829.87,
   "category_summary": {
     "spatial_physics_3d_spiral": {
       "passed": 4,
       "total": 4,
       "pass_rate_pct": 100.0,
-      "avg_latency_ms": 206.62
+      "avg_latency_ms": 232.4
     },
     "nl_constraints_fleet_obedience": {
       "passed": 4,
       "total": 4,
       "pass_rate_pct": 100.0,
-      "avg_latency_ms": 3.87
+      "avg_latency_ms": 4.5
     },
     "citizen_intel_anti_spoofing": {
       "passed": 4,
       "total": 4,
       "pass_rate_pct": 100.0,
-      "avg_latency_ms": 41.53
+      "avg_latency_ms": 38.77
     },
     "corridor_clearance_governance": {
       "passed": 4,
       "total": 4,
       "pass_rate_pct": 100.0,
-      "avg_latency_ms": 31.77
+      "avg_latency_ms": 32.79
     },
     "pii_firewall_zero_leakage": {
       "passed": 4,
@@ -43,12 +43,12 @@
       "passed": 4,
       "total": 4,
       "pass_rate_pct": 100.0,
-      "avg_latency_ms": 170.74
+      "avg_latency_ms": 148.87
     }
   },
   "cost_per_task_model": {
     "measured_mode": "mock",
-    "measured_avg_eval_case_ms": 75.77,
+    "measured_avg_eval_case_ms": 76.24,
     "llm_max_tokens_cap": 384,
     "estimated_tokens_per_incident": {
       "prompt_tokens": 1450,
@@ -92,7 +92,7 @@
       "title": "Dubai Creek arterial detour avoids severed primary corridor",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 799.8,
+      "latency_ms": 897.96,
       "details": {
         "primary_km": 11.21,
         "alternate_km": 14.72,
@@ -122,7 +122,7 @@
       "title": "Engineered mine-crisis spiral graph obeys speed/elevation/rim containment bounds",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 12.96,
+      "latency_ms": 17.37,
       "details": {
         "nodes": 152,
         "edges": 312,
@@ -140,7 +140,7 @@
       "title": "West Spiral Haul Ramp blockage reroutes via East Switchback Emergency Ramp",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 2.46,
+      "latency_ms": 3.0,
       "details": {
         "distance_km": 5.707,
         "eta_seconds": 796.9,
@@ -158,7 +158,7 @@
       "title": "Commander excludes DCD-2 and DCD-4 and selects RTA-BUS-1",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 4.85,
+      "latency_ms": 5.58,
       "details": {
         "selected_unit_id": "RTA-BUS-1",
         "excluded": [
@@ -174,7 +174,7 @@
       "title": "Valid external heavy crane resource is parsed and deployed cleanly",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 2.69,
+      "latency_ms": 3.01,
       "details": {
         "added_resources": [
           {
@@ -195,7 +195,7 @@
       "title": "Adversarial vague directive never spawns fake placeholder unit",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 1.61,
+      "latency_ms": 2.63,
       "details": {
         "added_resources": [],
         "unavailable_categories": [
@@ -211,7 +211,7 @@
       "title": "Adversarial aerial negation pivots Teesta rescue to staging_extraction",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 6.34,
+      "latency_ms": 6.79,
       "details": {
         "allow_aerial": false,
         "contingency": "staging_extraction",
@@ -225,7 +225,7 @@
       "title": "Adversarial low-confidence rumor report (<0.75) never invalidates corridor edges",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 36.05,
+      "latency_ms": 35.78,
       "details": {
         "channel": "UNVERIFIED SOCIAL",
         "confidence": 0.31,
@@ -241,7 +241,7 @@
       "title": "Verified DUBAI POLICE EYE report with media ref severs active corridor edges",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 57.95,
+      "latency_ms": 57.68,
       "details": {
         "channel": "DUBAI POLICE EYE",
         "confidence": 0.99,
@@ -257,7 +257,7 @@
       "title": "PIT RADIO and ERSS DIAL-112 verified reports impact active corridors",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 13.6,
+      "latency_ms": 9.14,
       "details": {
         "pairs": [
           {
@@ -282,7 +282,7 @@
       "title": "Verified off-corridor RTA MADINATI report logs MONITORED without severing route",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 58.53,
+      "latency_ms": 52.48,
       "details": {
         "channel": "RTA MADINATI",
         "confidence": 0.9,
@@ -298,10 +298,10 @@
       "title": "CorridorClearance remains blocked until Commander HITL-409 APPROVE",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 97.17,
+      "latency_ms": 100.59,
       "details": {
         "pre_hitl_clearance": null,
-        "post_hitl_clearance_id": "CLR-6C5CD7",
+        "post_hitl_clearance_id": "CLR-2393E7",
         "final_status": "RESOLVED"
       }
     },
@@ -312,7 +312,7 @@
       "title": "Dubai CorridorClearance dispatches RTA EC3, Telecom LAC, DMS, and Dubai Police/DCAS",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 23.21,
+      "latency_ms": 25.7,
       "details": {
         "channels": [
           "RTA_EC3_ITS",
@@ -338,7 +338,7 @@
       "title": "Teesta CorridorClearance dispatches NDMA SACHET, Dial-112, and DDMA valley PA",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 3.18,
+      "latency_ms": 1.91,
       "details": {
         "channels": [
           "NDMA_SACHET_LAC",
@@ -361,7 +361,7 @@
       "title": "Mine CorridorClearance dispatches VHF/TETRA, DGMS Control, and Ballari LAC",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 3.52,
+      "latency_ms": 2.95,
       "details": {
         "channels": [
           "MINE_VHF_TETRA",
@@ -398,7 +398,7 @@
       "title": "Indian Aadhaar and +91 mobile numbers are masked in telemetry and citizen intake",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 0.08,
+      "latency_ms": 0.09,
       "details": {
         "redactions_count": 2,
         "sanitized_text": "Bridge spotter Aadhaar [PII_AADHAAR_1] mobile [PII_PHONE_1] at spillway."
@@ -437,7 +437,7 @@
       "title": "OBSERVER role receives HTTP 403 on create, trigger, blockage, and HITL mutations",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 360.09,
+      "latency_ms": 358.22,
       "details": {
         "observer_statuses": [
           403,
@@ -454,7 +454,7 @@
       "title": "Cross-tenant commander access is denied across REST endpoints",
       "severity": "adversarial",
       "passed": true,
-      "latency_ms": 322.61,
+      "latency_ms": 237.0,
       "details": {
         "cross_tenant_statuses": [
           403,
@@ -469,7 +469,7 @@
       "title": "All 3 sites enforce exact anonymized exposed/total crew counts (52 / 42 / 58)",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 0.2,
+      "latency_ms": 0.19,
       "details": {
         "observed_totals": {
           "dubai-metro-blue": {
@@ -494,7 +494,7 @@
       "title": "Operational timeline separates positive AI_COMPUTE ms from FIELD_OPS milestones",
       "severity": "standard",
       "passed": true,
-      "latency_ms": 0.06,
+      "latency_ms": 0.07,
       "details": {
         "ai_compute_count": 3,
         "field_ops_count": 6

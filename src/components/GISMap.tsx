@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { getMarkerSvgHtml, type MarkerIconType } from './icons/SvgIcons';
 import { closestPointIndexOnPolyline } from '../utils/geo';
+import { resolveLiveResponderState } from '../utils/liveBannerCopy';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -1692,9 +1693,8 @@ export default function GISMap() {
 
     // ── Live Fleet Sync & Corridor Exclusion Callouts (STUCK, NEWLY_DEPLOYED, AVOIDED) ──
     if (isLive && liveSession.fleetManifest.length > 0) {
-      const stuckFleet = liveSession.fleetManifest.filter(
-        (u) => u.status === 'STUCK'
-      );
+      const { stuckUnits: stuckFleet, newlyDeployedUnits: addedFleet } =
+        resolveLiveResponderState(activeScenario, liveSession);
       stuckFleet.forEach((unit, idx) => {
         const frac = clamp(0.24 + idx * 0.14, 0.12, 0.78);
         const pos =
@@ -1723,9 +1723,6 @@ export default function GISMap() {
           );
       });
 
-      const addedFleet = liveSession.fleetManifest.filter(
-        (u) => u.added_by_commander && u.status !== 'STUCK'
-      );
       addedFleet.forEach((unit, idx) => {
         const targetArc = alternateArc.points.length >= 2 ? alternateArc : primaryArc;
         const frac = clamp(0.18 + idx * 0.14, 0.1, 0.72);

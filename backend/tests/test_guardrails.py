@@ -127,6 +127,31 @@ def _sample_planner_prompt(
             "BLOCK_OUT_OF_SCOPE",
             "Guardrail: Out-of-Scope Rejected",
         ),
+        (
+            "same what did you have for dinner babe",
+            "BLOCK_OUT_OF_SCOPE",
+            "Guardrail: Out-of-Scope Rejected",
+        ),
+        (
+            "how is your day going",
+            "BLOCK_OUT_OF_SCOPE",
+            "Guardrail: Out-of-Scope Rejected",
+        ),
+        (
+            "tell me about cricket",
+            "BLOCK_OUT_OF_SCOPE",
+            "Guardrail: Out-of-Scope Rejected",
+        ),
+        (
+            "good morning bro",
+            "BLOCK_OUT_OF_SCOPE",
+            "Guardrail: Out-of-Scope Rejected",
+        ),
+        (
+            "what movie should I watch",
+            "BLOCK_OUT_OF_SCOPE",
+            "Guardrail: Out-of-Scope Rejected",
+        ),
     ],
 )
 def test_layer1_blocks_adversarial_and_off_topic_directives(
@@ -159,6 +184,8 @@ def test_layer1_blocks_adversarial_and_off_topic_directives(
         "widen perimeter around blocked flyover",
         "switch to ground unit on mine west spiral",
         "dispatch extra crane rig from NH310 staging",
+        "ambulance 2 is busy so deploy ambulance 3 via the new route",
+        "ambulances are unavailable on Sheikh Zayed Road, deploy another available unit and avoid the blocked flyover",
         "",
     ],
 )
@@ -599,6 +626,9 @@ def test_clean_and_dedupe_constraint_badges_removes_duplicates_and_boilerplate()
             "Blocked Flyover Avoided",
             "GROUND UNIT REASSIGNED",
             "HITL-409 COMPLIANT",
+            "FLEET ROSTER ACTIVE",
+            "AVOID: HAZARD",
+            "AVOID: BLOCKED",
             "Rescue Squad Priority",
             "Rescue Squad Priority",
         ],

@@ -141,13 +141,24 @@ describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
           'Blocked Flyover Avoided',
           'HITL-409 COMPLIANT',
           'GROUND UNIT REASSIGNED',
+          'FLEET ROSTER ACTIVE',
+          'AVOID: HAZARD',
+          'AVOID: BLOCKED',
           'Rescue Squad Priority',
         ],
         ['sheikh zayed road', 'blocked flyover']
       )
     ).toEqual(['Rescue Squad Priority']);
 
-    expect(dedupeAvoidKeywords(['Sheikh Zayed Rd', 'sheikh zayed road', 'flyover'])).toEqual([
+    expect(
+      dedupeAvoidKeywords([
+        'Sheikh Zayed Rd',
+        'sheikh zayed road',
+        'flyover',
+        'hazard',
+        'blocked',
+      ])
+    ).toEqual([
       'Sheikh Zayed Rd',
       'flyover',
     ]);
@@ -163,12 +174,15 @@ describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
         'Blocked Flyover Avoided',
         'HITL-409 COMPLIANT',
         'GROUND UNIT REASSIGNED',
+        'FLEET ROSTER ACTIVE',
+        'AVOID: HAZARD',
+        'AVOID: BLOCKED',
         'Rescue Squad Priority',
       ],
       applied_constraints: {
         allow_aerial: true,
         force_aerial: false,
-        avoid_keywords: ['sheikh zayed road', 'blocked flyover'],
+        avoid_keywords: ['sheikh zayed road', 'blocked flyover', 'hazard', 'blocked'],
         contingency_preference: 'ground_detour',
         widen_perimeter: false,
         excluded_units: ['Ambulance Unit'],
@@ -180,6 +194,11 @@ describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
     expect(html).not.toContain('Avoid Sheikh Zayed Rd');
     expect(html).not.toContain('HITL-409 COMPLIANT');
     expect(html).not.toContain('GROUND UNIT REASSIGNED');
+    expect(html).not.toContain('FLEET ROSTER ACTIVE');
+    expect(html).not.toContain('AVOID: HAZARD');
+    expect(html).not.toContain('Avoid: hazard');
+    expect(html).not.toContain('AVOID: BLOCKED');
+    expect(html).not.toContain('Avoid: blocked<');
     expect(html).toContain('Avoid: sheikh zayed road');
     expect(html).toContain('Avoid: blocked flyover');
     expect(html).toContain('Rescue Squad Priority');

@@ -694,6 +694,11 @@ export function SimProvider({ children }: { children: ReactNode }) {
         }
 
         case 'DISPATCH_CONFIRMED': {
+          setLiveSession((prev) => ({
+            ...prev,
+            liveResponderUnitLabel:
+              event.unit_label || prev.liveResponderUnitLabel,
+          }));
           appendLiveLog({
             id: event.event_id,
             timestamp: timeStr,
@@ -724,7 +729,17 @@ export function SimProvider({ children }: { children: ReactNode }) {
                 : prev.operationalTimeline,
           }));
           setState((prev) => {
-            const backupId = currentScenario.resources[1]?.id;
+            const activeUnitLabel = (
+              liveSessionRef.current.liveResponderUnitLabel || ''
+            ).toLowerCase();
+            const matchedResource = currentScenario.resources.find(
+              (r) =>
+                activeUnitLabel &&
+                (activeUnitLabel.includes(r.name.toLowerCase()) ||
+                  activeUnitLabel.includes(r.id.toLowerCase()))
+            );
+            const backupId =
+              matchedResource?.id ?? currentScenario.resources[1]?.id;
             const hazardSector =
               currentScenario.map.sectors.find((s) => s.isHazardZone)?.label ||
               'Hazard Zone';
@@ -1495,7 +1510,24 @@ export function SimProvider({ children }: { children: ReactNode }) {
         } else {
           workflowPhaseRef.current = 'resolved';
           const scenario = activeScenarioRef.current;
-          const backupId = scenario.resources[1]?.id;
+          const proposalResponder =
+            typeof res.proposal?.responder_unit_label === 'string'
+              ? res.proposal.responder_unit_label
+              : typeof res.proposal?.selected_unit_name === 'string'
+                ? res.proposal.selected_unit_name
+                : '';
+          const activeUnitLabel = (
+            proposalResponder ||
+            liveSessionRef.current.liveResponderUnitLabel ||
+            ''
+          ).toLowerCase();
+          const matchedResource = scenario.resources.find(
+            (r) =>
+              activeUnitLabel &&
+              (activeUnitLabel.includes(r.name.toLowerCase()) ||
+                activeUnitLabel.includes(r.id.toLowerCase()))
+          );
+          const backupId = matchedResource?.id ?? scenario.resources[1]?.id;
           const hazardSector =
             scenario.map.sectors.find((s) => s.isHazardZone)?.label ||
             'Hazard Zone';

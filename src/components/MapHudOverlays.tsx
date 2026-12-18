@@ -18,6 +18,7 @@ import {
 import { useSimulation } from '../store/SimContext';
 import type { CitizenHazardType } from '../types/protocol';
 import { getDefaultChannelForSite } from '../utils/citizenFeedAdapter';
+import { getLiveHudCopy } from '../utils/liveBannerCopy';
 import { getMarkerSvgHtml } from './icons/SvgIcons';
 
 export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
@@ -347,17 +348,12 @@ export default function MapHudOverlays({
     setCitizenContactInput('');
   };
 
-  const baseGuidedTooltip = activeScenario.map.guidedTooltips[state.step];
-  const activeGuidedTooltip =
-    baseGuidedTooltip &&
-    isLive &&
-    state.step >= 4 &&
-    liveSession.liveResponderUnitLabel
-      ? {
-          ...baseGuidedTooltip,
-          text: `${liveSession.liveResponderUnitLabel} cleared via ${liveSession.liveAlternateRouteLabel || activeScenario.map.alternateRoute.label}.`,
-        }
-      : baseGuidedTooltip;
+  const { guidedTooltip: activeGuidedTooltip } = getLiveHudCopy({
+    scenario: activeScenario,
+    step: state.step,
+    isLive,
+    liveSession,
+  });
   const showInjectButton = isLive && missionStarted && state.step < 4;
 
   return (

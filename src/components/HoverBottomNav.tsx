@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { Terminal, AlertTriangle, ShieldAlert, Cpu, ShieldCheck, Loader, Info } from 'lucide-react';
+import { getLiveHudCopy } from '../utils/liveBannerCopy';
 
 export default function HoverBottomNav() {
   const {
@@ -24,10 +25,12 @@ export default function HoverBottomNav() {
   if (!missionStarted) return null;
 
   const currentStepConfig = activeScenario.steps[state.step] || activeScenario.steps[0];
-  const liveStep3Text =
-    engineMode === 'live' && state.step === 3 && liveSession.liveProposal
-      ? liveSession.liveProposal.proposal_summary
-      : currentStepConfig.navText;
+  const { bottomNavText } = getLiveHudCopy({
+    scenario: activeScenario,
+    step: state.step,
+    isLive: engineMode === 'live',
+    liveSession,
+  });
 
   let icon = null;
   let action = () => {};
@@ -124,7 +127,7 @@ export default function HoverBottomNav() {
           {badgeLabel}
         </span>
         <div className={`font-sans text-xs tracking-wide truncate ${textClass}`}>
-          {state.isProcessing ? (state.processingMessage || 'Evaluating Telemetry...') : liveStep3Text}
+          {state.isProcessing ? (state.processingMessage || 'Evaluating Telemetry...') : bottomNavText}
         </div>
       </div>
 

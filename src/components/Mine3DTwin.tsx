@@ -44,6 +44,10 @@ import {
   sampleWorldArcAtDistance,
   subdivideWorldPolyline,
 } from '../utils/mine3dSceneHelpers';
+import {
+  formatCorridorDisplayLabel,
+  resolveLiveResponderState,
+} from '../utils/liveBannerCopy';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 
 type CameraViewMode = 'isometric' | 'lowangle' | 'topdown';
@@ -116,13 +120,7 @@ function densifyLatLngPath(
 }
 
 function cleanMineRouteLabel(rawLabel: string | null | undefined, isAlternate: boolean): string {
-  const cleaned = (rawLabel ?? '')
-    .replace(/^MINE[-_]CRISIS\s+/i, '')
-    .replace(/\bPRIMARY RESCUE ROUTE\b/i, 'PRIMARY RESCUE CORRIDOR')
-    .replace(/\bALTERNATE RESCUE ROUTE\b/i, 'ALTERNATE RESCUE CORRIDOR')
-    .trim();
-  if (cleaned) return cleaned;
-  return isAlternate ? 'ALTERNATE RESCUE CORRIDOR' : 'PRIMARY RESCUE CORRIDOR';
+  return formatCorridorDisplayLabel('mine-crisis', rawLabel, isAlternate);
 }
 
 function createSolidLabelBadgeClass(variant: ProjectedLabelSpec['variant']): string {
@@ -771,9 +769,21 @@ export default function Mine3DTwin() {
           if (safeX > w - 310 && safeY > h - 220 && h > 300) {
             safeY = h - 224;
           }
-          for (const prev of placedBoxes) {
-            if (Math.abs(safeX - prev.x) < 166 && Math.abs(safeY - prev.y) < 24) {
-              safeY = Math.max(108, prev.y - 25);
+          for (let attempt = 0; attempt < 6; attempt += 1) {
+            const clash = placedBoxes.find(
+              (prev) =>
+                Math.abs(safeX - prev.x) < 176 && Math.abs(safeY - prev.y) < 26
+            );
+            if (!clash) break;
+            if (clash.y > 142) {
+              safeY = Math.max(108, clash.y - 28);
+            } else {
+              safeY = Math.min(h - 78, clash.y + 28);
+              safeX = clamp(
+                safeX + (attempt % 2 === 0 ? 48 : -48),
+                118,
+                w - 118
+              );
             }
           }
           placedBoxes.push({ x: safeX, y: safeY });
@@ -1091,7 +1101,7 @@ export default function Mine3DTwin() {
       }
       flowChevronsRef.current = { arc: alternateArc, meshes: chevrons };
 
-      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.62);
+      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.54);
       const altTag = cleanMineRouteLabel(
         isLive && liveSession.liveAlternateRouteLabel
           ? liveSession.liveAlternateRouteLabel
@@ -1102,7 +1112,7 @@ export default function Mine3DTwin() {
         id: 'route-alternate',
         text: altTag,
         variant: isAerialRoute ? 'lac' : 'gold',
-        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 68, 0)),
+        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 112, 0)),
       });
     } else if (primaryArc.points.length >= 2 && state.step < 2) {
       const chevrons = buildRouteFlowChevrons(8, MINE_3D_COLORS.dunLight);
@@ -1221,28 +1231,46 @@ export default function Mine3DTwin() {
       worldPos: new THREE.Vector3(depotWorld.x, depotWorld.y + 108, depotWorld.z),
     });
 
-    // RL Elevation Bench Survey Callouts (positioned on clear north/east/west rims away from HUD controls)
-    const pitXZSurvey = getMinePitCenterXZ(MINE_3D_ANCHOR);
-    const rlMarkers: ReadonlyArray<{ id: string; text: string; dx: number; dz: number }> = [
-      { id: 'rl-rim', text: 'RL +560M RIM', dx: -920, dz: -1320 },
-      { id: 'rl-b1', text: 'RL +510M BENCH B1', dx: 1020, dz: -460 },
-      { id: 'rl-b2', text: 'RL +455M BENCH B2', dx: -680, dz: 240 },
-      { id: 'rl-sump', text: 'RL +370M SUMP', dx: 240, dz: -180 },
-    ];
-    for (const rl of rlMarkers) {
-      const rx = pitXZSurvey.x + rl.dx;
-      const rz = pitXZSurvey.z + rl.dz;
-      labels.push({
-        id: rl.id,
-        text: rl.text,
-        variant: 'rl',
-        worldPos: new THREE.Vector3(rx, surfaceY(rx, rz) + 28, rz),
-      });
+    // RL Elevation Bench Survey Callouts (only shown in calm idle survey view so active crisis overlays stay uncluttered)
+    const isIdleSurvey =
+      state.step === 0 &&
+      (!isLive || !liveSession.backendStatus || liveSession.backendStatus === 'OPERATIONAL');
+    if (isIdleSurvey) {
+      const pitXZSurvey = getMinePitCenterXZ(MINE_3D_ANCHOR);
+      const rlMarkers: ReadonlyArray<{ id: string; text: string; dx: number; dz: number }> = [
+        { id: 'rl-rim', text: 'RL +560M RIM', dx: -920, dz: -1320 },
+        { id: 'rl-b1', text: 'RL +510M BENCH B1', dx: 1020, dz: -460 },
+        { id: 'rl-b2', text: 'RL +455M BENCH B2', dx: -680, dz: 240 },
+        { id: 'rl-sump', text: 'RL +370M SUMP', dx: 240, dz: -180 },
+      ];
+      for (const rl of rlMarkers) {
+        const rx = pitXZSurvey.x + rl.dx;
+        const rz = pitXZSurvey.z + rl.dz;
+        labels.push({
+          id: rl.id,
+          text: rl.text,
+          variant: 'rl',
+          worldPos: new THREE.Vector3(rx, surfaceY(rx, rz) + 28, rz),
+        });
+      }
     }
 
-    // 5. Hazard Blockages (Rockfall Boulder Cluster & Pulsing Perimeter Ring)
+    // 5. Hazard Blockages (Rockfall Boulder Cluster & Consolidated West Spiral Callout)
     const primaryHazardLatLng =
       hazardsToRender?.[0]?.position ?? map.blockingVehicle.crashPosition;
+    const primaryCorridorShort = cleanMineRouteLabel(
+      isLive && liveSession.livePrimaryRouteLabel
+        ? liveSession.livePrimaryRouteLabel
+        : map.primaryRoute.label,
+      false
+    ).toLowerCase().includes('west spiral')
+      ? 'WEST SPIRAL'
+      : cleanMineRouteLabel(
+          isLive && liveSession.livePrimaryRouteLabel
+            ? liveSession.livePrimaryRouteLabel
+            : map.primaryRoute.label,
+          false
+        ).toUpperCase();
     if (state.step >= 2) {
       const renderHazards = hazardsToRender ?? [
         {
@@ -1252,6 +1280,7 @@ export default function Mine3DTwin() {
           label: map.blockingVehicle.crashTag,
         },
       ];
+      const labeledHazardCoords: THREE.Vector3[] = [];
       renderHazards.forEach((haz, hIdx) => {
         const hwXZ = lonLatToWorld3(haz.position[1], haz.position[0], 0, MINE_3D_ANCHOR);
         const hwY = Math.max(surfaceY(hwXZ.x, hwXZ.z), roadDeckSurfaceY(hwXZ.x, hwXZ.z) + 0.35);
@@ -1261,15 +1290,23 @@ export default function Mine3DTwin() {
         overlayGroup.add(cluster, hazardRing);
         pulseTargetsRef.current.push({ obj: hazardRing, kind: 'ring', phase: hIdx * 0.7 });
 
-        labels.push({
-          id: `hazard-${haz.id}`,
-          testId: 'mine-3d-hazard-badge',
-          text: hazardsToRender
-            ? `BLOCKED ROAD · ${haz.radiusM}M`
-            : haz.label || 'ROAD BLOCKED',
-          variant: 'hazard',
-          worldPos: new THREE.Vector3(hwXZ.x, hwY + 142, hwXZ.z),
-        });
+        const posVec = new THREE.Vector3(hwXZ.x, hwY + 148, hwXZ.z);
+        const tooCloseToExisting = labeledHazardCoords.some(
+          (prev) => prev.distanceTo(posVec) < 220
+        );
+        if (!tooCloseToExisting) {
+          labeledHazardCoords.push(posVec);
+          labels.push({
+            id: `hazard-${haz.id}`,
+            testId: 'mine-3d-hazard-badge',
+            text:
+              hIdx === 0
+                ? `BLOCKED: ${primaryCorridorShort} · ${Math.round(haz.radiusM)}M`
+                : `BLOCKED ROAD · ${Math.round(haz.radiusM)}M`,
+            variant: 'hazard',
+            worldPos: posVec,
+          });
+        }
       });
     }
 
@@ -1335,11 +1372,15 @@ export default function Mine3DTwin() {
       });
     }
 
-    // 7. Live Fleet Status Markers (STUCK, NEWLY_DEPLOYED) & Avoided Corridors
+    // 7. Live Fleet Status Markers (Consolidated STUCK callout + NEWLY_DEPLOYED)
     if (isLive && liveSession.fleetManifest.length > 0) {
-      const stuckUnits = liveSession.fleetManifest.filter((u) => u.status === 'STUCK');
-      stuckUnits.forEach((unit, idx) => {
-        const frac = clamp(0.18 + idx * 0.14, 0.1, 0.72);
+      const {
+        activeResponderLabel,
+        stuckUnits,
+        newlyDeployedUnits: addedUnits,
+      } = resolveLiveResponderState(activeScenario, liveSession);
+      stuckUnits.forEach((_unit, idx) => {
+        const frac = clamp(0.18 + idx * 0.14, 0.1, 0.55);
         const sample =
           primaryArc.points.length >= 2
             ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * frac)
@@ -1356,23 +1397,50 @@ export default function Mine3DTwin() {
         );
         pylon.position.set(sample.position.x, sample.position.y + 38, sample.position.z);
         overlayGroup.add(pylon);
-
-        labels.push({
-          id: `stuck-${unit.unit_id}`,
-          testId: 'map-stuck-marker',
-          text: `STUCK · ${unit.unit_id}`,
-          variant: 'hazard',
-          worldPos: new THREE.Vector3(
-            sample.position.x,
-            sample.position.y + 150,
-            sample.position.z
-          ),
-        });
       });
 
-      const addedUnits = liveSession.fleetManifest.filter(
-        (u) => u.added_by_commander && u.status !== 'STUCK'
-      );
+      if (stuckUnits.length > 0) {
+        const stuckAnchorSample =
+          primaryArc.points.length >= 2
+            ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.2)
+            : {
+                position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
+              };
+        labels.push({
+          id: 'stuck-consolidated',
+          testId: 'map-stuck-marker',
+          text: `STUCK: ${stuckUnits.map((u) => u.unit_id).join(', ')}`,
+          variant: 'hazard',
+          worldPos: new THREE.Vector3(
+            stuckAnchorSample.position.x,
+            stuckAnchorSample.position.y + 165,
+            stuckAnchorSample.position.z
+          ),
+        });
+      } else if (
+        state.step >= 3 &&
+        map.primaryResponder.label.toLowerCase() !==
+          activeResponderLabel.trim().toLowerCase()
+      ) {
+        const stuckAnchorSample =
+          primaryArc.points.length >= 2
+            ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.2)
+            : {
+                position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
+              };
+        labels.push({
+          id: 'stuck-consolidated',
+          testId: 'map-stuck-marker',
+          text: `STUCK: ${map.primaryResponder.label.toUpperCase()}`,
+          variant: 'hazard',
+          worldPos: new THREE.Vector3(
+            stuckAnchorSample.position.x,
+            stuckAnchorSample.position.y + 165,
+            stuckAnchorSample.position.z
+          ),
+        });
+      }
+
       addedUnits.forEach((unit, idx) => {
         const targetArc = alternateArc.points.length >= 2 ? alternateArc : primaryArc;
         const frac = clamp(0.2 + idx * 0.14, 0.1, 0.75);
@@ -1405,28 +1473,23 @@ export default function Mine3DTwin() {
           ),
         });
       });
-    }
-
-    if (isLive && liveSession.avoidedCorridors.length > 0) {
-      liveSession.avoidedCorridors.slice(0, 3).forEach((corr, idx) => {
-        const frac = clamp(0.42 + idx * 0.16, 0.22, 0.8);
-        const sample =
-          primaryArc.points.length >= 2
-            ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * frac)
-            : {
-                position: new THREE.Vector3(depotWorld.x, depotWorld.y + 20, depotWorld.z),
-              };
-        labels.push({
-          id: `avoid-${idx}-${corr}`,
-          testId: 'map-avoided-corridor-badge',
-          text: `AVOIDED: ${corr.toUpperCase()}`,
-          variant: 'lac',
-          worldPos: new THREE.Vector3(
-            sample.position.x,
-            sample.position.y + 104,
-            sample.position.z
-          ),
-        });
+    } else if (state.step >= 3) {
+      const stuckAnchorSample =
+        primaryArc.points.length >= 2
+          ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.2)
+          : {
+              position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
+            };
+      labels.push({
+        id: 'stuck-consolidated',
+        testId: 'map-stuck-marker',
+        text: `STUCK: ${map.primaryResponder.label.toUpperCase()}`,
+        variant: 'hazard',
+        worldPos: new THREE.Vector3(
+          stuckAnchorSample.position.x,
+          stuckAnchorSample.position.y + 165,
+          stuckAnchorSample.position.z
+        ),
       });
     }
 
@@ -1444,8 +1507,9 @@ export default function Mine3DTwin() {
           MINE_3D_ANCHOR
         );
         const centerY = surfaceY(centerXZ.x, centerXZ.z);
+        const ringRadiusM = clamp(sec.radius_m * 0.65, 190, 460);
         const torus = new THREE.Mesh(
-          new THREE.TorusGeometry(clamp(sec.radius_m * 0.65, 190, 460), 9, 8, 48),
+          new THREE.TorusGeometry(ringRadiusM, 9, 8, 48),
           new THREE.MeshBasicMaterial({
             color: MINE_3D_COLORS.cadetGray,
             transparent: true,
@@ -1457,12 +1521,16 @@ export default function Mine3DTwin() {
         overlayGroup.add(torus);
         pulseTargetsRef.current.push({ obj: torus, kind: 'ring', phase: idx * 0.9 });
 
+        const tagAngleRad = -0.55 + idx * 2.15;
+        const tagX = centerXZ.x + Math.cos(tagAngleRad) * ringRadiusM;
+        const tagZ = centerXZ.z + Math.sin(tagAngleRad) * ringRadiusM;
+        const tagY = surfaceY(tagX, tagZ) + 114 + idx * 26;
         labels.push({
           id: `lac-${sec.sector_id}`,
           testId: 'map-lac-sector-badge',
           text: sec.lac_code,
           variant: 'lac',
-          worldPos: new THREE.Vector3(centerXZ.x, centerY + 88, centerXZ.z),
+          worldPos: new THREE.Vector3(tagX, tagY, tagZ),
         });
 
         const juncXZ = lonLatToWorld3(
@@ -1609,17 +1677,6 @@ export default function Mine3DTwin() {
       initPSample.position.z
     );
 
-    if (state.step >= 2) {
-      const haltSample = sampleWorldArcAtDistance(primaryArc, haltDistM);
-      labels.push({
-        id: 'primary-stopped',
-        testId: 'mine-3d-stopped-badge',
-        text: 'STOPPED (BUFFER)',
-        variant: 'stopped',
-        worldPos: haltSample.position.clone().add(new THREE.Vector3(0, 225, 0)),
-      });
-    }
-
     const backupRig = createGlbOrProceduralResponder(bundle, {
       isAerial: isAerialRoute,
       bodyHex: isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.dunMid,
@@ -1726,6 +1783,8 @@ export default function Mine3DTwin() {
     liveSession.liveAlternateRouteLabel,
     liveSession.liveContingencyType,
     liveSession.livePrimaryRouteLabel,
+    liveSession.liveProposal,
+    liveSession.liveResponderUnitLabel,
     liveSession.liveRouteMode,
     liveSession.pendingCitizenCoord,
     primaryPath,

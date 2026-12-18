@@ -18,6 +18,21 @@ const BOILERPLATE_BADGE_KEYS = new Set([
   'ground unit reassigned',
   'unit reassigned',
   'resource reassigned',
+  'fleet roster active',
+  'fleet active',
+  'active fleet roster',
+  'roster active',
+  'live fleet roster',
+]);
+
+const GENERIC_AVOID_TOKENS = new Set([
+  'hazard',
+  'blocked',
+  'block',
+  'danger',
+  'obstruction',
+  'obstacle',
+  'roadblock',
 ]);
 
 const ROAD_ABBREV_MAP: Record<string, string> = {
@@ -58,17 +73,46 @@ function isTokenSignatureMatch(a: string[], b: string[]): boolean {
   return aInB || bInA;
 }
 
+function isGenericAvoidText(text: string): boolean {
+  const low = text.toLowerCase().trim();
+  const sig = normalizeRoadSignature(low);
+  const nonGeneric = sig.filter((t) => !GENERIC_AVOID_TOKENS.has(t));
+  if (nonGeneric.length > 0) return false;
+  return (
+    low.includes('avoid') ||
+    low.includes('blocked') ||
+    low.includes('hazard') ||
+    (sig.length > 0 && sig.every((t) => GENERIC_AVOID_TOKENS.has(t)))
+  );
+}
+
 /**
  * Filter generic boilerplate badges and deduplicate semantic corridor-avoidance pills
  * so LLM badges never repeat structured `Avoid: ...` chips or road abbreviations (`Rd` vs `Road`).
  */
 export function filterAndDedupeConstraintBadges(
   llmBadges: readonly string[],
-  avoidKeywords: readonly string[]
+  avoidKeywords: readonly string[],
+  hasExtraSpecificConstraints = false
 ): string[] {
   const kwSigs = avoidKeywords
     .map((kw) => normalizeRoadSignature(kw))
     .filter((sig) => sig.length > 0);
+  const hasSpecificConstraint =
+    hasExtraSpecificConstraints ||
+    kwSigs.some((sig) => sig.some((t) => !GENERIC_AVOID_TOKENS.has(t))) ||
+    llmBadges.some((raw) => {
+      const b = raw.replace(/\s+/g, ' ').trim();
+      const low = b.toLowerCase();
+      return (
+        Boolean(b) &&
+        !BOILERPLATE_BADGE_KEYS.has(low) &&
+        !low.startsWith('avoid:') &&
+        !low.includes('aerial restricted') &&
+        !low.includes('surface staging') &&
+        !isGenericAvoidText(b)
+      );
+    });
   const seenExact = new Set<string>();
   const seenAvoidSigs: string[][] = [];
   const result: string[] = [];
@@ -83,6 +127,9 @@ export function filterAndDedupeConstraintBadges(
       low.includes('aerial restricted') ||
       low.includes('surface staging')
     ) {
+      continue;
+    }
+    if (hasSpecificConstraint && isGenericAvoidText(badge)) {
       continue;
     }
 
@@ -111,13 +158,27 @@ export function filterAndDedupeConstraintBadges(
   return result;
 }
 
-export function dedupeAvoidKeywords(avoidKeywords: readonly string[]): string[] {
+export function dedupeAvoidKeywords(
+  avoidKeywords: readonly string[],
+  hasExtraSpecificConstraints = false
+): string[] {
+  const hasSpecificKw =
+    hasExtraSpecificConstraints ||
+    avoidKeywords.some((kw) =>
+      normalizeRoadSignature(kw).some((t) => !GENERIC_AVOID_TOKENS.has(t))
+    );
   const seen: string[][] = [];
   const out: string[] = [];
   for (const raw of avoidKeywords) {
     const cleaned = raw.replace(/\s+/g, ' ').trim();
     if (!cleaned) continue;
     const sig = normalizeRoadSignature(cleaned);
+    if (
+      hasSpecificKw &&
+      (sig.length === 0 || sig.every((t) => GENERIC_AVOID_TOKENS.has(t)))
+    ) {
+      continue;
+    }
     if (sig.length > 0 && seen.some((prev) => prev.join('|') === sig.join('|'))) {
       continue;
     }
@@ -380,7 +441,8 @@ export default function ApprovalModal() {
                   ))}
                   {filterAndDedupeConstraintBadges(
                     llmConstraintBadges,
-                    appliedConstraints?.avoid_keywords ?? []
+                    appliedConstraints?.avoid_keywords ?? [],
+                    Boolean(appliedConstraints?.excluded_units?.length)
                   ).map((badge) => (
                     <span
                       key={badge}
@@ -396,7 +458,10 @@ export default function ApprovalModal() {
                         Resource Swapped
                       </span>
                     )}
-                  {dedupeAvoidKeywords(appliedConstraints?.avoid_keywords ?? []).map((kw) => (
+                  {dedupeAvoidKeywords(
+                    appliedConstraints?.avoid_keywords ?? [],
+                    Boolean(appliedConstraints?.excluded_units?.length)
+                  ).map((kw) => (
                     <span
                       key={kw}
                       className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] text-[var(--re-ink-strong)] border border-[var(--re-border-strong)] text-[10px] font-mono font-bold uppercase"

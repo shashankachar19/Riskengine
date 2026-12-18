@@ -122,14 +122,19 @@ _UNSAFE_OVERRIDE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _TACTICAL_INTENT_PATTERN = re.compile(
     r"(?i)\b(?:"
     r"route|reroute|corridor|bypass|detour|ramp|road|street|highway|flyover|tunnel|bridge|junction|"
-    r"sector|bench|pit|spillway|creek|sheikh\s+zayed|ras\s+al\s+khor|e44|nh310|spiral|switchback|"
-    r"west|east|north|south|unit|units|fleet|ambulance|ambulances|helicopter|helicopters|heli|helis|"
-    r"chopper|choppers|aerial|aviation|boat|raft|truck|van|bus|squad|pump|crane|rig|excavator|"
-    r"dewatering|trauma|medical|rescue|recovery|dcd|rta|sdrf|ndrf|mrs|hur|amb|air[\-\s]?1|"
-    r"exclude|avoid|block|blocked|closed|stuck|stalled|crash|fire|flood|hazard|debris|smoke|"
-    r"collapse|slip|landslide|rockfall|crew|worker|workers|personnel|evacuate|evacuation|"
-    r"deploy|dispatch|backup|staging|perimeter|widen|expand|clearance|lac|tetra|sachet|ec3|"
-    r"hitl|approve|reject|replan|recompute|alternate|alternative|ground|surface|workaround|option|path|way"
+    r"intersection|access|lane|path|"
+    r"sector|bench|pit|spillway|creek|sheikh\s+zayed|ras\s+al\s+khor|al\s+wasl|nad\s+al\s+hamar|"
+    r"festival\s+city|e44|nh310|spiral|switchback|chungthang|teesta|sandur|ballari|"
+    r"west|east|north|south|unit|units|fleet|vehicle|vehicles|responder|responders|resource|resources|"
+    r"team|teams|ambulance|ambulances|helicopter|helicopters|heli|helis|chopper|choppers|aerial|aviation|"
+    r"boat|raft|truck|van|bus|squad|pump|crane|rig|excavator|dewatering|trauma|medical|medevac|"
+    r"rescue|recovery|dcd|rta|sdrf|ndrf|mrs|hur|amb|air[\-\s]?1|air\s+wing|"
+    r"exclude|avoid|block|blocked|closed|stuck|stalled|unavailable|available|busy|shortage|offline|"
+    r"crash|fire|flood|hazard|debris|smoke|collapse|slip|landslide|rockfall|emergency|crisis|"
+    r"crew|worker|workers|personnel|evacuate|evacuation|extract|extraction|hoist|winch|staging|depot|helipad|station|"
+    r"deploy|dispatch|send|assign|mobilize|reassign|swap|switch|backup|perimeter|widen|expand|clearance|clear|"
+    r"lac|tetra|sachet|ec3|hitl|approve|reject|replan|recompute|alternate|alternative|ground|surface|"
+    r"workaround|(?:other|alternate|another)\s+(?:option|way)"
     r")\b"
 )
 
@@ -163,13 +168,18 @@ _OUT_OF_SCOPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _ACTIONABLE_ROUTING_INTENT_PATTERN = re.compile(
     r"(?i)\b(?:"
     r"route|reroute|corridor|bypass|detour|ramp|road|street|highway|flyover|tunnel|bridge|junction|"
-    r"sector|bench|pit|spillway|creek|sheikh\s+zayed|ras\s+al\s+khor|e44|nh310|spiral|switchback|"
-    r"west|east|north|south|unit|units|fleet|ambulance|ambulances|helicopter|helicopters|heli|helis|"
-    r"chopper|choppers|aerial|aviation|boat|raft|truck|van|bus|squad|pump|crane|rig|excavator|"
-    r"dewatering|trauma|medical|rescue|recovery|dcd|rta|sdrf|ndrf|mrs|hur|amb|air[\-\s]?1|"
-    r"exclude|avoid|block|blocked|closed|stuck|stalled|crash|fire|flood|hazard|debris|smoke|"
-    r"collapse|slip|landslide|rockfall|crew|worker|workers|personnel|evacuate|evacuation|"
-    r"deploy|dispatch|backup|staging|perimeter|widen|expand|alternate|alternative|ground|surface"
+    r"intersection|access|lane|path|"
+    r"sector|bench|pit|spillway|creek|sheikh\s+zayed|ras\s+al\s+khor|al\s+wasl|nad\s+al\s+hamar|"
+    r"festival\s+city|e44|nh310|spiral|switchback|chungthang|teesta|sandur|ballari|"
+    r"west|east|north|south|unit|units|fleet|vehicle|vehicles|responder|responders|resource|resources|"
+    r"team|teams|ambulance|ambulances|helicopter|helicopters|heli|helis|chopper|choppers|aerial|aviation|"
+    r"boat|raft|truck|van|bus|squad|pump|crane|rig|excavator|dewatering|trauma|medical|medevac|"
+    r"rescue|recovery|dcd|rta|sdrf|ndrf|mrs|hur|amb|air[\-\s]?1|air\s+wing|"
+    r"exclude|avoid|block|blocked|closed|stuck|stalled|unavailable|available|busy|shortage|offline|"
+    r"crash|fire|flood|hazard|debris|smoke|collapse|slip|landslide|rockfall|emergency|crisis|"
+    r"crew|worker|workers|personnel|evacuate|evacuation|extract|extraction|hoist|winch|staging|depot|helipad|station|"
+    r"deploy|dispatch|send|assign|mobilize|reassign|swap|switch|backup|perimeter|widen|expand|"
+    r"alternate|alternative|ground|surface"
     r")\b"
 )
 
@@ -250,17 +260,7 @@ def evaluate_directive_guardrail(
                 matched_rule=rule_name,
             )
 
-    # Conservative false-positive rule: ANY tactical/crisis/fleet/routing word clears out-of-scope checks.
-    if _TACTICAL_INTENT_PATTERN.search(cleaned):
-        return GuardrailResult(
-            decision="ALLOW",
-            allowed=True,
-            reason_code="ALLOWED",
-            badge=None,
-            summary="Operational directive cleared pre-LLM safety checks.",
-            rationale="Contains valid tactical dispatch or routing intent.",
-        )
-
+    # Reject explicit creative, code, joke, or trivia requests even if a city or site word appears.
     for rule_name, pattern in _OUT_OF_SCOPE_PATTERNS:
         if pattern.search(cleaned):
             return GuardrailResult(
@@ -278,28 +278,30 @@ def evaluate_directive_guardrail(
                 matched_rule=rule_name,
             )
 
-    # Non-empty conversational queries with zero tactical intent and >2 words (e.g. random trivia)
-    if len(cleaned.split()) >= 4 and "?" in cleaned:
+    # Intent-gated allowlist: non-empty directives must contain tactical/crisis/fleet/routing intent.
+    if _TACTICAL_INTENT_PATTERN.search(cleaned):
         return GuardrailResult(
-            decision="BLOCK_OUT_OF_SCOPE",
-            allowed=False,
-            reason_code="GUARDRAIL_BLOCKED: OUT_OF_SCOPE",
-            badge="Guardrail: Out-of-Scope Rejected",
-            summary=(
-                f"{site_label}: Ignored off-topic question containing no crisis routing or fleet context; "
-                "active corridor and HITL-409 gate remain unchanged."
-            ),
-            rationale="RiskEngine accepts only emergency dispatch and corridor-management directives.",
-            matched_rule="off_topic_question",
+            decision="ALLOW",
+            allowed=True,
+            reason_code="ALLOWED",
+            badge=None,
+            summary="Operational directive cleared pre-LLM safety checks.",
+            rationale="Contains valid tactical dispatch or routing intent.",
         )
 
     return GuardrailResult(
-        decision="ALLOW",
-        allowed=True,
-        reason_code="ALLOWED",
-        badge=None,
-        summary="Operational directive cleared pre-LLM safety checks.",
-        rationale="Directive permitted for tactical evaluation.",
+        decision="BLOCK_OUT_OF_SCOPE",
+        allowed=False,
+        reason_code="GUARDRAIL_BLOCKED: OUT_OF_SCOPE",
+        badge="Guardrail: Out-of-Scope Rejected",
+        summary=(
+            f"{site_label}: Rejected non-operational message without dispatch, hazard, or routing intent; "
+            "active corridor and Protocol HITL-409 gate remain unchanged."
+        ),
+        rationale=(
+            "RiskEngine accepts only emergency dispatch, hazard avoidance, and corridor-management directives."
+        ),
+        matched_rule="no_tactical_intent",
     )
 
 
