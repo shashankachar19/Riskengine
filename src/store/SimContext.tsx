@@ -51,6 +51,10 @@ import {
   leafletToGeoJson,
   polylineMidpoint,
 } from '../utils/geo';
+import {
+  getPlainAgentRole,
+  sanitizePlainEnglishDisplayText,
+} from '../utils/plainEnglish';
 
 export type EngineMode = 'live' | 'offline';
 type WorkflowPhase = 'idle' | 'triggered' | 'hazard_active' | 'resolved';
@@ -287,10 +291,20 @@ export function SimProvider({ children }: { children: ReactNode }) {
   );
 
   const appendLiveLog = useCallback((entry: LogEntry) => {
-    setState((prev) => ({
-      ...prev,
-      visibleLogs: [...prev.visibleLogs, entry],
-    }));
+    const cleanIncoming = sanitizePlainEnglishDisplayText(entry.message).toLowerCase();
+    setState((prev) => {
+      const last = prev.visibleLogs[prev.visibleLogs.length - 1];
+      if (
+        last &&
+        sanitizePlainEnglishDisplayText(last.message).toLowerCase() === cleanIncoming
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        visibleLogs: [...prev.visibleLogs, entry],
+      };
+    });
   }, []);
 
   const hydrateAuditReport = useCallback(
@@ -413,26 +427,37 @@ export function SimProvider({ children }: { children: ReactNode }) {
         case 'AGENT_THOUGHT': {
           const level = mapAgentToLogLevel(event.agent_name);
           const piiFlag = containsPiiRedactionToken(event.summary);
-          setState((prev) => ({
-            ...prev,
-            processingMessage: prev.isProcessing
-              ? `${event.agent_name}: ${event.summary.slice(0, 72)}`
-              : prev.processingMessage,
-            visibleLogs: [
-              ...prev.visibleLogs,
-              {
-                id: event.event_id,
-                timestamp: timeStr,
-                level,
-                source: `${event.agent_name} // ${event.step.replace(/_/g, ' ').toUpperCase()}`,
-                message: event.summary,
-                step: prev.step,
-                kind: 'thought',
-                agentName: event.agent_name,
-                piiRedacted: piiFlag,
-              },
-            ],
-          }));
+          const cleanSummary = sanitizePlainEnglishDisplayText(event.summary);
+          const plainRole = getPlainAgentRole(event.agent_name);
+          setState((prev) => {
+            const last = prev.visibleLogs[prev.visibleLogs.length - 1];
+            const isDup =
+              last &&
+              sanitizePlainEnglishDisplayText(last.message).toLowerCase() ===
+                cleanSummary.toLowerCase();
+            return {
+              ...prev,
+              processingMessage: prev.isProcessing
+                ? `${plainRole}: ${cleanSummary.slice(0, 72)}`
+                : prev.processingMessage,
+              visibleLogs: isDup
+                ? prev.visibleLogs
+                : [
+                    ...prev.visibleLogs,
+                    {
+                      id: event.event_id,
+                      timestamp: timeStr,
+                      level,
+                      source: `${event.agent_name} // ${event.step.replace(/_/g, ' ').toUpperCase()}`,
+                      message: cleanSummary,
+                      step: prev.step,
+                      kind: 'thought',
+                      agentName: event.agent_name,
+                      piiRedacted: piiFlag,
+                    },
+                  ],
+            };
+          });
           return;
         }
 
@@ -441,6 +466,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
           const piiFlag =
             containsPiiRedactionToken(event.args_summary) ||
             containsPiiRedactionToken(event.result_summary);
+          const plainRole = getPlainAgentRole(event.agent_name);
           setLiveSession((prev) => ({
             ...prev,
             toolCallsCount: prev.toolCallsCount + 1,
@@ -448,7 +474,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
           setState((prev) => ({
             ...prev,
             processingMessage: prev.isProcessing
-              ? `${event.agent_name} running ${event.tool_name}...`
+              ? `${plainRole}: Checking live rescue options...`
               : prev.processingMessage,
             visibleLogs: [
               ...prev.visibleLogs,
@@ -495,7 +521,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
             timestamp: timeStr,
             level: 'routing',
             source: `ROUTE_COMPUTED // ${event.mode.toUpperCase()}`,
-            message: `${event.route_label}: ${event.distance_km.toFixed(2)} km, ETA ${event.eta_seconds.toFixed(1)}s (${event.blocked_edges_count} blocked edge(s) avoided).`,
+            message: `${sanitizePlainEnglishDisplayText(event.route_label)}: ${event.distance_km.toFixed(2)} km, ETA ${event.eta_seconds.toFixed(1)}s (${event.blocked_edges_count} blocked edge(s) avoided).`,
             step: stateRef.current.step,
             kind: 'system',
             agentName: 'RouteNavigator',
@@ -645,39 +671,58 @@ export function SimProvider({ children }: { children: ReactNode }) {
           }));
 
           const isHazardActive = workflowPhaseRef.current === 'hazard_active';
-          setState((prev) => ({
-            ...prev,
-            step: isHazardActive ? 3 : Math.max(prev.step, 1),
-            isProcessing: false,
-            processingMessage: '',
-            siteStatus: isHazardActive ? 'AWAITING_APPROVAL' : 'INCIDENT',
-            statusLabel: isHazardActive
-              ? currentScenario.steps[3].statusLabel
-              : currentScenario.steps[1].statusLabel,
-            showApprovalModal: isHazardActive ? true : prev.showApprovalModal,
-            visibleLogs: [
-              ...prev.visibleLogs,
-              {
-                id: event.event_id,
-                timestamp: timeStr,
-                level: 'command',
-                source: `PROTOCOL // ${event.protocol_code}`,
-                message: event.proposal_summary,
-                step: isHazardActive ? 3 : 1,
-                kind: 'decision',
-                agentName: 'AuditSafety',
-                piiRedacted: containsPiiRedactionToken(event.proposal_summary),
-              },
-            ],
-          }));
+          const altLabelClean = sanitizePlainEnglishDisplayText(
+            event.primary_vs_alternate_delta.alternate_route_label ||
+              'alternate rescue route'
+          );
+          const hitlLogMsg = isHazardActive
+            ? `Proposed bypass route (${altLabelClean}) is ready for commander approval.`
+            : 'Crisis detected and initial rescue plan prepared.';
+          setState((prev) => {
+            const last = prev.visibleLogs[prev.visibleLogs.length - 1];
+            const isDup =
+              last &&
+              sanitizePlainEnglishDisplayText(last.message).toLowerCase() ===
+                hitlLogMsg.toLowerCase();
+            return {
+              ...prev,
+              step: isHazardActive ? 3 : Math.max(prev.step, 1),
+              isProcessing: false,
+              processingMessage: '',
+              siteStatus: isHazardActive ? 'AWAITING_APPROVAL' : 'INCIDENT',
+              statusLabel: isHazardActive
+                ? currentScenario.steps[3].statusLabel
+                : currentScenario.steps[1].statusLabel,
+              showApprovalModal: isHazardActive ? true : prev.showApprovalModal,
+              visibleLogs: isDup
+                ? prev.visibleLogs
+                : [
+                    ...prev.visibleLogs,
+                    {
+                      id: event.event_id,
+                      timestamp: timeStr,
+                      level: 'command',
+                      source: `PROTOCOL // ${event.protocol_code}`,
+                      message: hitlLogMsg,
+                      step: isHazardActive ? 3 : 1,
+                      kind: 'decision',
+                      agentName: 'AuditSafety',
+                      piiRedacted: containsPiiRedactionToken(event.proposal_summary),
+                    },
+                  ],
+            };
+          });
           return;
         }
 
         case 'HITL_DECISION': {
+          const cleanDecisionNote = sanitizePlainEnglishDisplayText(
+            event.commander_note
+          );
           const piiFlag = containsPiiRedactionToken(event.commander_note);
           setLiveSession((prev) => ({
             ...prev,
-            lastDecisionNote: event.commander_note,
+            lastDecisionNote: cleanDecisionNote,
             isReplanning: event.decision === 'reject_replan',
           }));
           appendLiveLog({
@@ -685,7 +730,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
             timestamp: timeStr,
             level: 'command',
             source: `HITL DECISION // ${event.decision.toUpperCase()}`,
-            message: event.commander_note,
+            message: cleanDecisionNote,
             step: stateRef.current.step,
             kind: 'decision',
             piiRedacted: piiFlag,

@@ -5,7 +5,11 @@ import type {
   OperationalTimelineEntry,
 } from '../types/protocol';
 import { formatOffsetClock } from '../utils/fleetSync';
-import { formatDurationHuman } from '../utils/plainEnglish';
+import {
+  formatDurationHuman,
+  getPlainAgentRole,
+  sanitizePlainEnglishDisplayText,
+} from '../utils/plainEnglish';
 import {
   Download,
   Home,
@@ -225,7 +229,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
           <thead>
             <tr>
               <th>AI Role</th>
-              <th>Plain-English Action &amp; Technical Trace</th>
+              <th>Action Summary</th>
               <th>Compute Time</th>
             </tr>
           </thead>
@@ -234,12 +238,11 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
               .map(
                 (tr) => `
               <tr>
-                <td class="cell-strong">${escapeHtml(tr.agent_name)}</td>
+                <td class="cell-strong">${escapeHtml(getPlainAgentRole(tr.agent_name))}</td>
                 <td class="manual">
-                  <div><strong>${escapeHtml(summarizeToolTracePlainEnglish(tr))}</strong></div>
-                  <div style="margin-top:2px;font-size:10px;color:#5C422E;opacity:0.85;">${escapeHtml(tr.tool_name)} · ${escapeHtml(tr.args_summary)} -&gt; ${escapeHtml(tr.result_summary)}</div>
+                  <div><strong>${escapeHtml(sanitizePlainEnglishDisplayText(summarizeToolTracePlainEnglish(tr)))}</strong></div>
                 </td>
-                <td class="ai">${tr.latency_ms.toFixed(2)} ms</td>
+                <td class="ai">${tr.latency_ms.toFixed(0)} ms</td>
               </tr>
             `
               )
@@ -252,7 +255,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
   const hitlDecisionsHtml =
     hitlDecisions.length > 0
       ? `
-        <div class="sec-title">HITL-409 Commander Authorization Audit Trail</div>
+        <div class="sec-title">Commander Approval Log</div>
         <table class="audit-table hitl-table">
           <colgroup>
             <col style="width: 22%" />
@@ -261,9 +264,9 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
           </colgroup>
           <thead>
             <tr>
-              <th>Commander ID</th>
+              <th>Role</th>
               <th>Decision</th>
-              <th>PII-Sanitized Directive Note</th>
+              <th>Instruction / Note</th>
             </tr>
           </thead>
           <tbody>
@@ -271,9 +274,9 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
               .map(
                 (dec) => `
               <tr>
-                <td class="cell-strong">${escapeHtml(dec.commander_id)}</td>
+                <td class="cell-strong">${dec.commander_id.toLowerCase().includes('observer') ? 'Observer' : 'Commander'}</td>
                 <td><span class="decision-pill ${dec.decision === 'approve' ? 'pill-approve' : 'pill-reject'}">${escapeHtml(dec.decision.toUpperCase())}</span></td>
-                <td class="manual">${escapeHtml(dec.commander_note)}</td>
+                <td class="manual">${escapeHtml(sanitizePlainEnglishDisplayText(dec.commander_note))}</td>
               </tr>
             `
               )
@@ -732,24 +735,11 @@ export default function ImpactReportModal() {
               <RiskEngineLogo size={22} />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight text-[var(--re-ink)] uppercase">
-                  Incident Impact Report
-                </h2>
-                <span className="text-[10px] font-mono font-bold re-pill-accent border px-2 py-0.5 rounded-full uppercase">
-                  {activeScenario.badge}
-                </span>
-                {isLive && (
-                  <span
-                    data-testid="live-audit-id-badge"
-                    className="text-[10px] font-mono font-black bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] px-2.5 py-0.5 rounded-full uppercase whitespace-nowrap shrink-0"
-                  >
-                    {auditId} · {badgeAuthority}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-[var(--re-ink-subtle)] font-mono tracking-wide truncate">
-                RiskEngine // {activeScenario.name} ({activeScenario.location.district})
+              <h2 className="text-base sm:text-lg font-black tracking-tight text-[var(--re-ink)] uppercase">
+                Incident Impact Report
+              </h2>
+              <p className="text-[11px] text-[var(--re-ink-subtle)] font-sans truncate">
+                {activeScenario.name} · {activeScenario.location.district}
               </p>
             </div>
           </div>
@@ -844,21 +834,18 @@ export default function ImpactReportModal() {
                 {toolTraces.map((tr) => (
                   <div
                     key={tr.id}
-                    className="px-5 py-2 flex items-start justify-between gap-4 text-xs"
+                    className="px-5 py-2 flex items-center justify-between gap-4 text-xs"
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="font-sans font-bold text-[var(--re-ink)] leading-snug">
-                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[#442C1B] mr-1.5">
-                          {tr.agent_name}
-                        </span>
-                        {summarizeToolTracePlainEnglish(tr)}
-                      </div>
-                      <div className="text-[10px] font-mono text-[var(--re-ink-subtle)] truncate">
-                        {tr.tool_name} · {tr.args_summary} → {tr.result_summary}
-                      </div>
+                    <div className="min-w-0 font-sans text-[var(--re-ink)] leading-snug">
+                      <span className="font-bold text-[var(--re-ink-muted)] mr-2">
+                        {getPlainAgentRole(tr.agent_name)}
+                      </span>
+                      <span className="font-medium">
+                        {sanitizePlainEnglishDisplayText(summarizeToolTracePlainEnglish(tr))}
+                      </span>
                     </div>
-                    <span className="font-mono text-[var(--re-info-text)] font-black shrink-0">
-                      {tr.latency_ms.toFixed(1)} ms
+                    <span className="font-mono text-[var(--re-info-text)] font-bold shrink-0">
+                      {tr.latency_ms.toFixed(0)} ms
                     </span>
                   </div>
                 ))}
@@ -866,24 +853,26 @@ export default function ImpactReportModal() {
             </div>
           )}
 
-          {/* HITL-409 Commander Decision Audit Trail */}
+          {/* Commander Approval Log */}
           {isLive && hitlDecisions.length > 0 && (
             <div className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]">
               <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider">
-                HITL-409 Commander Decision Audit Trail
+                Commander Approval Log
               </div>
               <div className="divide-y divide-[var(--re-border-subtle)]">
                 {hitlDecisions.map((dec) => (
                   <div
                     key={dec.id}
-                    className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-mono"
+                    className="px-5 py-2 flex items-center justify-between gap-4 text-xs font-sans"
                   >
                     <div className="min-w-0">
-                      <span className="font-black text-[var(--re-ink)]">
-                        {dec.commander_id}
+                      <span className="font-bold text-[var(--re-ink)]">
+                        {dec.commander_id.toLowerCase().includes('observer')
+                          ? 'Observer'
+                          : 'Commander'}
                       </span>{' '}
                       <span
-                        className={`px-2 py-0.5 rounded border font-black uppercase ${
+                        className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${
                           dec.decision === 'approve'
                             ? 're-pill-accent'
                             : 're-pill-warn'
@@ -892,7 +881,7 @@ export default function ImpactReportModal() {
                         {dec.decision}
                       </span>{' '}
                       <span className="text-[var(--re-ink-muted)]">
-                        {dec.commander_note}
+                        {sanitizePlainEnglishDisplayText(dec.commander_note)}
                       </span>
                     </div>
                   </div>
@@ -1164,8 +1153,8 @@ export default function ImpactReportModal() {
             </div>
           )}
 
-          <div className="text-[11px] text-[var(--re-ink-subtle)] text-center font-mono py-1 border-t border-[var(--re-border-subtle)]">
-            RiskEngine Autonomous Command Platform — {authority} Compliant Audit · Simulated Telemetry &amp; Agency Broadcasts (Live Graph Routing &amp; HITL-409)
+          <div className="text-[11px] text-[var(--re-ink-subtle)] text-center font-sans py-1 border-t border-[var(--re-border-subtle)]">
+            RiskEngine — {authority} · Simulated Telemetry &amp; Agency Broadcasts · Report ID: {auditId}
           </div>
         </div>
 

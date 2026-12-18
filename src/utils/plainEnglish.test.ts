@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatClearStatusPill,
+  formatCleanRouteTitle,
   formatDurationHuman,
   formatPublicAlertZoneLabel,
   getLocationHeaderLabel,
   getPlainAgentRole,
   humanizeActivityLog,
+  sanitizePlainEnglishDisplayText,
 } from './plainEnglish';
 
 describe('plainEnglish formatting & activity readability helpers', () => {
@@ -41,13 +43,29 @@ describe('plainEnglish formatting & activity readability helpers', () => {
     expect(formatClearStatusPill(4, 'RESOLVED')).toBe('Mission Complete');
   });
 
-  it('translates technical agent names and log lines into concise plain English', () => {
-    expect(getPlainAgentRole('Perception')).toBe('Sensors & Alerts');
-    expect(getPlainAgentRole('RiskAnalyst')).toBe('Risk Assessment');
+  it('translates technical agent names, raw sensor IDs, and log lines into concise plain English', () => {
+    expect(getPlainAgentRole('Perception')).toBe('Sensors');
+    expect(getPlainAgentRole('RiskAnalyst')).toBe('Risk Check');
     expect(getPlainAgentRole('CitizenIntel')).toBe('Public Reports');
     expect(getPlainAgentRole('RouteNavigator')).toBe('Route Planner');
-    expect(getPlainAgentRole('CorridorClearance')).toBe('Traffic & Public Alerts');
+    expect(getPlainAgentRole('CorridorClearance')).toBe('Alerts');
     expect(getPlainAgentRole('AuditSafety')).toBe('Safety Check');
+
+    expect(
+      sanitizePlainEnglishDisplayText(
+        'PIEZO-DUBAI-07 detected SALINE INGRESS BREACH and SABKHA PRESSURE spike; RouteNavigator reasoning over fleet manifest and commander directive...'
+      )
+    ).toBe(
+      'Dubai Creek Flood Sensor detected Tunnel Flood Detected and Water Pressure spike; Checking available rescue units and safer bypass roads...'
+    );
+    expect(
+      sanitizePlainEnglishDisplayText(
+        'Commander authorized HITL-409 override. Dispatched via ALTERNATE RESCUE CORRIDOR.'
+      )
+    ).toBe('Commander approved the alternate rescue route. Dispatched via alternate rescue route.');
+    expect(
+      formatCleanRouteTitle('PRIMARY RESCUE CORRIDOR', false)
+    ).toBe('Main Rescue Route');
 
     const routeLog = humanizeActivityLog({
       id: '1',
@@ -62,6 +80,5 @@ describe('plainEnglish formatting & activity readability helpers', () => {
     expect(routeLog.headline).toBe('Rescue Route Planned');
     expect(routeLog.plainMessage).toContain('11.3 min estimated travel');
     expect(routeLog.plainMessage).not.toContain('675.8s');
-    expect(routeLog.technicalDetail).toContain('ROUTE_COMPUTED');
   });
 });

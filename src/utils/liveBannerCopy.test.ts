@@ -115,10 +115,10 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
       liveSession,
     });
     expect(step4.guidedTooltip?.text).toBe(
-      'Ambulance 1 - Backup Trauma cleared via ALTERNATE RESCUE CORRIDOR.'
+      'Ambulance 1 - Backup Trauma cleared via alternate rescue route.'
     );
     expect(step4.bottomNavText).toBe(
-      'Mission Complete: Ambulance 1 - Backup Trauma routed via ALTERNATE RESCUE CORRIDOR. All 17 crew safe.'
+      'Mission Complete: Ambulance 1 - Backup Trauma routed via alternate rescue route. All 17 crew safe.'
     );
     expect(step4.bottomNavText).not.toContain('Ambulance 2');
 
@@ -138,7 +138,7 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
     expect(step3.guidedTooltip?.title).toBe('Road Blocked — Approval Needed');
     expect(step3.guidedTooltip?.text).toContain('AMB-2, MRS-ALPHA');
     expect(step3.guidedTooltip?.text).toContain('Ambulance 1 - Backup Trauma');
-    expect(step3.bottomNavText).toContain('Ambulance 1 - Backup Trauma ready via ALTERNATE RESCUE CORRIDOR');
+    expect(step3.bottomNavText).toContain('Ambulance 1 - Backup Trauma ready via alternate rescue route');
   });
 
   it('guarantees active unit is never included in STUCK markers even on conflicting snapshots', () => {
@@ -236,9 +236,12 @@ describe('liveBannerCopy single-source-of-truth parity', () => {
     );
   });
 
-  it('cleans raw scenario prefixes from corridor labels', () => {
+  it('cleans raw scenario prefixes and caps corridor slugs from corridor labels', () => {
     expect(
       formatCorridorDisplayLabel('mine-crisis', 'MINE-CRISIS PRIMARY RESCUE ROUTE', false)
-    ).toBe('PRIMARY RESCUE CORRIDOR');
+    ).toBe('main rescue route');
+    expect(
+      formatCorridorDisplayLabel('mine-crisis', 'East Switchback Emergency Ramp', true)
+    ).toBe('East Switchback Emergency Ramp');
   });
 });

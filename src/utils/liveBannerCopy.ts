@@ -1,6 +1,9 @@
 import type { LiveSessionState, ScenarioConfig } from '../scenarios/types';
 import type { FleetUnitState } from '../types/protocol';
-import { formatDurationHuman } from './plainEnglish';
+import {
+  formatDurationHuman,
+  sanitizePlainEnglishDisplayText,
+} from './plainEnglish';
 
 const DEFAULT_EXPOSED_CREW: Record<string, number> = {
   'dubai-metro-blue': 14,
@@ -9,25 +12,29 @@ const DEFAULT_EXPOSED_CREW: Record<string, number> = {
 };
 
 /**
- * Normalize corridor display labels consistently across 2D/3D maps and HUD banners,
- * stripping internal scenario slug prefixes and normalizing Mine corridor wording.
+ * Normalize corridor display labels consistently across HUD sentences and banners,
+ * stripping internal scenario slug prefixes and turning generic route slugs into
+ * clean natural-language phrases ('main rescue route' / 'alternate rescue route').
  */
 export function formatCorridorDisplayLabel(
-  siteId: string,
+  _siteId: string,
   rawLabel: string | null | undefined,
   isAlternate: boolean
 ): string {
   const cleaned = (rawLabel ?? '')
     .replace(/^(?:MINE[-_]CRISIS|DUBAI[-_]METRO[-_]BLUE|FLOOD[-_]RESPONSE)\s+/i, '')
-    .replace(/\bPRIMARY RESCUE ROUTE\b/i, 'PRIMARY RESCUE CORRIDOR')
-    .replace(/\bALTERNATE RESCUE ROUTE\b/i, 'ALTERNATE RESCUE CORRIDOR')
     .trim();
 
-  if (cleaned) return cleaned;
-  if (siteId === 'mine-crisis') {
-    return isAlternate ? 'ALTERNATE RESCUE CORRIDOR' : 'PRIMARY RESCUE CORRIDOR';
+  if (!cleaned) {
+    return isAlternate ? 'alternate rescue route' : 'main rescue route';
   }
-  return isAlternate ? 'ALTERNATE RESCUE CORRIDOR' : 'PRIMARY RESCUE CORRIDOR';
+  if (/^(?:PRIMARY RESCUE ROUTE|PRIMARY RESCUE CORRIDOR)$/i.test(cleaned)) {
+    return 'main rescue route';
+  }
+  if (/^(?:ALTERNATE RESCUE ROUTE|ALTERNATE RESCUE CORRIDOR)$/i.test(cleaned)) {
+    return 'alternate rescue route';
+  }
+  return sanitizePlainEnglishDisplayText(cleaned);
 }
 
 export interface ResolvedLiveResponderState {

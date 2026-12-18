@@ -732,7 +732,7 @@ html, body, #root {
 
 /* ── Leaflet Zoom Control Tactical Offset & Dark Obsidian Glass Styling ── */
 .leaflet-bottom.leaflet-right {
-  bottom: 64px !important;
+  bottom: 112px !important;
   right: 10px !important;
   z-index: 40 !important;
 }

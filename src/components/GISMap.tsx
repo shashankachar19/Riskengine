@@ -3,7 +3,10 @@ import { useSimulation } from '../store/SimContext';
 import { getMarkerSvgHtml, type MarkerIconType } from './icons/SvgIcons';
 import { closestPointIndexOnPolyline } from '../utils/geo';
 import { resolveLiveResponderState } from '../utils/liveBannerCopy';
-import { formatPublicAlertZoneLabel } from '../utils/plainEnglish';
+import {
+  formatCleanRouteTitle,
+  formatPublicAlertZoneLabel,
+} from '../utils/plainEnglish';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -714,8 +717,8 @@ export default function GISMap() {
     lastFittedSignatureRef.current = boundsSignature;
     leafletMap.invalidateSize({ animate: false });
     leafletMap.fitBounds(bounds, {
-      paddingTopLeft: [48, 108],
-      paddingBottomRight: [48, 96],
+      paddingTopLeft: [64, 68],
+      paddingBottomRight: [92, 104],
       maxZoom: 15,
       animate: true,
     });
@@ -857,11 +860,12 @@ export default function GISMap() {
           ? sampleArcPathAtFraction(primaryArc, 0.5).position
           : map.primaryRoute.labelPosition;
 
-      primaryLabelPillText = primaryLabelText;
+      const cleanPrimaryTitle = formatCleanRouteTitle(primaryLabelText, false);
+      primaryLabelPillText = cleanPrimaryTitle;
       primaryLabelMarker = L.marker(initialMid, {
         interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="pointer-events:none;background:#F6EFE2;color:#442C1B;border:2px solid #8B9EA5;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(68,44,27,0.2)">${primaryLabelText}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:#F6EFE2;color:#442C1B;border:2px solid #8B9EA5;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:0.4px;font-family:sans-serif;box-shadow:0 4px 15px rgba(68,44,27,0.2)">${escapeHtmlAttr(cleanPrimaryTitle)}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
@@ -939,11 +943,16 @@ export default function GISMap() {
           ? sampleArcPathAtFraction(primaryArc, 0.5).position
           : map.primaryRoute.labelPosition;
 
-      primaryLabelPillText = map.primaryRoute.blockedLabel;
+      const blockedTitle = formatCleanRouteTitle(
+        map.primaryRoute.blockedLabel,
+        false,
+        { blocked: true }
+      );
+      primaryLabelPillText = blockedTitle;
       primaryLabelMarker = L.marker(blockedMid, {
         interactive: false,
         icon: L.divIcon({
-          html: `<div class="route-vector-pill" style="pointer-events:none;background:#6B2717;color:#F6EFE2;border:2px solid #CC9E4C;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.8px;font-family:monospace;box-shadow:0 4px 15px rgba(68,44,27,0.35)">${map.primaryRoute.blockedLabel}</div>`,
+          html: `<div class="route-vector-pill" style="pointer-events:none;background:#6B2717;color:#F6EFE2;border:2px solid #CC9E4C;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:0.4px;font-family:sans-serif;box-shadow:0 4px 15px rgba(68,44,27,0.35)">${escapeHtmlAttr(blockedTitle)}</div>`,
           className: 'custom-marker route-vector-marker',
         }),
       }).addTo(routeLayers);
@@ -964,13 +973,14 @@ export default function GISMap() {
           : '12 12';
       const altPillBg = '#F6EFE2';
       const altPillFg = '#442C1B';
-      const altLabelFull = isAerialRoute
-        ? `AIR CORRIDOR // 180 KM/H · ${alternateLabelText}`
-        : isStagingExtraction
-          ? `STAGING CORRIDOR // NON-AERIAL · ${alternateLabelText}`
-          : state.step === 3
-            ? `PROPOSED ALTERNATE ROUTE · ${alternateLabelText}`
-            : alternateLabelText;
+      const cleanAlt = formatCleanRouteTitle(alternateLabelText, true, {
+        aerial: isAerialRoute,
+        staging: isStagingExtraction,
+      });
+      const altLabelFull =
+        state.step === 3 && !isAerialRoute && !isStagingExtraction
+          ? `Proposed · ${cleanAlt}`
+          : cleanAlt;
 
       L.polyline(alternatePath, {
         color: altUnderlayColor,
@@ -1038,12 +1048,12 @@ export default function GISMap() {
       }
 
       const hudObstacles: ScreenBox[] = [
-        { left: 0, top: 0, right: W, bottom: 132 },
-        { left: 0, top: 0, right: 168, bottom: 152 },
-        { left: 0, top: Math.max(0, H - 84), right: W, bottom: H },
+        { left: 0, top: 0, right: W, bottom: 56 },
+        { left: 0, top: 0, right: 340, bottom: 56 },
+        { left: 0, top: Math.max(0, H - 76), right: W, bottom: H },
         {
           left: Math.max(0, W - 185),
-          top: Math.max(0, H - 205),
+          top: Math.max(0, H - 172),
           right: W,
           bottom: H,
         },
@@ -1966,7 +1976,7 @@ export default function GISMap() {
   const basemapToggleControls = (
     <div
       data-testid="map-layer-toggle"
-      className="absolute top-[42px] left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--re-map-hud-bg)] backdrop-blur-md border border-[var(--re-map-hud-border)] shadow-lg pointer-events-auto select-none"
+      className="inline-flex items-center gap-0.5 pointer-events-auto select-none"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >

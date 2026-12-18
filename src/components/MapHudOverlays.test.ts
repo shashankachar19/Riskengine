@@ -72,10 +72,10 @@ vi.mock('../store/SimContext', () => ({
   }),
 }));
 
-import MapHudOverlays, { MapLegendCard } from './MapHudOverlays';
+import MapHudOverlays, { MapAlertStrip, MapLegendCard } from './MapHudOverlays';
 
 describe('MapHudOverlays Legend & Plain-English Map Labels', () => {
-  it('renders expanded Map Legend by default with 4 clear Dune keys and toggle button', () => {
+  it('renders expanded Map Legend card when open with 4 clear Dune keys', () => {
     const html = renderToStaticMarkup(
       React.createElement(MapLegendCard, { isOpen: true, onToggle: vi.fn() })
     );
@@ -87,7 +87,7 @@ describe('MapHudOverlays Legend & Plain-English Map Labels', () => {
     expect(html).toContain('Assigned Rescue Unit');
   });
 
-  it('displays human-readable location headers instead of raw lat/lng coordinates across all 3 sites', () => {
+  it('defaults Legend collapsed on map HUD, displays plain site location without flagships, and docks alert strip cleanly', () => {
     const renderHud = (scenario: ScenarioConfig, viewMode: '2d' | '3d') => {
       mockScenario = scenario;
       return renderToStaticMarkup(
@@ -106,14 +106,23 @@ describe('MapHudOverlays Legend & Plain-English Map Labels', () => {
     };
 
     const mineHtml = renderHud(mineScenario, '3d');
-    expect(mineHtml).toContain('Ballari Iron Ore Mine — 3D View');
+    expect(mineHtml).toContain('Ballari, India');
+    expect(mineHtml).toContain('aria-expanded="false"');
+    expect(mineHtml).not.toContain('Active Rescue Route');
     expect(mineHtml).not.toContain('SYS.COORD');
+    expect(mineHtml).not.toContain('3D Digital Twin');
     expect(mineHtml).toContain(
       'Submit a field or public report — AI verifies credibility before rerouting.'
     );
-    expect(mineHtml).toContain('Active Rescue Route');
+    expect(mineHtml).toContain('Live Feed Off');
 
-    expect(renderHud(dubaiScenario, '2d')).toContain('Dubai Creek Metro Corridor');
-    expect(renderHud(floodScenario, '2d')).toContain('Teesta Valley Dam Zone');
+    const dubaiHud = renderHud(dubaiScenario, '2d');
+    expect(dubaiHud).toContain('Dubai Creek, UAE');
+    expect(dubaiHud).not.toContain('UAE Flagship');
+    expect(renderHud(floodScenario, '2d')).toContain('Sikkim, India');
+
+    const alertHtml = renderToStaticMarkup(React.createElement(MapAlertStrip));
+    expect(alertHtml).toContain('data-testid="guided-status-banner"');
+    expect(alertHtml).toContain('Road Blocked — Approval Needed');
   });
 });

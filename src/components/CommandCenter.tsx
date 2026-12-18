@@ -3,6 +3,7 @@ import Header from './Header';
 import GISMap from './GISMap';
 import WelcomeModal from './WelcomeModal';
 import HoverBottomNav from './HoverBottomNav';
+import { MapAlertStrip } from './MapHudOverlays';
 import ResourcePanel from './ResourcePanel';
 import RightSidebarResizable from './RightSidebarResizable';
 import ImpactReportModal from './ImpactReportModal';
@@ -20,7 +21,7 @@ function Mine3DLoadingFallback() {
     >
       <div className="px-4 py-2.5 rounded-xl bg-[#442C1B] border border-[#CC9E4C]/60 text-xs font-mono font-bold tracking-wider uppercase flex items-center gap-2.5 shadow-lg">
         <span className="w-2.5 h-2.5 rounded-full bg-[#CC9E4C] animate-pulse" />
-        <span>Initializing Sandur 3D Pit Digital Twin...</span>
+        <span>Loading 3D Mine View...</span>
       </div>
     </div>
   );
@@ -170,15 +171,18 @@ export default function CommandCenter() {
               <ResourcePanel />
             </div>
 
-            <div className="h-full re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl relative border overflow-hidden">
-              {activeScenario.id === 'mine-crisis' ? (
-                <Suspense fallback={<Mine3DLoadingFallback />}>
-                  <Mine3DTwin />
-                </Suspense>
-              ) : (
-                <GISMap />
-              )}
-              <HoverBottomNav />
+            <div className="h-full re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl relative border overflow-hidden flex flex-col">
+              <MapAlertStrip />
+              <div className="relative flex-1 min-h-0 overflow-hidden">
+                {activeScenario.id === 'mine-crisis' ? (
+                  <Suspense fallback={<Mine3DLoadingFallback />}>
+                    <Mine3DTwin />
+                  </Suspense>
+                ) : (
+                  <GISMap />
+                )}
+                <HoverBottomNav />
+              </div>
             </div>
 
             <div className="h-full min-h-0 re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl overflow-hidden border">

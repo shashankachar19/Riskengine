@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronUp,
   Crosshair,
-  Gauge,
   Map as MapIcon,
   MapPin,
   Maximize2,
@@ -22,12 +21,11 @@ import { useSimulation } from '../store/SimContext';
 import type { CitizenHazardType } from '../types/protocol';
 import { getDefaultChannelForSite } from '../utils/citizenFeedAdapter';
 import { getLiveHudCopy } from '../utils/liveBannerCopy';
-import { getLocationHeaderLabel } from '../utils/plainEnglish';
 import { getMarkerSvgHtml } from './icons/SvgIcons';
 
 export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
 
-const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 2, 4];
+const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [1, 2, 4];
 
 /** Collapsible bottom-left telemetry sensor monitor panel synced with scenario / live telemetry. */
 export function SlopeDisplacementPanel({
@@ -248,41 +246,106 @@ export interface MapHudOverlaysProps {
   viewMode?: '2d' | '3d';
 }
 
+/**
+ * Slim docked alert bar rendered above the map canvas inside CommandCenter so crisis
+ * notifications never float over corridors, vehicles, or floating map controls.
+ */
+export function MapAlertStrip() {
+  const { state, activeScenario, engineMode, liveSession } = useSimulation();
+  const { guidedTooltip: activeGuidedTooltip } = getLiveHudCopy({
+    scenario: activeScenario,
+    step: state.step,
+    isLive: engineMode === 'live',
+    liveSession,
+  });
+
+  if (!activeGuidedTooltip || state.isProcessing) {
+    return null;
+  }
+
+  return (
+    <div
+      data-testid="guided-status-banner"
+      className="flex-none w-full px-3.5 py-1.5 bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] border-b border-[var(--re-map-hud-border)] flex items-center gap-2.5 select-none z-20"
+    >
+      <div
+        className={`flex items-center gap-1.5 text-xs font-sans font-bold shrink-0 whitespace-nowrap ${
+          activeGuidedTooltip.type === 'success'
+            ? 'text-[var(--re-dark-accent)]'
+            : 'text-[#CC9E4C]'
+        }`}
+      >
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            activeGuidedTooltip.type === 'success'
+              ? 'bg-[var(--re-dark-accent)]'
+              : 'bg-[var(--re-danger)] animate-pulse'
+          }`}
+        />
+        <div
+          dangerouslySetInnerHTML={{
+            __html: getMarkerSvgHtml(activeGuidedTooltip.iconType, '#CC9E4C', 15),
+          }}
+        />
+        <span>{activeGuidedTooltip.title}</span>
+      </div>
+      <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] shrink-0" />
+      <div className="text-xs text-[var(--re-map-hud-fg)]/95 font-sans font-medium truncate">
+        {activeGuidedTooltip.text}
+      </div>
+    </div>
+  );
+}
+
 /** Compact collapsible Dune Map Legend card showing 4 clear visual route/hazard keys. */
 export function MapLegendCard({
   isOpen,
   onToggle,
+  showTrigger = true,
 }: {
   isOpen: boolean;
   onToggle: () => void;
+  showTrigger?: boolean;
 }) {
+  if (!showTrigger && !isOpen) {
+    return null;
+  }
+
   return (
     <div
       data-testid="map-legend-card"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className="absolute top-[82px] right-2.5 z-[1000] pointer-events-auto select-none bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md border border-[var(--re-map-hud-border)] rounded-xl shadow-lg overflow-hidden"
+      className={`${
+        showTrigger ? 'relative inline-block' : 'absolute top-[48px] right-2.5 z-[1000]'
+      } pointer-events-auto select-none bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md border border-[var(--re-map-hud-border)] rounded-xl shadow-lg overflow-hidden`}
     >
-      <button
-        type="button"
-        data-testid="map-legend-toggle-btn"
-        aria-expanded={isOpen}
-        onClick={onToggle}
-        className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px] font-mono font-bold uppercase tracking-wider hover:bg-white/5 transition-colors cursor-pointer"
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <MapIcon className="w-3 h-3 text-[#CC9E4C] shrink-0" />
-          <span>Legend</span>
-        </span>
-        {isOpen ? (
-          <ChevronUp className="w-3 h-3 text-[#E0D0B6] shrink-0" />
-        ) : (
-          <ChevronDown className="w-3 h-3 text-[#E0D0B6] shrink-0" />
-        )}
-      </button>
+      {showTrigger && (
+        <button
+          type="button"
+          data-testid="map-legend-toggle-btn"
+          aria-expanded={isOpen}
+          onClick={onToggle}
+          className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px] font-sans font-bold tracking-wide hover:bg-white/5 transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <MapIcon className="w-3 h-3 text-[#CC9E4C] shrink-0" />
+            <span>Legend</span>
+          </span>
+          {isOpen ? (
+            <ChevronUp className="w-3 h-3 text-[#E0D0B6] shrink-0" />
+          ) : (
+            <ChevronDown className="w-3 h-3 text-[#E0D0B6] shrink-0" />
+          )}
+        </button>
+      )}
 
       {isOpen && (
-        <div className="px-2.5 pb-2 pt-1 border-t border-[var(--re-map-hud-border)]/70 space-y-1.5 text-[10px] font-sans font-semibold text-[#F6EFE2] w-[192px]">
+        <div
+          className={`px-2.5 py-2 space-y-1.5 text-[10px] font-sans font-semibold text-[#F6EFE2] w-[196px] ${
+            showTrigger ? 'border-t border-[var(--re-map-hud-border)]/70' : ''
+          }`}
+        >
           <div className="flex items-center gap-2">
             <span className="w-5 h-1 rounded-full bg-[#CC9E4C] shrink-0" />
             <span>Active Rescue Route</span>
@@ -347,7 +410,7 @@ export default function MapHudOverlays({
     getDefaultChannelForSite(activeScenario.id)
   );
   const [hazardType, setHazardType] = useState<CitizenHazardType>('vehicle_obstruction');
-  const [isLegendOpen, setIsLegendOpen] = useState(true);
+  const [isLegendOpen, setIsLegendOpen] = useState(false);
 
   useEffect(() => {
     onSetCitizenPopoverOpen(false);
@@ -417,104 +480,65 @@ export default function MapHudOverlays({
     setCitizenContactInput('');
   };
 
-  const { guidedTooltip: activeGuidedTooltip } = getLiveHudCopy({
-    scenario: activeScenario,
-    step: state.step,
-    isLive,
-    liveSession,
-  });
   const showInjectButton = isLive && missionStarted && state.step < 4;
-  const locationHeader = getLocationHeaderLabel(activeScenario.id, viewMode);
 
   return (
     <>
-      {/* Top Left Location Header Pill */}
+      {/* Consolidated Top-Left Controls Strip: View Switcher + Compact Reports Button */}
       <div
-        data-testid="map-location-header"
-        className="absolute top-2.5 left-2.5 text-[11px] font-sans font-bold tracking-wide text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1.5 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none"
+        data-testid="map-top-left-strip"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="absolute top-2.5 left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--re-map-hud-bg)] backdrop-blur-md border border-[var(--re-map-hud-border)] shadow-lg pointer-events-auto select-none max-w-[calc(100%-20px)]"
       >
-        {locationHeader}
+        {topLeftControls}
+
+        {isLive && missionStarted && state.step < 4 && (
+          <>
+            {topLeftControls && (
+              <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] mx-0.5 shrink-0" />
+            )}
+            <div data-testid="citizen-intel-controls" className="inline-flex items-center">
+              <button
+                type="button"
+                data-testid="citizen-intel-toggle-btn"
+                disabled={state.isProcessing}
+                onClick={() => {
+                  if (liveSession.isCitizenPickMode) {
+                    toggleCitizenPickMode(false);
+                  }
+                  onSetCitizenPopoverOpen((prev) => !prev);
+                }}
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-sans font-bold tracking-wide transition-all cursor-pointer disabled:opacity-60 ${
+                  isCitizenPopoverOpen || liveSession.isCitizenPickMode
+                    ? 're-btn-accent shadow-sm'
+                    : 'text-[var(--re-map-hud-fg)]/85 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
+                }`}
+                title={`Submit road obstruction report via ${defaultCitizenChannel}`}
+              >
+                <Megaphone className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
+                <span>
+                  {liveSession.isCitizenPickMode ? 'Pick Pin' : 'Reports'}
+                </span>
+                {liveSession.citizenReports.length > 0 && (
+                  <span className="px-1 rounded bg-[#6B2717] text-[#F6EFE2] text-[9px] font-black shrink-0">
+                    {liveSession.citizenReports.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Contextual Top-Left Controls (2D Basemap Toggle or 3D Camera Presets) */}
-      {topLeftControls}
-
-      {/* Citizen Reports Trigger & Live Reports Feed Controls (top-left below toggle, clear of banner) */}
-      {isLive && missionStarted && state.step < 4 && (
-        <div
-          data-testid="citizen-intel-controls"
-          className="absolute top-[76px] left-2.5 z-[1000] flex flex-col items-start gap-1.5 pointer-events-auto select-none w-[158px]"
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            data-testid="citizen-intel-toggle-btn"
-            disabled={state.isProcessing}
-            onClick={() => {
-              if (liveSession.isCitizenPickMode) {
-                toggleCitizenPickMode(false);
-              }
-              onSetCitizenPopoverOpen((prev) => !prev);
-            }}
-            className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
-              isCitizenPopoverOpen || liveSession.isCitizenPickMode
-                ? 're-btn-accent border-[#442C1B]/50'
-                : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-danger)] text-[var(--re-map-hud-fg)] border-[var(--re-map-hud-border)] backdrop-blur-md'
-            }`}
-            title={`Submit road obstruction report via ${defaultCitizenChannel}`}
-          >
-            <span className="flex items-center gap-1.5 truncate">
-              <Megaphone className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
-              <span className="truncate">
-                {liveSession.isCitizenPickMode ? 'Pick Map Pin' : 'Citizen Reports'}
-              </span>
-            </span>
-            {liveSession.citizenReports.length > 0 && (
-              <span className="px-1 py-0.2 rounded bg-[#6B2717] text-[#F6EFE2] text-[8px] font-black shrink-0">
-                {liveSession.citizenReports.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="auto-feed-toggle-btn"
-            aria-pressed={liveSession.autoFeedEnabled && autoFeedAllowed}
-            disabled={!autoFeedAllowed}
-            onClick={() => toggleAutoFeed()}
-            className={`w-full flex items-center justify-between gap-1 px-2 py-1 rounded-xl text-[9px] font-mono font-black tracking-tight uppercase transition-all shadow-md border ${
-              !autoFeedAllowed
-                ? 'bg-[var(--re-map-hud-bg)]/70 text-[var(--re-map-hud-fg)]/50 border-[var(--re-map-hud-border)]/40 cursor-not-allowed'
-                : liveSession.autoFeedEnabled
-                  ? 'bg-[#6B2717] text-[#F6EFE2] border-[#CC9E4C] cursor-pointer'
-                  : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-dark-bg)] text-[var(--re-map-hud-fg)]/90 border-[var(--re-map-hud-border)] cursor-pointer'
-            }`}
-            title={
-              autoFeedAllowed
-                ? `Toggle live ${defaultCitizenChannel} reports feed`
-                : 'Live reports feed is locked OFF under OBSERVER role or resolved sessions'
-            }
-          >
-            <span className="flex items-center gap-1 truncate">
-              <RadioTower className="w-3 h-3 shrink-0 text-[#CC9E4C]" />
-              <span className="truncate">Live Reports Feed</span>
-            </span>
-            <span className="px-1 rounded bg-[#442C1B] text-[#CC9E4C] text-[8px] shrink-0">
-              {liveSession.autoFeedEnabled && autoFeedAllowed ? 'ON' : 'OFF'}
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* Citizen Intel Field Report Popover (centered cleanly below guided-status-banner) */}
+      {/* Citizen Intel Field Report Popover (opens cleanly below top-left strip) */}
       {isLive && missionStarted && state.step < 4 && isCitizenPopoverOpen && (
         <form
           data-testid="citizen-intel-popover"
           onSubmit={handleCitizenSubmit}
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute top-[156px] left-1/2 -translate-x-1/2 w-[336px] max-w-[calc(100%-24px)] max-h-[calc(100%-232px)] overflow-y-auto custom-scrollbar z-[1050] bg-[#F6EFE2] text-[#442C1B] border-2 border-[#6B2717] rounded-2xl shadow-[0_22px_54px_rgba(68,44,27,0.42)] p-3 font-sans space-y-2 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+          className="absolute top-[50px] left-2.5 w-[336px] max-w-[calc(100%-24px)] max-h-[calc(100%-132px)] overflow-y-auto custom-scrollbar z-[1050] bg-[#F6EFE2] text-[#442C1B] border-2 border-[#6B2717] rounded-2xl shadow-[0_22px_54px_rgba(68,44,27,0.42)] p-3 font-sans space-y-2 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
         >
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#8B9EA5]/40">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -525,14 +549,40 @@ export default function MapHudOverlays({
                 Report Road Hazard
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onSetCitizenPopoverOpen(false)}
-              aria-label="Close Citizen Reports popover"
-              className="p-0.5 rounded-lg text-[#5C422E] hover:text-[#442C1B] hover:bg-[#EFE4D0] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid="auto-feed-toggle-btn"
+                aria-pressed={liveSession.autoFeedEnabled && autoFeedAllowed}
+                disabled={!autoFeedAllowed}
+                onClick={() => toggleAutoFeed()}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-sans font-bold border transition-colors ${
+                  !autoFeedAllowed
+                    ? 'bg-[#EFE4D0] text-[#5C422E]/50 border-[#8B9EA5]/40 cursor-not-allowed'
+                    : liveSession.autoFeedEnabled
+                      ? 'bg-[#6B2717] text-[#F6EFE2] border-[#CC9E4C] cursor-pointer'
+                      : 'bg-[#EFE4D0] hover:bg-[#E8D8BC] text-[#442C1B] border-[#8B9EA5]/60 cursor-pointer'
+                }`}
+                title={
+                  autoFeedAllowed
+                    ? `Toggle live ${defaultCitizenChannel} reports feed`
+                    : 'Live reports feed is locked OFF under OBSERVER role or resolved sessions'
+                }
+              >
+                <RadioTower className="w-2.5 h-2.5 shrink-0" />
+                <span>
+                  Live Feed {liveSession.autoFeedEnabled && autoFeedAllowed ? 'On' : 'Off'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetCitizenPopoverOpen(false)}
+                aria-label="Close Citizen Reports popover"
+                className="p-0.5 rounded-lg text-[#5C422E] hover:text-[#442C1B] hover:bg-[#EFE4D0] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <p className="text-[10.5px] font-sans text-[#5C422E] leading-snug">
@@ -651,10 +701,10 @@ export default function MapHudOverlays({
         </form>
       )}
 
-      {/* Live Map Click-to-Block Hazard Injector Control (right stack above zoom/orbit control) */}
+      {/* Live Map Click-to-Block Hazard Injector Control (clean bottom-right corner above HoverBottomNav) */}
       {showInjectButton && (
         <div
-          className="absolute bottom-[144px] right-2.5 z-[1000] flex items-center gap-2 pointer-events-auto"
+          className="absolute bottom-[68px] right-2.5 z-[1000] flex items-center gap-2 pointer-events-auto"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -666,22 +716,22 @@ export default function MapHudOverlays({
               e.stopPropagation();
               toggleHazardInjectMode();
             }}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-mono font-black tracking-wider uppercase transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-sans font-bold tracking-wide transition-all shadow-lg border cursor-pointer disabled:opacity-60 ${
               liveSession.isHazardInjectMode
                 ? 're-btn-danger border-[var(--re-danger-banner-border)] ring-4 ring-[var(--re-danger-glow)] animate-pulse'
                 : 'bg-[var(--re-map-hud-bg)] hover:bg-[var(--re-danger)] text-[var(--re-danger-banner-sub)] border-[var(--re-danger-border)] backdrop-blur-md'
             }`}
-            title="Click button, then click any road coordinate on the terrain/map to mark a corridor blockage"
+            title="Click button, then click any road coordinate on the map to add a blockage"
           >
             {liveSession.isHazardInjectMode ? (
               <>
                 <XCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>CLICK MAP TO BLOCK</span>
+                <span>Click Map to Block</span>
               </>
             ) : (
               <>
                 <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                <span>BLOCK ROAD / ADD HAZARD</span>
+                <span>Block Road / Add Hazard</span>
               </>
             )}
           </button>
@@ -690,112 +740,97 @@ export default function MapHudOverlays({
 
       {state.step >= 1 && <SlopeDisplacementPanel defaultCompact={isNarrowMap} />}
 
+      {/* Consolidated Top-Right Strip: Plain Location + Playback Speed + Collapsed Legend Toggle */}
       <div
-        data-testid="map-district-badge"
-        className="absolute top-2.5 right-2.5 text-[11px] font-sans font-bold tracking-wide text-[var(--re-map-hud-fg)] bg-[var(--re-map-hud-bg)] px-3 py-1 rounded-xl shadow-lg z-[1000] backdrop-blur-md border border-[var(--re-map-hud-border)] pointer-events-none select-none max-w-[62%] whitespace-nowrap truncate"
+        data-testid="map-top-right-strip"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="absolute top-2.5 right-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--re-map-hud-bg)] backdrop-blur-md border border-[var(--re-map-hud-border)] shadow-lg pointer-events-auto select-none max-w-[calc(100%-20px)]"
       >
-        {activeScenario.badge} · {activeScenario.location.district}
+        <span
+          data-testid="map-district-badge"
+          className="px-2 py-1 text-[11px] font-sans font-bold tracking-wide text-[var(--re-map-hud-fg)] whitespace-nowrap truncate max-w-[140px]"
+        >
+          {activeScenario.location.district}
+        </span>
+
+        <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] shrink-0" />
+
+        <div
+          data-testid="map-playback-controls"
+          className="inline-flex items-center gap-0.5"
+        >
+          <button
+            type="button"
+            data-testid="playback-toggle-btn"
+            aria-pressed={isPlaybackPaused}
+            onClick={onTogglePlaybackPaused}
+            title={
+              isPlaybackPaused
+                ? 'Resume animation playback'
+                : 'Pause animation playback'
+            }
+            className={`px-2 py-1 rounded-lg text-[10px] font-sans font-bold transition-all cursor-pointer flex items-center gap-1 ${
+              isPlaybackPaused
+                ? 're-btn-danger shadow-sm'
+                : 'text-[var(--re-dark-accent)] hover:bg-white/10'
+            }`}
+          >
+            {isPlaybackPaused ? (
+              <>
+                <Play className="w-3 h-3 fill-current" />
+                <span>Play</span>
+              </>
+            ) : (
+              <>
+                <Pause className="w-3 h-3" />
+                <span>Pause</span>
+              </>
+            )}
+          </button>
+
+          {PLAYBACK_SPEEDS.map((speed) => (
+            <button
+              key={speed}
+              type="button"
+              data-testid={`playback-speed-${speed}x`}
+              aria-pressed={playbackSpeed === speed}
+              onClick={() => onSetPlaybackSpeed(speed)}
+              className={`px-1.5 py-1 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                playbackSpeed === speed
+                  ? 're-btn-accent shadow-sm'
+                  : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
+              }`}
+            >
+              {speed}x
+            </button>
+          ))}
+        </div>
+
+        <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] shrink-0" />
+
+        <button
+          type="button"
+          data-testid="map-legend-toggle-btn"
+          aria-expanded={isLegendOpen}
+          onClick={() => setIsLegendOpen((prev) => !prev)}
+          className={`px-2 py-1 rounded-lg text-[10px] font-sans font-bold transition-all cursor-pointer flex items-center gap-1 ${
+            isLegendOpen
+              ? 're-btn-accent shadow-sm'
+              : 'text-[var(--re-map-hud-fg)]/85 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
+          }`}
+        >
+          <MapIcon className="w-3 h-3 shrink-0" />
+          <span>Legend</span>
+        </button>
       </div>
 
-      {/* Compact Collapsible Map Legend Card */}
+      {/* Expandable Legend Dropdown (collapsed by default) */}
       <MapLegendCard
         isOpen={isLegendOpen}
         onToggle={() => setIsLegendOpen((prev) => !prev)}
+        showTrigger={false}
       />
-
-      {/* Presentation Vehicle Animation Playback Controls (Visual speed only; telemetry ETAs stay intact) */}
-      <div
-        data-testid="map-playback-controls"
-        className="absolute top-[42px] right-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--re-map-hud-bg)] backdrop-blur-md border border-[var(--re-map-hud-border)] shadow-lg pointer-events-auto select-none"
-        onClick={(e) => e.stopPropagation()}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          data-testid="playback-toggle-btn"
-          aria-pressed={isPlaybackPaused}
-          onClick={onTogglePlaybackPaused}
-          title={
-            isPlaybackPaused
-              ? 'Resume animation playback'
-              : 'Pause animation playback'
-          }
-          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
-            isPlaybackPaused
-              ? 're-btn-danger shadow-sm'
-              : 'text-[var(--re-dark-accent)] hover:bg-white/10'
-          }`}
-        >
-          {isPlaybackPaused ? (
-            <>
-              <Play className="w-3 h-3 fill-current" />
-              <span>Play</span>
-            </>
-          ) : (
-            <>
-              <Pause className="w-3 h-3" />
-              <span>Pause</span>
-            </>
-          )}
-        </button>
-
-        <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] mx-0.5" />
-
-        <Gauge className="w-3 h-3 text-[var(--re-dark-accent)] ml-0.5 shrink-0" />
-        {PLAYBACK_SPEEDS.map((speed) => (
-          <button
-            key={speed}
-            type="button"
-            data-testid={`playback-speed-${speed}x`}
-            aria-pressed={playbackSpeed === speed}
-            onClick={() => onSetPlaybackSpeed(speed)}
-            className={`px-1.5 py-1 rounded-lg text-[10px] font-mono font-black transition-all cursor-pointer ${
-              playbackSpeed === speed
-                ? 're-btn-accent shadow-sm'
-                : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
-            }`}
-          >
-            {speed}x
-          </button>
-        ))}
-      </div>
-
-      {activeGuidedTooltip && !state.isProcessing && (
-        <div
-          data-testid="guided-status-banner"
-          className="absolute top-[80px] left-1/2 -translate-x-1/2 w-max max-w-[min(460px,calc(100%-320px))] bg-[var(--re-map-hud-bg)] text-[var(--re-map-hud-fg)] backdrop-blur-md px-3 py-1.5 rounded-xl shadow-[0_10px_28px_rgba(0,0,0,0.35)] border border-[var(--re-map-hud-border)] animate-in slide-in-from-top-3 fade-in duration-200 z-[990] select-none pointer-events-none flex items-center gap-2"
-        >
-          <div
-            className={`flex items-center gap-2 uppercase tracking-wider text-xs font-black shrink-0 ${
-              activeGuidedTooltip.type === 'success'
-                ? 'text-[var(--re-dark-accent)]'
-                : 'text-[#F6EFE2]'
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                activeGuidedTooltip.type === 'success'
-                  ? 'bg-[var(--re-dark-accent)]'
-                  : 'bg-[var(--re-danger)] ring-2 ring-[#CC9E4C] animate-ping'
-              }`}
-            />
-            <div
-              dangerouslySetInnerHTML={{
-                __html: getMarkerSvgHtml(
-                  activeGuidedTooltip.iconType,
-                  '#CC9E4C',
-                  16
-                ),
-              }}
-            />
-            <span>{activeGuidedTooltip.title}</span>
-          </div>
-          <div className="h-4 w-px bg-[var(--re-map-hud-border)] shrink-0" />
-          <div className="text-xs text-[var(--re-map-hud-fg)]/90 font-sans font-semibold leading-snug">
-            {activeGuidedTooltip.text}
-          </div>
-        </div>
-      )}
     </>
   );
 }

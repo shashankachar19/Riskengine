@@ -292,9 +292,23 @@ describe('ImpactReportModal print PDF & SVG 5-color Dune palette output', () => 
           latency_ms: 42.3,
         },
       ],
+      hitlDecisions: [
+        {
+          commander_id: 'commander-demo',
+          decision: 'approve',
+          commander_note: 'Commander authorized HITL-409 override.',
+        },
+      ],
     });
     expect(html).toContain('Verified AI Action Log');
+    expect(html).toContain('Route Planner');
     expect(html).toContain('Calculated 18.14 km ground rescue route avoiding 13 blocked segment(s) (21.2 min drive)');
+    expect(html).not.toContain('site_id=dubai-metro-blue');
+    expect(html).not.toContain('eta_s=1271.03');
+    expect(html).toContain('Commander Approval Log');
+    expect(html).toContain('Commander approved the alternate rescue route.');
+    expect(html).not.toContain('commander-demo');
+    expect(html).not.toContain('HITL-409 Commander');
   });
 
   it('uses mine-specific clearance labels for mine-crisis, preserves Dubai/Teesta signal labels, and includes simulated-data disclosure', () => {

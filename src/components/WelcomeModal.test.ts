@@ -42,8 +42,10 @@ describe('WelcomeModal executive plain-English onboarding copy', () => {
 
     expect(html).toContain('Human Approval Required Before Every Dispatch');
     expect(html).toContain('Launch Command Center');
+    expect(html).toContain('Critical Risk');
+    expect(html).toContain('Extreme Risk');
 
-    // Ensure cryptic engineering jargon and raw coords stay out of welcome screen
+    // Ensure cryptic engineering jargon, stacked marketing pills, and raw coords stay out
     for (const forbidden of [
       'Sabkha',
       'sabkha',
@@ -54,6 +56,12 @@ describe('WelcomeModal executive plain-English onboarding copy', () => {
       'CRISIS OS v2.4',
       'SAFETY GATE HITL-409 READY',
       '25.19°N',
+      'UAE FLAGSHIP',
+      '3D Digital Twin',
+      'Air &amp; Ground Rescue',
+      'Emergency Dispatch',
+      'AI EMERGENCY DISPATCH PLATFORM',
+      'Underground Metro Tunnel',
     ]) {
       expect(html).not.toContain(forbidden);
     }

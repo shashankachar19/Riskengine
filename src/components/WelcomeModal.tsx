@@ -86,22 +86,13 @@ function TopographicalBackground() {
         <text x="1350" y="400" fill="var(--re-ink-subtle)" fontSize="10" fontFamily="monospace" fontWeight="bold">SECTOR 4</text>
       </svg>
 
-      {/* Rotating Topographical Radar in Top-Right Corner */}
+      {/* Topographical Radar in Top-Right Corner */}
       <div className="absolute top-12 right-12 w-64 h-64 rounded-full border border-[var(--re-radar-ring)] pointer-events-none opacity-45">
         <div className="absolute inset-4 rounded-full border border-dashed border-[var(--re-radar-ring)]" />
         <div className="absolute inset-16 rounded-full border border-[var(--re-border-subtle)]" />
         <div className="absolute inset-0 w-full h-full animate-[radar-sweep_12s_linear_infinite] origin-center flex items-center justify-center">
           <div className="w-1/2 h-0.5 bg-gradient-to-r from-transparent to-[var(--re-accent)]/60 self-center origin-left translate-x-1/2" />
         </div>
-      </div>
-
-      {/* Clear Platform Badges in Corners */}
-      <div className="absolute top-6 left-8 font-mono text-[10px] text-[var(--re-ink-subtle)] font-bold tracking-widest uppercase flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-[var(--re-accent)] animate-pulse" />
-        <span>AI EMERGENCY DISPATCH PLATFORM</span>
-      </div>
-      <div className="absolute bottom-6 right-8 font-mono text-[10px] text-[var(--re-ink-subtle)] font-bold tracking-widest uppercase">
-        HUMAN APPROVAL REQUIRED BEFORE EVERY DISPATCH
       </div>
     </div>
   );
@@ -156,16 +147,29 @@ export default function WelcomeModal() {
     }, 1900);
   };
 
-  const getRiskBadgeColor = (level: string) => {
+  const getRiskLabel = (level: string) => {
     switch (level) {
       case 'EXTREME':
-        return 'bg-[var(--re-extreme-bg)] text-[var(--re-extreme-text)] border-[var(--re-extreme-border)]';
+        return 'Extreme Risk';
       case 'CRITICAL':
-        return 're-pill-danger';
+        return 'Critical Risk';
       case 'HIGH':
-        return 're-pill-warn';
+        return 'High Risk';
       default:
-        return 're-pill-neutral';
+        return 'Moderate Risk';
+    }
+  };
+
+  const getRiskTextClass = (level: string) => {
+    switch (level) {
+      case 'EXTREME':
+        return 'text-[var(--re-extreme-text)]';
+      case 'CRITICAL':
+        return 'text-[var(--re-danger-text)]';
+      case 'HIGH':
+        return 'text-[var(--re-warn-text)]';
+      default:
+        return 'text-[var(--re-ink-muted)]';
     }
   };
 
@@ -240,13 +244,10 @@ export default function WelcomeModal() {
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-[var(--re-ink)] uppercase">
                   RISK<span className="text-[var(--re-accent-text)]">ENGINE.</span>
                 </h1>
-                <span className="text-[10px] font-mono font-black tracking-wider uppercase re-pill-neutral px-2 py-0.5 rounded-lg border">
-                  Emergency Dispatch
-                </span>
               </div>
-              <p className="text-[12px] font-medium text-[var(--re-ink-muted)] max-w-2xl leading-snug">
+              <p className="text-[12px] font-medium text-[var(--re-ink-muted)] max-w-4xl leading-snug">
                 AI emergency dispatch and live rerouting with human approval. Choose a crisis scenario to test.{' '}
-                <span className="text-[var(--re-ink-subtle)] text-[11px] font-normal">
+                <span className="text-[var(--re-ink-subtle)] text-[11px] font-normal whitespace-nowrap">
                   (Simulated demo data &amp; agency alerts)
                 </span>
               </p>
@@ -311,11 +312,10 @@ export default function WelcomeModal() {
                     {isFlagship ? (
                       <div className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-2.5 items-center pr-6">
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                            <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border border-[var(--re-dark-border)] tracking-wider">
-                              UAE FLAGSHIP
-                            </span>
-                            <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
+                          <div className="mb-1">
+                            <span
+                              className={`inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-wider ${getRiskTextClass(scenario.riskLevel)}`}
+                            >
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
                                   scenario.riskLevel === 'CRITICAL'
@@ -325,10 +325,7 @@ export default function WelcomeModal() {
                                       : 'bg-[var(--re-warn)]'
                                 }`}
                               />
-                              {scenario.riskLevel} RISK
-                            </span>
-                            <span className="text-[9px] font-mono text-[var(--re-ink-subtle)] font-bold uppercase">
-                              {scenario.location.type}
+                              {getRiskLabel(scenario.riskLevel)}
                             </span>
                           </div>
 
@@ -369,12 +366,11 @@ export default function WelcomeModal() {
                     ) : (
                       <>
                         <div>
-                          {/* Risk & Capability Badge */}
-                          <div className="flex flex-wrap items-center gap-1.5 mb-1 pr-6">
-                            <span className="text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase bg-[var(--re-dark-bg)] text-[var(--re-dark-accent)] border border-[var(--re-dark-border)] tracking-wider">
-                              {scenario.badge}
-                            </span>
-                            <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full uppercase border flex items-center gap-1 ${getRiskBadgeColor(scenario.riskLevel)}`}>
+                          {/* Single Risk Indicator */}
+                          <div className="mb-1 pr-6">
+                            <span
+                              className={`inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-wider ${getRiskTextClass(scenario.riskLevel)}`}
+                            >
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
                                   scenario.riskLevel === 'CRITICAL'
@@ -384,7 +380,7 @@ export default function WelcomeModal() {
                                       : 'bg-[var(--re-warn)]'
                                 }`}
                               />
-                              {scenario.riskLevel} RISK
+                              {getRiskLabel(scenario.riskLevel)}
                             </span>
                           </div>
 
@@ -414,8 +410,7 @@ export default function WelcomeModal() {
                         </div>
 
                         {/* Card Footer */}
-                        <div className="mt-1.5 pt-1 border-t border-[var(--re-border-subtle)] flex items-center justify-between text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
-                          <span>{scenario.location.district}</span>
+                        <div className="mt-1.5 pt-1 border-t border-[var(--re-border-subtle)] flex items-center justify-end text-[10px] font-mono font-bold text-[var(--re-ink-muted)]">
                           <span className="flex items-center gap-1 text-[var(--re-ink-strong)]">
                             <Users className="w-3 h-3 text-[var(--re-ink-subtle)]" />
                             {scenario.id === 'mine-crisis'

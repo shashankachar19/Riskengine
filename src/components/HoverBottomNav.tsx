@@ -91,7 +91,7 @@ export default function HoverBottomNav() {
   return (
     <div
       data-testid="hover-bottom-nav"
-      className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[1100] flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border border-[var(--re-border)] backdrop-blur-xl bg-[var(--re-surface)] shadow-[0_12px_32px_rgba(44,26,14,0.18)] transition-all duration-200 w-[95%] max-w-3xl select-none"
+      className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[1100] flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border border-[var(--re-border)] backdrop-blur-xl bg-[var(--re-surface)] shadow-[0_12px_32px_rgba(44,26,14,0.18)] transition-all duration-200 w-[94%] max-w-[660px] select-none"
     >
       {/* Explainer Hover Popup (left-aligned above status badge, away from right-side hazard button) */}
       {currentStepConfig.explainerTitle && !state.isProcessing && isExplainerOpen && (

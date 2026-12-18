@@ -274,7 +274,7 @@ export default function ApprovalModal() {
     }
     submittingRef.current = true;
     const noteToSend =
-      commanderNote.trim() || 'Commander authorized HITL-409 override.';
+      commanderNote.trim() || 'Commander approved the alternate rescue route.';
     try {
       await submitLiveHitlDecision('approve', noteToSend);
     } finally {
@@ -316,10 +316,7 @@ export default function ApprovalModal() {
                 )}
               </div>
               <span className="text-[11px] font-sans font-medium text-[var(--re-ink-muted)] block">
-                Review the AI rescue plan before dispatching units{' '}
-                <span className="text-[10px] text-[var(--re-ink-subtle)]">
-                  · Safety Check HITL-409
-                </span>
+                Review the AI rescue plan before dispatching units
               </span>
             </div>
           </div>

@@ -48,7 +48,10 @@ import {
   formatCorridorDisplayLabel,
   resolveLiveResponderState,
 } from '../utils/liveBannerCopy';
-import { formatPublicAlertZoneLabel } from '../utils/plainEnglish';
+import {
+  formatCleanRouteTitle,
+  formatPublicAlertZoneLabel,
+} from '../utils/plainEnglish';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 
 type CameraViewMode = 'isometric' | 'lowangle' | 'topdown';
@@ -121,7 +124,8 @@ function densifyLatLngPath(
 }
 
 function cleanMineRouteLabel(rawLabel: string | null | undefined, isAlternate: boolean): string {
-  return formatCorridorDisplayLabel('mine-crisis', rawLabel, isAlternate);
+  const formatted = formatCorridorDisplayLabel('mine-crisis', rawLabel, isAlternate);
+  return formatCleanRouteTitle(formatted, isAlternate);
 }
 
 function createSolidLabelBadgeClass(variant: ProjectedLabelSpec['variant']): string {
@@ -753,29 +757,21 @@ export default function Mine3DTwin() {
           }
           const rawX = (projVec.x * 0.5 + 0.5) * w;
           const rawY = (-projVec.y * 0.5 + 0.5) * h;
-          const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 118, 108, 76);
+          const clamped = clampProjectedScreenPoint(rawX, rawY, w, h, 118, 62, 76);
           let safeX = clamped.x;
           let safeY = clamped.y;
-          // Push labels clear of top-left HUD stack and top-right Playback + Legend card
-          if (safeX < 280 && safeY < 182) {
-            if (safeY > 140) {
-              safeY = 184;
-            } else {
-              safeX = Math.max(safeX, 290);
-            }
+          // Push labels clear of slim top-left and top-right HUD control strips
+          if (safeX < 410 && safeY < 62) {
+            safeY = 64;
           }
-          if (safeX > w - 255 && safeY < 236) {
-            if (safeY > 195) {
-              safeY = 238;
-            } else {
-              safeX = Math.min(safeX, w - 265);
-            }
+          if (safeX > w - 410 && safeY < 62) {
+            safeY = 64;
           }
-          if (safeX < 335 && safeY > h - 240 && h > 340) {
-            safeY = h - 244;
-          }
-          if (safeX > w - 310 && safeY > h - 220 && h > 300) {
+          if (safeX < 260 && safeY > h - 220 && h > 320) {
             safeY = h - 224;
+          }
+          if (safeX > w - 220 && safeY > h - 132 && h > 280) {
+            safeY = h - 136;
           }
           for (let attempt = 0; attempt < 6; attempt += 1) {
             const clash = placedBoxes.find(
@@ -1805,11 +1801,11 @@ export default function Mine3DTwin() {
   const cameraControlsSlot = (
     <div
       data-testid="mine-3d-camera-controls"
-      className="absolute top-[42px] left-2.5 z-[1000] inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--re-map-hud-bg)] backdrop-blur-md border border-[var(--re-map-hud-border)] shadow-lg pointer-events-auto select-none"
+      className="inline-flex items-center gap-0.5 pointer-events-auto select-none"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <Box className="w-3 h-3 text-[var(--re-dark-accent)] ml-1.5 mr-0.5 shrink-0" />
+      <Box className="w-3 h-3 text-[var(--re-dark-accent)] ml-1 mr-0.5 shrink-0" />
       <button
         type="button"
         data-testid="mine-3d-view-isometric"
@@ -1818,7 +1814,7 @@ export default function Mine3DTwin() {
           setCameraMode('isometric');
           applyCameraPreset('isometric');
         }}
-        className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer ${
+        className={`px-2 py-1 rounded-lg text-[10px] font-sans font-bold tracking-wide transition-all cursor-pointer ${
           cameraMode === 'isometric'
             ? 're-btn-accent shadow-sm'
             : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
@@ -1834,7 +1830,7 @@ export default function Mine3DTwin() {
           setCameraMode('lowangle');
           applyCameraPreset('lowangle');
         }}
-        className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
+        className={`px-2 py-1 rounded-lg text-[10px] font-sans font-bold tracking-wide transition-all cursor-pointer flex items-center gap-1 ${
           cameraMode === 'lowangle'
             ? 're-btn-accent shadow-sm'
             : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
@@ -1851,7 +1847,7 @@ export default function Mine3DTwin() {
           setCameraMode('topdown');
           applyCameraPreset('topdown');
         }}
-        className={`px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
+        className={`px-2 py-1 rounded-lg text-[10px] font-sans font-bold tracking-wide transition-all cursor-pointer flex items-center gap-1 ${
           cameraMode === 'topdown'
             ? 're-btn-accent shadow-sm'
             : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
@@ -1860,16 +1856,15 @@ export default function Mine3DTwin() {
         <Eye className="w-2.5 h-2.5 shrink-0" />
         <span>Top-Down</span>
       </button>
-      <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] mx-0.5" />
       <button
         type="button"
         data-testid="mine-3d-reset-btn"
         onClick={() => applyCameraPreset(cameraMode)}
         title="Reset 3D pit camera"
-        className="px-2 py-1 rounded-lg text-[10px] font-mono font-black tracking-wider uppercase text-[var(--re-dark-accent)] hover:bg-white/10 transition-all cursor-pointer flex items-center gap-1"
+        className="px-1.5 py-1 rounded-lg text-[10px] font-sans font-bold text-[var(--re-dark-accent)] hover:bg-white/10 transition-all cursor-pointer flex items-center gap-1"
       >
         <RotateCcw className="w-2.5 h-2.5 shrink-0" />
-        <span>Reset 3D View</span>
+        <span>Reset</span>
       </button>
     </div>
   );
@@ -1907,7 +1902,7 @@ export default function Mine3DTwin() {
       {!webglUnavailable && loadingAssets && (
         <div
           data-testid="mine-3d-loading-badge"
-          className="absolute top-[78px] left-2.5 z-[990] px-2.5 py-1 rounded-lg bg-[var(--re-map-hud-bg)] border border-[var(--re-map-hud-border)] text-[9px] font-mono font-bold tracking-wider uppercase text-[var(--re-dark-accent)] shadow-md pointer-events-none"
+          className="absolute top-[52px] left-2.5 z-[990] px-2.5 py-1 rounded-lg bg-[var(--re-map-hud-bg)] border border-[var(--re-map-hud-border)] text-[9px] font-mono font-bold tracking-wider uppercase text-[var(--re-dark-accent)] shadow-md pointer-events-none"
         >
           Loading 3D Mine Assets...
         </div>

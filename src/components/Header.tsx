@@ -98,21 +98,15 @@ export default function Header() {
             <h1 className="text-base font-black tracking-tight leading-none uppercase text-[var(--re-ink)]">
               RISK<span className="text-[var(--re-accent-text)]">ENGINE.</span>
             </h1>
-            <span
-              data-testid="engine-mode-pill"
-              className={`text-[10px] font-mono font-black tracking-wider uppercase px-2 py-0.5 rounded-md border flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                engineMode === 'live' ? 're-pill-accent' : 're-pill-neutral'
-              }`}
-            >
+            {engineMode === 'offline' && (
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  engineMode === 'live'
-                    ? 'bg-[var(--re-accent)] animate-pulse'
-                    : 'bg-[var(--color-muted)]'
-                }`}
-              />
-              {engineMode === 'live' ? 'AI Connected' : 'Backend Offline'}
-            </span>
+                data-testid="engine-mode-pill"
+                className="text-[10px] font-mono font-black tracking-wider uppercase px-2 py-0.5 rounded-md border flex items-center gap-1 whitespace-nowrap shrink-0 re-pill-neutral"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-muted)]" />
+                Backend Offline
+              </span>
+            )}
           </div>
 
           <div className="relative mt-0.5" ref={dropdownRef}>
@@ -163,14 +157,14 @@ export default function Header() {
         </div>
       </div>
 
-      {/* Center: Agent Execution Status / System Status */}
+      {/* Center: Lightweight Scenario Status */}
       <div
-        className={`flex items-center gap-2 px-2.5 py-1 rounded-xl font-mono tracking-wider transition-all duration-300 max-w-[200px] lg:max-w-[280px] xl:max-w-md min-w-0 shrink ${statusClass}`}
+        className={`flex items-center gap-2 px-3 py-1 rounded-full font-sans transition-all duration-300 max-w-[240px] lg:max-w-[320px] xl:max-w-md min-w-0 shrink ${statusClass}`}
       >
         {state.isProcessing ? (
           <>
             <svg
-              className="animate-spin shrink-0 h-4 w-4 text-[var(--re-accent-text)]"
+              className="animate-spin shrink-0 h-3.5 w-3.5 text-[var(--re-accent-text)]"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
@@ -189,14 +183,14 @@ export default function Header() {
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
               />
             </svg>
-            <span className="text-xs font-black uppercase text-[var(--re-ink)] tracking-wider truncate">
+            <span className="text-xs font-bold text-[var(--re-ink)] truncate">
               {state.processingMessage}
             </span>
           </>
         ) : (
           <>
-            <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
-            <span className="text-xs sm:text-sm font-black truncate">
+            <div className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+            <span className="text-xs font-bold truncate">
               {formatClearStatusPill(state.step, state.siteStatus)}
             </span>
           </>

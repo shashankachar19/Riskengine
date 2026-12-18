@@ -44,16 +44,17 @@ vi.mock('../store/SimContext', () => ({
 
 import CommandLog from './CommandLog';
 
-describe('CommandLog plain-English timeline and technical details toggle', () => {
-  it('defaults Show technical details OFF, hides raw tool_call payloads, and surfaces plain roles', () => {
+describe('CommandLog plain-English activity feed', () => {
+  it('omits technical details toggle and tool_call payloads, rendering calm single-label plain-English rows', () => {
     const html = renderToStaticMarkup(React.createElement(CommandLog));
-    expect(html).toContain('Show technical details');
-    expect(html).toContain('aria-pressed="false"');
+    expect(html).not.toContain('Show technical details');
+    expect(html).not.toContain('toggle-technical-details-btn');
+    expect(html).not.toContain('Plain-English step timeline');
     expect(html).toContain('Safety Check');
-    expect(html).toContain('Plan Ready for Approval');
+    expect(html).toContain('DCD Tunnel Rescue Unit 2 — Bypass via Festival City.');
     expect(html).toContain('Privacy Safe (1)');
 
-    // Raw tool_call payload card is hidden when toggle is OFF
+    // Raw tool_call payload card is never rendered in UI
     expect(html).not.toContain('data-testid="tool-call-card"');
     expect(html).not.toContain('ARGS:');
     expect(html).not.toContain('Protocol HITL-409:');

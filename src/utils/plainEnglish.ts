@@ -74,13 +74,98 @@ export function formatClearStatusPill(
   return 'All Clear';
 }
 
+/**
+ * Scrub internal telemetry IDs, agent names, ALL-CAPS corridor labels, and
+ * technical jargon into calm plain English for end-user displays.
+ */
+export function sanitizePlainEnglishDisplayText(raw: string): string {
+  return raw
+    .replace(/^Protocol HITL-409:\s*/i, '')
+    .replace(/^\[Agent:[^\]]+\]\s*/i, '')
+    .replace(
+      /^(?:TELEMETRY_BREACH|TELEMETRY_STREAM|CRITICAL EXPOSURE|CRITICAL INUNDATION|CORRIDOR FAILURE|COLLISION_ALERT|ROUTE SEVERED|PLAN INVALIDATED|HITL OVERRIDE GRANTED|STRUCTURAL_COLLAPSE):\s*/i,
+      ''
+    )
+    .replace(/\bHITL-409 authorized\.\s*/gi, '')
+    .replace(/Commander authorized HITL-409 override\.?/gi, 'Commander approved the alternate rescue route.')
+    .replace(/\bcommander-demo\b/gi, 'Commander')
+    .replace(/\bobserver-demo\b/gi, 'Observer')
+    .replace(
+      /RouteNavigator reasoning over fleet manifest and commander directive(?:\.\.\.)?/gi,
+      'Checking available rescue units and safer bypass roads...'
+    )
+    .replace(/\bRouteNavigator\b/g, 'Route Planner')
+    .replace(/\bCorridorClearance\b/g, 'Alerts')
+    .replace(/\bPIEZO-DUBAI-\d+\b/gi, 'Dubai Creek Flood Sensor')
+    .replace(/\bRADAR-GAUGE[-\s]*0?\d+\b/gi, 'Teesta River Surge Sensor')
+    .replace(/\bOBD-SENSOR HT1\b/gi, 'Haul Truck 1 Sensor')
+    .replace(/\b(?:PRIMARY RESCUE CORRIDOR|PRIMARY RESCUE ROUTE)\b/g, 'main rescue route')
+    .replace(/\b(?:ALTERNATE RESCUE CORRIDOR|ALTERNATE RESCUE ROUTE)\b/g, 'alternate rescue route')
+    .replace(/\bSALINE INGRESS BREACH\b/gi, 'Tunnel Flood Detected')
+    .replace(/\bSaline Ingress Breach\b/g, 'Tunnel Flood Detected')
+    .replace(/\bsaline ingress\b/gi, 'tunnel flooding')
+    .replace(/\bSaline Surge\b/gi, 'Flood Surge')
+    .replace(/\bSabkha Hydrostatic Pressure\b/gi, 'Water Pressure')
+    .replace(/\bSABKHA PRESSURE\b/gi, 'Water Pressure')
+    .replace(/\bSabkha Pressure\b/g, 'Water Pressure')
+    .replace(/\bsabkha subsidence\b/gi, 'ground subsidence')
+    .replace(/\bsabkha settlement\b/gi, 'road subsidence')
+    .replace(/\bsabkha\b/gi, 'groundwater')
+    .replace(/\bSub-Creek TBM Cutting Face\b/gi, 'Sub-Creek Tunnel Face')
+    .replace(/\bTBM chamber\b/gi, 'tunnel chamber')
+    .replace(/\bTBM cutting face\b/gi, 'tunnel cutting face')
+    .replace(/\bTBM\b/g, 'tunnel')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * Format route pill titles cleanly for 2D/3D map labels without internal codes.
+ */
+export function formatCleanRouteTitle(
+  raw: string | null | undefined,
+  isAlternate: boolean,
+  options: { blocked?: boolean; aerial?: boolean; staging?: boolean } = {}
+): string {
+  if (options.blocked) {
+    return 'Blocked Main Route';
+  }
+  const stripped = (raw ?? '')
+    .replace(/^(?:MINE[-_]CRISIS|DUBAI[-_]METRO[-_]BLUE|FLOOD[-_]RESPONSE)\s+/i, '')
+    .trim();
+
+  if (options.aerial) {
+    if (!stripped || /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped)) {
+      return 'Air Rescue Route';
+    }
+    return `Air Rescue · ${sanitizePlainEnglishDisplayText(stripped)}`;
+  }
+  if (options.staging) {
+    if (!stripped || /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped)) {
+      return 'Backup Staging Route';
+    }
+    return `Staging Route · ${sanitizePlainEnglishDisplayText(stripped)}`;
+  }
+
+  if (!stripped || /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped)) {
+    return isAlternate ? 'Alternate Rescue Route' : 'Main Rescue Route';
+  }
+  if (/^BLUE-1\b/i.test(stripped)) {
+    return 'Ras Al Khor E44 (Main Route)';
+  }
+  if (/^HYDRO-1\b/i.test(stripped)) {
+    return 'Valley Dam Road (Main Route)';
+  }
+  return sanitizePlainEnglishDisplayText(stripped);
+}
+
 const AGENT_ROLE_LABELS: Record<string, string> = {
-  Perception: 'Sensors & Alerts',
-  RiskAnalyst: 'Risk Assessment',
+  Perception: 'Sensors',
+  RiskAnalyst: 'Risk Check',
   CitizenIntel: 'Public Reports',
   RouteNavigator: 'Route Planner',
-  FleetDispatcher: 'Unit Dispatch',
-  CorridorClearance: 'Traffic & Public Alerts',
+  FleetDispatcher: 'Dispatch',
+  CorridorClearance: 'Alerts',
   AuditSafety: 'Safety Check',
 };
 
@@ -97,18 +182,19 @@ export function getPlainAgentRole(
     src.includes('PERCEPTION') ||
     src.includes('GEO-SENSOR') ||
     src.includes('PIEZO') ||
-    src.includes('RADAR-GAUGE')
+    src.includes('RADAR-GAUGE') ||
+    src.includes('OBD-SENSOR')
   ) {
-    return 'Sensors & Alerts';
+    return 'Sensors';
   }
-  if (src.includes('RISK')) return 'Risk Assessment';
+  if (src.includes('RISK')) return 'Risk Check';
   if (src.includes('CITIZEN')) return 'Public Reports';
   if (src.includes('ROUTE')) return 'Route Planner';
   if (src.includes('HITL') || src.includes('PROTOCOL') || src.includes('COMMANDER')) {
-    return 'Commander Approval';
+    return 'Safety Check';
   }
-  if (src.includes('CLEARANCE')) return 'Traffic & Public Alerts';
-  if (src.includes('DISPATCH') || src.includes('FLEET')) return 'Unit Dispatch';
+  if (src.includes('CLEARANCE')) return 'Alerts';
+  if (src.includes('DISPATCH') || src.includes('FLEET')) return 'Dispatch';
   if (src.includes('AUDIT') || src.includes('RESOLVED')) return 'Safety Check';
   return 'System Update';
 }
@@ -127,10 +213,7 @@ export interface HumanizedActivityLog {
 export function humanizeActivityLog(log: LogEntry): HumanizedActivityLog {
   const roleLabel = getPlainAgentRole(log.agentName, log.source);
   const srcUpper = (log.source ?? '').toUpperCase();
-  const rawMessage = log.message
-    .replace(/^Protocol HITL-409:\s*/i, '')
-    .replace(/^\[Agent:[^\]]+\]\s*/i, '')
-    .trim();
+  const rawMessage = sanitizePlainEnglishDisplayText(log.message);
 
   let headline = 'Status Update';
   let plainMessage = rawMessage;
@@ -139,13 +222,13 @@ export function humanizeActivityLog(log: LogEntry): HumanizedActivityLog {
     headline = 'System Ready';
     plainMessage = srcUpper.includes('AUTH //')
       ? `Signed in with ${log.source.split('//')[1]?.trim() || 'session'} permissions.`
-      : 'Connected to the live dispatch engine and offline road network.';
+      : 'Connected to the live dispatch engine and road network.';
   } else if (log.level === 'perception' || srcUpper.includes('SENSOR') || srcUpper.includes('PIEZO') || srcUpper.includes('RADAR')) {
-    headline = 'Sensor Threshold Breached';
+    headline = 'Sensor Alert';
   } else if (srcUpper.includes('GUARDRAIL')) {
-    headline = 'Unsafe Request Blocked';
+    headline = 'Request Blocked';
   } else if (log.agentName === 'RiskAnalyst') {
-    headline = 'Exposed Crew Count Checked';
+    headline = 'Crew Safety Checked';
   } else if (srcUpper.includes('ROUTE_COMPUTED')) {
     headline = 'Rescue Route Planned';
     const kmMatch = rawMessage.match(/([0-9.]+)\s*km/i);
@@ -190,32 +273,24 @@ export function humanizeActivityLog(log: LogEntry): HumanizedActivityLog {
     headline = 'Public Report Received';
   } else if (log.agentName === 'RouteNavigator') {
     headline = srcUpper.includes('REPLAN')
-      ? 'Recalculating Safe Bypass'
-      : 'Evaluating Road Options';
+      ? 'Recalculating Bypass'
+      : 'Checking Routes';
   } else if (srcUpper.includes('ERROR') || srcUpper.includes('FAULT') || srcUpper.includes('HTTP ')) {
     headline = 'Action Not Permitted';
   }
 
-  // Convert any remaining inline `+123.4s` / `185.0s` tokens outside ms into readable min/sec
+  // Convert any remaining inline `+123.4s` / `185.0s` tokens into readable min/sec (skip `/` units like m/s)
   plainMessage = plainMessage.replace(
-    /(?<![a-zA-Z0-9.])([0-9]+(?:\.[0-9]+)?)s\b(?!\s*\w)/g,
+    /(?<![a-zA-Z0-9./-])([0-9]+(?:\.[0-9]+)?)s\b(?!\s*\w)/g,
     (_full, numStr) => formatDurationHuman(Number(numStr))
   );
 
-  const technicalParts: string[] = [log.source];
-  if (log.agentName) technicalParts.push(`Agent: ${log.agentName}`);
-  if (log.toolCall) {
-    technicalParts.push(
-      `Tool: ${log.toolCall.toolName} (${log.toolCall.latencyMs.toFixed(1)} ms)`,
-      `Args: ${log.toolCall.argsSummary}`,
-      `Result: ${log.toolCall.resultSummary}`
-    );
-  }
+  plainMessage = sanitizePlainEnglishDisplayText(plainMessage);
 
   return {
     roleLabel,
     headline,
     plainMessage,
-    technicalDetail: technicalParts.join(' · '),
+    technicalDetail: '',
   };
 }

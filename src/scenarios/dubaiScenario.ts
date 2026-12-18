@@ -41,17 +41,17 @@ export const dubaiScenario: ScenarioConfig = {
       },
       {
         id: 'S4',
-        label: 'Sector 4 — Sub-Creek TBM Cutting Face',
+        label: 'Sector 4 — Sub-Creek Tunnel Face',
         position: [25.17839, 55.40698],
         isHazardZone: true,
         workerCount: 14,
         iconType: 'drill',
         tooltipItems: [
-          'PIEZO-DUBAI-07 (Hydrostatic Monitor)',
+          'Dubai Creek Flood Sensor (Water Monitor)',
           '14 Tunneling Engineers Inside Chamber',
         ],
         hazardTooltipItems: [
-          'PIEZO-DUBAI-07 — Saline Surge 16.2 bar',
+          'Dubai Creek Flood Sensor — Flood Surge 16.2 bar',
           '14 Tunneling Engineers Exposed at Face',
         ],
         hazardFooter: 'Immediate DCD extraction & bulkhead isolation required.',
@@ -59,8 +59,8 @@ export const dubaiScenario: ScenarioConfig = {
     ],
 
     primaryRoute: {
-      label: 'BLUE-1 (RAS AL KHOR E44 CORRIDOR)',
-      blockedLabel: 'BLUE-1 (E44 CLOSURE // SEVERED)',
+      label: 'Ras Al Khor E44 (Main Route)',
+      blockedLabel: 'Blocked Main Route (E44 Closed)',
       labelPosition: [25.2095, 55.412],
       path: [
         [25.220947, 55.354052],
@@ -795,8 +795,8 @@ export const dubaiScenario: ScenarioConfig = {
     primaryResponderHaltIndex: 130,
 
     sensorPanel: {
-      title: 'Sabkha Pressure',
-      sensorId: 'PIEZO-DUBAI-07 — Sub-Creek Cut',
+      title: 'Water Pressure',
+      sensorId: 'Dubai Creek Flood Sensor',
       readings: [
         {
           offsetMin: 6,
@@ -827,19 +827,19 @@ export const dubaiScenario: ScenarioConfig = {
           textColor: 're-gauge-critical-text',
         },
       ],
-      footer: '12.0 bar threshold breached — DCD extraction triggered',
+      footer: '12.0 bar limit exceeded — Tunnel rescue triggered',
     },
 
     guidedTooltips: {
       1: {
-        title: 'Saline Ingress Breach',
-        text: 'PIEZO-DUBAI-07 reached 16.2 bar in Sector 4. 14 engineers exposed at -32m cutting face.',
+        title: 'Tunnel Flood Detected',
+        text: 'Dubai Creek Flood Sensor reached 16.2 bar in Sector 4. 14 engineers are inside the tunnel.',
         iconType: 'hazard',
         type: 'danger',
       },
       3: {
-        title: 'E44 Corridor Severed',
-        text: 'Ras Al Khor arterial closed by sabkha subsidence. Direct dispatch halted; bypass required.',
+        title: 'Main Highway Blocked',
+        text: 'Ras Al Khor highway closed by ground subsidence. Direct dispatch halted; bypass required.',
         iconType: 'sinkhole',
         type: 'danger',
       },
@@ -854,7 +854,7 @@ export const dubaiScenario: ScenarioConfig = {
 
   baselineTelemetry: [
     {
-      label: 'Sabkha Hydrostatic Pressure',
+      label: 'Tunnel Water Pressure',
       value: '2.1 bar',
       percentage: 14,
       status: 'nominal',
@@ -878,7 +878,7 @@ export const dubaiScenario: ScenarioConfig = {
 
   crisisTelemetry: [
     {
-      label: 'Sabkha Hydrostatic Pressure',
+      label: 'Tunnel Water Pressure',
       value: '16.2 bar',
       percentage: 96,
       status: 'saturated',
@@ -902,7 +902,7 @@ export const dubaiScenario: ScenarioConfig = {
 
   telemetry: [
     {
-      label: 'Sabkha Hydrostatic Pressure',
+      label: 'Tunnel Water Pressure',
       value: '2.1 bar',
       percentage: 14,
       status: 'nominal',
@@ -1027,81 +1027,81 @@ export const dubaiScenario: ScenarioConfig = {
       id: 'd0-1',
       timestamp: '14:05:00',
       level: 'system',
-      source: '[Agent: Perception]',
+      source: 'Sensors',
       message:
-        'Dubai Metro Blue Line telemetry online. PIEZO-DUBAI-07 monitoring Sector 4 creek crossing.',
+        'Dubai Metro Blue Line telemetry online. Dubai Creek Flood Sensor monitoring Sector 4 crossing.',
       step: 0,
     },
     {
       id: 'd0-2',
       timestamp: '14:05:01',
       level: 'system',
-      source: '[Agent: RiskAnalyst]',
+      source: 'Risk Check',
       message:
-        '52 crew members checked in across Sector 1 (38 surface) and Sector 4 (14 TBM chamber).',
+        '52 crew members checked in across Sector 1 (38 surface) and Sector 4 (14 tunnel chamber).',
       step: 0,
     },
     {
       id: 'd1-1',
       timestamp: '14:06:12',
       level: 'perception',
-      source: '[PIEZO-DUBAI-07]',
+      source: 'Dubai Creek Flood Sensor',
       message:
-        'TELEMETRY_BREACH: Hydrostatic pressure surged to 16.2 bar (limit 12.0 bar) in Sector 4.',
+        'Water pressure surged to 16.2 bar (limit 12.0 bar) in Sector 4.',
       step: 1,
     },
     {
       id: 'd1-2',
       timestamp: '14:06:13',
       level: 'risk',
-      source: '[Agent: RiskAnalyst]',
+      source: 'Risk Check',
       message:
-        'CRITICAL EXPOSURE: 14 tunneling specialists in Sector 4 cutting face require immediate extraction.',
+        '14 tunneling specialists in Sector 4 cutting face require immediate rescue.',
       step: 1,
     },
     {
       id: 'd1-3',
       timestamp: '14:06:14',
       level: 'routing',
-      source: '[Agent: RouteNavigator]',
+      source: 'Route Planner',
       message:
-        'Primary extraction path BLUE-1 (E44 Ras Al Khor corridor) computed: 11.21 km, ETA 595s.',
+        'Main rescue route via Ras Al Khor E44 planned: 11.21 km, 9.9 min estimated travel.',
       step: 1,
     },
     {
       id: 'd2-1',
       timestamp: '14:06:18',
       level: 'resource',
-      source: '[Agent: FleetDispatcher]',
+      source: 'Dispatch',
       message:
-        'DCD Rescue Unit 1 dispatched from Creek Command Base along Ras Al Khor E44 arterial.',
+        'DCD Rescue Unit 1 dispatched from Creek Command Base along Ras Al Khor E44.',
       step: 2,
     },
     {
       id: 'd3-1',
       timestamp: '14:07:02',
       level: 'risk',
-      source: '[Agent: RiskAnalyst]',
+      source: 'Risk Check',
       message:
-        'CORRIDOR FAILURE: E44 sabkha settlement severed BLUE-1. Rescue Unit 1 halted at safe perimeter.',
+        'Road subsidence blocked Ras Al Khor E44. Rescue Unit 1 halted at a safe perimeter.',
       step: 3,
     },
     {
       id: 'd3-2',
       timestamp: '14:07:03',
       level: 'routing',
-      source: '[Agent: RouteNavigator]',
+      source: 'Route Planner',
       message:
-        'Alternate bypass via Festival City / Nad Al Hamar computed (14.72 km; 13 blocked edges avoided).',
+        'Bypass route via Festival City / Nad Al Hamar computed (14.72 km, avoiding blocked road).',
       step: 3,
     },
     {
       id: 'd4-1',
       timestamp: '14:07:10',
       level: 'command',
-      source: '[Agent: AuditSafety]',
+      source: 'Safety Check',
       message:
-        'HITL-409 authorized. DCD Tunnel Rescue Unit 2 dispatched cleanly under RTA / Dubai Civil Defence (DCD) protocol.',
+        'Commander approved. DCD Tunnel Rescue Unit 2 dispatched cleanly with RTA & DCD traffic clearance.',
       step: 4,
     },
   ],
@@ -1202,8 +1202,8 @@ export const dubaiScenario: ScenarioConfig = {
     replanningTime: '2.1 sec',
     metrics: [
       {
-        label: 'Hydrostatic Threshold Evaluation',
-        simType: 'PIEZO-DUBAI-07 real-time stream',
+        label: 'Water Pressure Evaluation',
+        simType: 'Dubai Creek Flood Sensor live feed',
         result: '16.2 bar confirmed breach',
         resultColor: 're-gauge-nominal-text',
       },
