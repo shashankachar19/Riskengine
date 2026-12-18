@@ -6,6 +6,9 @@ import type { ScenarioConfig } from '../scenarios/types';
 
 let mockEngineMode: 'live' | 'offline' = 'live';
 let mockScenario: ScenarioConfig = dubaiScenario;
+let mockLastDecisionNote = '';
+let mockReplanCount = 0;
+let mockProposalOverrides: Record<string, unknown> = {};
 
 vi.mock('../store/SimContext', () => ({
   useSimulation: () => ({
@@ -53,7 +56,7 @@ vi.mock('../store/SimContext', () => ({
         protocol_code: 'HITL-409',
         incident_id: `inc-${mockScenario.id}`,
         site_id: mockScenario.id,
-        replan_count: 0,
+        replan_count: mockReplanCount,
         contingency_type: 'none',
         responder_unit_label: 'Backup Unit',
         proposal_summary: 'Bypass corridor computed pending HITL-409 authorization.',
@@ -66,13 +69,14 @@ vi.mock('../store/SimContext', () => ({
           responder_unit_label: 'Backup Unit',
           safety_notes: 'Maintains standoff safety margin.',
         },
+        ...mockProposalOverrides,
       },
       liveAuditReport: null,
       liveTelemetryReading: null,
       toolCallsCount: 4,
       piiRedactionsCount: 0,
-      replanCount: 0,
-      lastDecisionNote: '',
+      replanCount: mockReplanCount,
+      lastDecisionNote: mockLastDecisionNote,
       isReplanning: false,
       isHazardInjectMode: false,
       isCitizenPickMode: false,
@@ -88,7 +92,10 @@ vi.mock('../store/SimContext', () => ({
   }),
 }));
 
-import ApprovalModal from './ApprovalModal';
+import ApprovalModal, {
+  dedupeAvoidKeywords,
+  filterAndDedupeConstraintBadges,
+} from './ApprovalModal';
 
 describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
   it.each([
@@ -115,11 +122,68 @@ describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
   it('surfaces Backend Offline notice instead of hiding Reject & Replan in a silent offline demo', () => {
     mockEngineMode = 'offline';
     mockScenario = dubaiScenario;
+    mockReplanCount = 0;
+    mockLastDecisionNote = '';
+    mockProposalOverrides = {};
 
     const html = renderToStaticMarkup(React.createElement(ApprovalModal));
     expect(html).toContain('Backend Offline — Start FastAPI on :8000');
     expect(html).toContain('id="commander-directive-note"');
     expect(html).toContain('data-testid="reject-replan-btn"');
     expect(html).toContain('data-testid="authorize-replan-btn"');
+  });
+
+  it('deduplicates avoid badges/boilerplate and wraps long Applied Directive without truncation', () => {
+    expect(
+      filterAndDedupeConstraintBadges(
+        [
+          'Avoid Sheikh Zayed Rd',
+          'Blocked Flyover Avoided',
+          'HITL-409 COMPLIANT',
+          'GROUND UNIT REASSIGNED',
+          'Rescue Squad Priority',
+        ],
+        ['sheikh zayed road', 'blocked flyover']
+      )
+    ).toEqual(['Rescue Squad Priority']);
+
+    expect(dedupeAvoidKeywords(['Sheikh Zayed Rd', 'sheikh zayed road', 'flyover'])).toEqual([
+      'Sheikh Zayed Rd',
+      'flyover',
+    ]);
+
+    mockEngineMode = 'live';
+    mockScenario = dubaiScenario;
+    mockReplanCount = 1;
+    mockLastDecisionNote =
+      'Ambulances are unavailable on Sheikh Zayed Road, deploy another available unit and avoid the blocked flyover';
+    mockProposalOverrides = {
+      applied_constraint_badges: [
+        'Avoid Sheikh Zayed Rd',
+        'Blocked Flyover Avoided',
+        'HITL-409 COMPLIANT',
+        'GROUND UNIT REASSIGNED',
+        'Rescue Squad Priority',
+      ],
+      applied_constraints: {
+        allow_aerial: true,
+        force_aerial: false,
+        avoid_keywords: ['sheikh zayed road', 'blocked flyover'],
+        contingency_preference: 'ground_detour',
+        widen_perimeter: false,
+        excluded_units: ['Ambulance Unit'],
+        switch_resource: true,
+      },
+    };
+
+    const html = renderToStaticMarkup(React.createElement(ApprovalModal));
+    expect(html).not.toContain('Avoid Sheikh Zayed Rd');
+    expect(html).not.toContain('HITL-409 COMPLIANT');
+    expect(html).not.toContain('GROUND UNIT REASSIGNED');
+    expect(html).toContain('Avoid: sheikh zayed road');
+    expect(html).toContain('Avoid: blocked flyover');
+    expect(html).toContain('Rescue Squad Priority');
+    expect(html).toContain('whitespace-normal break-words line-clamp-3');
+    expect(html).not.toContain('w-full truncate');
   });
 });

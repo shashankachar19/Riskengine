@@ -1126,14 +1126,14 @@ def compute_route(
     )
     if blocked_keys:
         label = (
-            f"{site_id.upper()} ALTERNATE RESCUE ROUTE ({len(blocked_keys)} EDGES AVOIDED)"
+            f"ALTERNATE RESCUE CORRIDOR ({len(blocked_keys)} EDGES AVOIDED)"
         )
     elif penalized_set:
         label = (
-            f"{site_id.upper()} ALTERNATE RESCUE ROUTE ({len(penalized_set)} PENALIZED)"
+            f"ALTERNATE RESCUE CORRIDOR ({len(penalized_set)} PENALIZED)"
         )
     else:
-        label = f"{site_id.upper()} PRIMARY RESCUE ROUTE"
+        label = "PRIMARY RESCUE CORRIDOR"
 
     return _reconstruct_route_from_nodes(
         index,

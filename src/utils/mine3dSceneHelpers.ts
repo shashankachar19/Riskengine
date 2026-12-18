@@ -3,7 +3,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   MINE_3D_ANCHOR,
+  MINE_PIT_BENCH_COUNT,
   MINE_RIM_RADIUS_M,
+  MINE_RIM_VISUAL_Y,
+  MINE_SUMP_VISUAL_Y,
   MINE_TERRAIN_SPAN_M,
   getMinePitCenterXZ,
   lonLatToWorld3,
@@ -28,11 +31,14 @@ export const MINE_3D_COLORS = {
   skyZenith: '#CFD6DA',
   hematiteRust: '#7C3322',
   hematiteOchre: '#B8733F',
+  basaltRiser: '#562417',
   sandstone: '#D8C3A5',
   slateRock: '#7A858B',
   mountainCrest: '#63564D',
   crusherSteel: '#5A5048',
   haulRoadDark: '#4A423C',
+  haulRoadCompacted: '#7D7063',
+  haulRoadShoulder: '#B58958',
 } as const;
 
 export interface WorldArcPath {
@@ -276,7 +282,129 @@ export function sampleWorldArcAtDistance(
 }
 
 /**
- * Build flat-shaded open-cast hematite quarry terrain mesh (with polygonOffset)
+ * Split indexed terrain geometry at dihedral corners exceeding `creaseAngleDeg` so flat
+ * horizontal quarry benches meet steep faceted rock walls with crisp razor edges.
+ */
+function buildCreasedQuarryGeometry(
+  indexedGeo: THREE.BufferGeometry,
+  creaseAngleDeg = 24
+): THREE.BufferGeometry {
+  const index = indexedGeo.getIndex();
+  const posAttr = indexedGeo.attributes.position as THREE.BufferAttribute;
+  const uvAttr = indexedGeo.attributes.uv as THREE.BufferAttribute;
+  if (!index) {
+    indexedGeo.computeVertexNormals();
+    return indexedGeo;
+  }
+
+  const indices = index.array;
+  const numTris = Math.floor(indices.length / 3);
+  const creaseCos = Math.cos((creaseAngleDeg * Math.PI) / 180);
+
+  const triNormals = new Float32Array(numTris * 3);
+  const vertToTris: number[][] = Array.from({ length: posAttr.count }, () => []);
+
+  for (let t = 0; t < numTris; t += 1) {
+    const i0 = indices[t * 3];
+    const i1 = indices[t * 3 + 1];
+    const i2 = indices[t * 3 + 2];
+
+    const ax = posAttr.getX(i0);
+    const ay = posAttr.getY(i0);
+    const az = posAttr.getZ(i0);
+    const ux = posAttr.getX(i1) - ax;
+    const uy = posAttr.getY(i1) - ay;
+    const uz = posAttr.getZ(i1) - az;
+    const vx = posAttr.getX(i2) - ax;
+    const vy = posAttr.getY(i2) - ay;
+    const vz = posAttr.getZ(i2) - az;
+
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+
+    triNormals[t * 3] = nx;
+    triNormals[t * 3 + 1] = ny;
+    triNormals[t * 3 + 2] = nz;
+
+    vertToTris[i0].push(t);
+    vertToTris[i1].push(t);
+    vertToTris[i2].push(t);
+  }
+
+  const outPos = new Float32Array(numTris * 9);
+  const outNorm = new Float32Array(numTris * 9);
+  const outUv = new Float32Array(numTris * 6);
+  const outColor = new Float32Array(numTris * 9);
+
+  for (let t = 0; t < numTris; t += 1) {
+    const baseNx = triNormals[t * 3];
+    const baseNy = triNormals[t * 3 + 1];
+    const baseNz = triNormals[t * 3 + 2];
+    const isFlatShelf = baseNy > 0.965;
+
+    for (let corner = 0; corner < 3; corner += 1) {
+      const vi = indices[t * 3 + corner];
+      const vOut = (t * 3 + corner) * 3;
+      const uvOut = (t * 3 + corner) * 2;
+
+      outPos[vOut] = posAttr.getX(vi);
+      outPos[vOut + 1] = posAttr.getY(vi);
+      outPos[vOut + 2] = posAttr.getZ(vi);
+      outUv[uvOut] = uvAttr.getX(vi);
+      outUv[uvOut + 1] = uvAttr.getY(vi);
+
+      let maxNeighborDot = 1;
+      if (isFlatShelf) {
+        outNorm[vOut] = 0;
+        outNorm[vOut + 1] = 1;
+        outNorm[vOut + 2] = 0;
+      } else {
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        const adj = vertToTris[vi];
+        for (let k = 0; k < adj.length; k += 1) {
+          const ot = adj[k];
+          const onx = triNormals[ot * 3];
+          const ony = triNormals[ot * 3 + 1];
+          const onz = triNormals[ot * 3 + 2];
+          const dot = baseNx * onx + baseNy * ony + baseNz * onz;
+          maxNeighborDot = Math.min(maxNeighborDot, dot);
+          if (dot >= creaseCos) {
+            sx += onx;
+            sy += ony;
+            sz += onz;
+          }
+        }
+        const slen = Math.hypot(sx, sy, sz) || 1;
+        outNorm[vOut] = sx / slen;
+        outNorm[vOut + 1] = sy / slen;
+        outNorm[vOut + 2] = sz / slen;
+      }
+
+      // Subtle crease shading boost along cliff toes vs crisp flat bench tops
+      const vertShade = isFlatShelf ? 1.02 : maxNeighborDot < 0.72 ? 0.91 : 0.97;
+      outColor[vOut] = vertShade;
+      outColor[vOut + 1] = vertShade;
+      outColor[vOut + 2] = vertShade;
+    }
+  }
+
+  const creased = new THREE.BufferGeometry();
+  creased.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+  creased.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+  creased.setAttribute('uv', new THREE.BufferAttribute(outUv, 2));
+  creased.setAttribute('color', new THREE.BufferAttribute(outColor, 3));
+  return creased;
+}
+
+/**
+ * Build crisp stepped open-cast hematite quarry terrain mesh (with polygonOffset)
  * and angular polygonal bench contour lines.
  */
 export function buildTerracedTerrainResources(
@@ -290,22 +418,22 @@ export function buildTerracedTerrainResources(
   contourLines: THREE.LineSegments;
 } {
   const {
-    segments = 112,
+    segments = 200,
     spanM = MINE_TERRAIN_SPAN_M,
     anchor = MINE_3D_ANCHOR,
   } = options;
 
-  const geometry = new THREE.PlaneGeometry(spanM, spanM, segments, segments);
-  geometry.rotateX(-Math.PI / 2);
+  const baseGeo = new THREE.PlaneGeometry(spanM, spanM, segments, segments);
+  baseGeo.rotateX(-Math.PI / 2);
 
-  const posAttr = geometry.attributes.position as THREE.BufferAttribute;
-  const uvAttr = geometry.attributes.uv as THREE.BufferAttribute;
+  const posAttr = baseGeo.attributes.position as THREE.BufferAttribute;
+  const uvAttr = baseGeo.attributes.uv as THREE.BufferAttribute;
   const count = posAttr.count;
   const halfSpan = spanM * 0.5;
   const pitCenterXZ = getMinePitCenterXZ(anchor);
 
   for (let i = 0; i < count; i += 1) {
-    // Concentrate vertex density tightly across the carved quarry pit walls and benches
+    // Focus dense triangle resolution across the carved quarry pit walls, ramps, and benches
     const rawX = posAttr.getX(i);
     const rawZ = posAttr.getZ(i);
     const minX = -halfSpan;
@@ -318,8 +446,8 @@ export function buildTerracedTerrainResources(
       rawZ >= pitCenterXZ.z
         ? (rawZ - pitCenterXZ.z) / Math.max(1, maxX - pitCenterXZ.z)
         : (rawZ - pitCenterXZ.z) / Math.max(1, pitCenterXZ.z - minX);
-    const wx = tx * (0.20 + 0.80 * tx * tx);
-    const wz = tz * (0.20 + 0.80 * tz * tz);
+    const wx = tx * (0.14 + 0.86 * tx * tx);
+    const wz = tz * (0.14 + 0.86 * tz * tz);
     const x =
       rawX >= pitCenterXZ.x
         ? pitCenterXZ.x + wx * (maxX - pitCenterXZ.x)
@@ -333,13 +461,20 @@ export function buildTerracedTerrainResources(
     posAttr.setY(i, sampleMineElevation(x, z, anchor));
     uvAttr.setXY(i, x / spanM + 0.5, z / spanM + 0.5);
   }
-  geometry.computeVertexNormals();
 
-  // Bake high-relief iron-ore strata, carved roadbed surfaces & DGMS rock safety berms (single-pass cache)
-  const texSize = segments >= 64 ? 448 : 128;
+  const useCreased = segments >= 128;
+  const geometry = useCreased ? buildCreasedQuarryGeometry(baseGeo, 24) : baseGeo;
+  if (!useCreased) {
+    geometry.computeVertexNormals();
+  } else {
+    baseGeo.dispose();
+  }
+
+  // Bake high-relief iron-ore strata, bench-toe crevice AO, compacted roadbeds & rock berms
+  const texSize = segments >= 128 ? 768 : segments >= 64 ? 448 : 128;
   const texData = new Uint8Array(texSize * texSize * 4);
   const roughData = new Uint8Array(texSize * texSize * 4);
-  const normSize = segments >= 64 ? 256 : 64;
+  const normSize = segments >= 128 ? 512 : segments >= 64 ? 256 : 64;
   const normData = new Uint8Array(normSize * normSize * 4);
 
   const elevGrid = new Float32Array(texSize * texSize);
@@ -358,16 +493,19 @@ export function buildTerracedTerrainResources(
   }
 
   const cSumpDeep = new THREE.Color(MINE_3D_COLORS.sealBrown);
+  const cBasaltRiser = new THREE.Color(MINE_3D_COLORS.basaltRiser);
   const cHematiteRust = new THREE.Color(MINE_3D_COLORS.hematiteRust);
   const cHematiteOchre = new THREE.Color(MINE_3D_COLORS.hematiteOchre);
   const cSandstone = new THREE.Color(MINE_3D_COLORS.sandstone);
   const cBenchLight = new THREE.Color(MINE_3D_COLORS.dun);
   const cSlateRock = new THREE.Color(MINE_3D_COLORS.slateRock);
   const cMountainCrest = new THREE.Color(MINE_3D_COLORS.mountainCrest);
-  const cRoadbed = new THREE.Color(MINE_3D_COLORS.haulRoadDark);
-  const cRoadTrackDark = new THREE.Color('#37302B');
+  const cRoadCompacted = new THREE.Color(MINE_3D_COLORS.haulRoadCompacted);
+  const cRoadTrackShadow = new THREE.Color('#64584D');
+  const cBermRock = new THREE.Color(MINE_3D_COLORS.haulRoadShoulder);
   const scratch = new THREE.Color();
   const cellSpanM = spanM / Math.max(1, texSize - 1);
+  const reliefSpan = MINE_RIM_VISUAL_Y - MINE_SUMP_VISUAL_Y;
 
   for (let py = 0; py < texSize; py += 1) {
     const wz = (py / (texSize - 1) - 0.5) * spanM;
@@ -379,65 +517,89 @@ export function buildTerracedTerrainResources(
       const px1 = Math.min(texSize - 1, px + 1);
       const cell = py * texSize + px;
       const y = elevGrid[cell];
-      const gx = (elevGrid[py * texSize + px1] - elevGrid[py * texSize + px0]) / Math.max(1, (px1 - px0) * cellSpanM);
-      const gz = (elevGrid[py1 * texSize + px] - elevGrid[py0 * texSize + px]) / Math.max(1, (py1 - py0) * cellSpanM);
+      const gx =
+        (elevGrid[py * texSize + px1] - elevGrid[py * texSize + px0]) /
+        Math.max(1, (px1 - px0) * cellSpanM);
+      const gz =
+        (elevGrid[py1 * texSize + px] - elevGrid[py0 * texSize + px]) /
+        Math.max(1, (py1 - py0) * cellSpanM);
       const euclideanSlope = Math.hypot(gx, gz);
-      const riserBlend = smoothstep01((euclideanSlope - 0.12) / 0.28);
+      const riserBlend = smoothstep01((euclideanSlope - 0.14) / 0.34);
+
+      // Local concavity (positive at cliff toes/crevices -> darken AO; negative at sharp lips -> brighten)
+      const avgN =
+        (elevGrid[py * texSize + px0] +
+          elevGrid[py * texSize + px1] +
+          elevGrid[py0 * texSize + px] +
+          elevGrid[py1 * texSize + px]) *
+        0.25;
+      const concavity = clamp((avgN - y) / 14.0, -0.45, 0.95);
+      const creviceAO = 1.0 - Math.max(0, concavity) * 0.30 + Math.min(0, concavity) * -0.14;
+
       const mineralGrain =
         0.5 +
-        0.34 * Math.sin(wx * 0.0095 + wz * 0.0081) +
-        0.16 * Math.cos(wx * 0.021 - wz * 0.017);
+        0.34 * Math.sin(wx * 0.011 + wz * 0.0085) +
+        0.16 * Math.cos(wx * 0.024 - wz * 0.019);
 
-      if (y < -52) {
-        const floorFade = smoothstep01((y + 88) / 36);
+      if (y < -130) {
+        const floorFade = smoothstep01((y - (MINE_SUMP_VISUAL_Y - 12)) / 78);
         scratch
           .copy(cHematiteRust)
-          .lerp(cHematiteOchre, 0.26 + floorFade * 0.44 + mineralGrain * 0.16)
-          .lerp(cSumpDeep, (1 - floorFade) * 0.42);
-      } else if (y < 89) {
-        const benchBand = clamp((y + 52) / 141, 0, 1);
-        scratch
-          .copy(cHematiteOchre)
-          .lerp(cSandstone, 0.34 + benchBand * 0.48)
-          .lerp(cBenchLight, mineralGrain * 0.18);
-        const wallTone = cHematiteRust
-          .clone()
-          .lerp(cSumpDeep, (1 - benchBand) * 0.32);
-        scratch.lerp(wallTone, riserBlend * 0.84);
-      } else {
-        const peakMix = clamp((y - 89) / 360, 0, 1);
+          .lerp(cHematiteOchre, 0.30 + floorFade * 0.42 + mineralGrain * 0.14)
+          .lerp(cSumpDeep, (1 - floorFade) * 0.46);
+      } else if (y < MINE_RIM_VISUAL_Y + 3) {
+        const benchBand = clamp((y - MINE_SUMP_VISUAL_Y) / Math.max(1, reliefSpan), 0, 1);
+        const depthShade = 0.72 + 0.28 * benchBand;
         scratch
           .copy(cSandstone)
-          .lerp(cSlateRock, 0.36 + peakMix * 0.44)
-          .lerp(cMountainCrest, peakMix * 0.54 + mineralGrain * 0.14);
-        scratch.lerp(cHematiteRust, riserBlend * 0.3);
+          .lerp(cBenchLight, 0.25 + benchBand * 0.42 + mineralGrain * 0.16)
+          .multiplyScalar(depthShade);
+        const wallTone = cBasaltRiser
+          .clone()
+          .lerp(cHematiteRust, 0.36 + benchBand * 0.34)
+          .multiplyScalar(0.84 + 0.16 * benchBand);
+        scratch.lerp(wallTone, riserBlend * 0.90);
+      } else {
+        const peakMix = clamp((y - (MINE_RIM_VISUAL_Y + 3)) / 420, 0, 1);
+        const leasePatch = 0.5 + 0.5 * Math.sin(wx * 0.0028 - wz * 0.0023);
+        scratch
+          .copy(cSandstone)
+          .lerp(cHematiteOchre, leasePatch * 0.26)
+          .lerp(cSlateRock, 0.28 + peakMix * 0.48)
+          .lerp(cMountainCrest, peakMix * 0.58 + mineralGrain * 0.12);
+        scratch.lerp(cHematiteRust, riserBlend * 0.28);
       }
+
+      scratch.multiplyScalar(clamp(creviceAO, 0.64, 1.12));
 
       const roadMask = roadGrid[cell];
       const bermMask = bermGrid[cell];
 
-      // Paint compacted slate/iron-dust haul carriageway into the carved road ledge
+      // Compacted crushed-sandstone/basalt haul carriageway (clearly visible against dark cut risers)
       if (roadMask > 0.05) {
-        const trackTone = cRoadbed.clone().lerp(cRoadTrackDark, 0.25 + mineralGrain * 0.2);
-        scratch.lerp(trackTone, roadMask * 0.88);
+        const laneWear = 0.14 * Math.sin(wx * 0.032 + wz * 0.028);
+        const trackTone = cRoadCompacted
+          .clone()
+          .lerp(cRoadTrackShadow, 0.22 + mineralGrain * 0.18 + laneWear);
+        scratch.lerp(trackTone, roadMask * 0.86);
       }
 
-      // Paint sunlit coarse crushed rock onto the downhill DGMS safety berm shoulder
+      // Sunlit coarse crushed iron-ore DGMS boulder berm along pitward drop-off shoulder
       if (bermMask > 0.08) {
-        const bermTone = cHematiteOchre.clone().lerp(cBenchLight, 0.42 + mineralGrain * 0.22);
-        scratch.lerp(bermTone, bermMask * 0.85);
+        const bermTone = cBermRock.clone().lerp(cBenchLight, 0.36 + mineralGrain * 0.2);
+        scratch.lerp(bermTone, bermMask * 0.88);
       }
 
       const idx = cell * 4;
-      texData[idx] = Math.round(scratch.r * 255);
-      texData[idx + 1] = Math.round(scratch.g * 255);
-      texData[idx + 2] = Math.round(scratch.b * 255);
+      texData[idx] = Math.round(clamp(scratch.r, 0, 1) * 255);
+      texData[idx + 1] = Math.round(clamp(scratch.g, 0, 1) * 255);
+      texData[idx + 2] = Math.round(clamp(scratch.b, 0, 1) * 255);
       texData[idx + 3] = 255;
 
-      const roadSmoothFactor = roadMask * 0.16;
+      const roadSmoothFactor = roadMask * 0.18;
       const bermRoughBoost = bermMask * 0.12;
       const roughByte = Math.round(
-        clamp(0.78 + riserBlend * 0.17 + bermRoughBoost - roadSmoothFactor, 0.6, 0.98) * 255
+        clamp(0.76 + riserBlend * 0.19 + bermRoughBoost - roadSmoothFactor, 0.58, 0.98) * 255
       );
       roughData[idx] = roughByte;
       roughData[idx + 1] = roughByte;
@@ -451,11 +613,11 @@ export function buildTerracedTerrainResources(
     for (let px = 0; px < normSize; px += 1) {
       const wx = (px / (normSize - 1) - 0.5) * spanM;
       const dnx =
-        0.24 * Math.cos(wx * 0.015 + wz * 0.008) +
-        0.14 * Math.cos(wx * 0.042 - wz * 0.036);
+        0.28 * Math.cos(wx * 0.017 + wz * 0.009) +
+        0.18 * Math.cos(wx * 0.048 - wz * 0.041);
       const dny =
-        0.24 * Math.sin(wz * 0.014 - wx * 0.007) +
-        0.14 * Math.sin(wz * 0.039 + wx * 0.031);
+        0.28 * Math.sin(wz * 0.016 - wx * 0.008) +
+        0.18 * Math.sin(wz * 0.044 + wx * 0.036);
       const nx = -dnx;
       const ny = -dny;
       const nz = 1.0;
@@ -512,9 +674,10 @@ export function buildTerracedTerrainResources(
     map: strataTexture,
     roughnessMap,
     normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.94,
-    metalness: 0.05,
+    normalScale: new THREE.Vector2(1.08, 1.08),
+    roughness: 0.92,
+    metalness: 0.04,
+    vertexColors: useCreased,
     flatShading: false,
     polygonOffset: true,
     polygonOffsetFactor: 2,
@@ -526,11 +689,11 @@ export function buildTerracedTerrainResources(
   terrainMesh.castShadow = true;
   terrainMesh.receiveShadow = true;
 
-  // Angular polygonal bench edge contours broken cleanly wherever haul ramps cut through ledges
+  // Angular polygonal bench crest contour lines broken wherever haul ramps cut through shelves
   const pitXZ = getMinePitCenterXZ(anchor);
   const contourVertices: number[] = [];
-  const angularSteps = 96;
-  const benchCount = 6;
+  const angularSteps = 108;
+  const benchCount = MINE_PIT_BENCH_COUNT;
   const rimRadiusM = MINE_RIM_RADIUS_M;
 
   for (let b = 1; b <= benchCount; b += 1) {
@@ -557,16 +720,16 @@ export function buildTerracedTerrainResources(
 
       const s0 = sampleMineRoadCarveField(x0, z0, anchor);
       const s1 = sampleMineRoadCarveField(x1, z1, anchor);
-      if (s0.roadMask >= 0.35 || s1.roadMask >= 0.35) {
+      if (s0.roadMask >= 0.32 || s1.roadMask >= 0.32) {
         continue;
       }
 
       contourVertices.push(
         x0,
-        s0.elevationM + 2.2,
+        s0.elevationM + 1.8,
         z0,
         x1,
-        s1.elevationM + 2.2,
+        s1.elevationM + 1.8,
         z1
       );
     }
@@ -580,7 +743,7 @@ export function buildTerracedTerrainResources(
   const contourMat = new THREE.LineBasicMaterial({
     color: MINE_3D_COLORS.bistreDeep,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.36,
   });
   const contourLines = new THREE.LineSegments(contourGeom, contourMat);
   contourLines.name = 'mine-terrace-contours';
@@ -590,7 +753,7 @@ export function buildTerracedTerrainResources(
 
 /**
  * Construct a single merged 3D flat ribbon mesh for `.graphml` haul roads so roads read
- * clearly as compacted slate corridors over bright iron-ore benches.
+ * clearly as wide compacted haulage corridors across benches.
  */
 export function buildRoadRibbonMesh(
   polylines: ReadonlyArray<ReadonlyArray<THREE.Vector3>>,
@@ -603,9 +766,9 @@ export function buildRoadRibbonMesh(
   } = {}
 ): THREE.Mesh {
   const {
-    halfWidthM = 14,
-    color = MINE_3D_COLORS.haulRoadDark,
-    opacity = 0.95,
+    halfWidthM = 18.5,
+    color = MINE_3D_COLORS.haulRoadCompacted,
+    opacity = 0.94,
     emissive,
     emissiveIntensity = 0,
   } = options;
@@ -649,16 +812,197 @@ export function buildRoadRibbonMesh(
 
   const mat = new THREE.MeshStandardMaterial({
     color,
-    roughness: 0.85,
-    metalness: 0.08,
+    roughness: 0.86,
+    metalness: 0.04,
     side: THREE.DoubleSide,
     transparent: opacity < 1,
     opacity,
     emissive: emissive ?? color,
     emissiveIntensity,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Construct a sleek, miter-joined flat tactical route corridor ribbon with dark outline border
+ * sitting flush along the graded haul road surface (replaces floating cylindrical tubes).
+ */
+export function buildTacticalRouteRibbonMesh(
+  points: ReadonlyArray<THREE.Vector3>,
+  options: {
+    halfWidthM?: number;
+    borderWidthM?: number;
+    color?: string;
+    borderColor?: string;
+    opacity?: number;
+    emissiveIntensity?: number;
+  } = {}
+): THREE.Group {
+  const {
+    halfWidthM = 11.2,
+    borderWidthM = 2.6,
+    color = MINE_3D_COLORS.gold,
+    borderColor = MINE_3D_COLORS.bistre,
+    opacity = 0.96,
+    emissiveIntensity = 0.34,
+  } = options;
+
+  const group = new THREE.Group();
+  group.name = 'mine-tactical-route-ribbon';
+  if (points.length < 2) return group;
+
+  const buildStripGeo = (hw: number, yLift: number): THREE.BufferGeometry => {
+    const positions: number[] = [];
+    const normalsList: THREE.Vector2[] = [];
+    for (let i = 0; i < points.length; i += 1) {
+      const prev = points[Math.max(0, i - 1)];
+      const next = points[Math.min(points.length - 1, i + 1)];
+      let dx = next.x - prev.x;
+      let dz = next.z - prev.z;
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len;
+      dz /= len;
+      normalsList.push(new THREE.Vector2(-dz, dx));
+    }
+
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const p0 = points[i];
+      const p1 = points[i + 1];
+      const n0 = normalsList[i];
+      const n1 = normalsList[i + 1];
+
+      const ax = p0.x - n0.x * hw;
+      const az = p0.z - n0.y * hw;
+      const bx = p0.x + n0.x * hw;
+      const bz = p0.z + n0.y * hw;
+      const cx = p1.x + n1.x * hw;
+      const cz = p1.z + n1.y * hw;
+      const ex = p1.x - n1.x * hw;
+      const ez = p1.z - n1.y * hw;
+
+      positions.push(
+        ax, p0.y + yLift, az,
+        bx, p0.y + yLift, bz,
+        cx, p1.y + yLift, cz,
+        ax, p0.y + yLift, az,
+        cx, p1.y + yLift, cz,
+        ex, p1.y + yLift, ez
+      );
+    }
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+
+  const borderMesh = new THREE.Mesh(
+    buildStripGeo(halfWidthM + borderWidthM, 0),
+    new THREE.MeshBasicMaterial({
+      color: borderColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: opacity * 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  borderMesh.renderOrder = 2;
+
+  const coreMesh = new THREE.Mesh(
+    buildStripGeo(halfWidthM, 0.25),
+    new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity,
+      roughness: 0.38,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+      transparent: opacity < 1,
+      opacity,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    })
+  );
+  coreMesh.renderOrder = 3;
+
+  group.add(borderMesh, coreMesh);
+  return group;
+}
+
+/**
+ * Construct a surface-hugging dashed warning ribbon along severed / blocked quarry haulage segments.
+ */
+export function buildDashedRouteRibbonMesh(
+  points: ReadonlyArray<THREE.Vector3>,
+  options: {
+    halfWidthM?: number;
+    dashLengthM?: number;
+    gapLengthM?: number;
+    color?: string;
+    opacity?: number;
+  } = {}
+): THREE.Mesh {
+  const {
+    halfWidthM = 9.2,
+    dashLengthM = 40,
+    gapLengthM = 28,
+    color = MINE_3D_COLORS.sealBrown,
+    opacity = 0.88,
+  } = options;
+
+  const positions: number[] = [];
+  const cycleM = dashLengthM + gapLengthM;
+  let accumM = 0;
+
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const dx = p1.x - p0.x;
+    const dz = p1.z - p0.z;
+    const segLen = Math.hypot(dx, dz);
+    if (segLen < 0.25) continue;
+    const phase = accumM % cycleM;
+    accumM += segLen;
+    if (phase > dashLengthM) continue;
+
+    const nx = (-dz / segLen) * halfWidthM;
+    const nz = (dx / segLen) * halfWidthM;
+    positions.push(
+      p0.x - nx, p0.y, p0.z - nz,
+      p0.x + nx, p0.y, p0.z + nz,
+      p1.x + nx, p1.y, p1.z + nz,
+      p0.x - nx, p0.y, p0.z - nz,
+      p1.x + nx, p1.y, p1.z + nz,
+      p1.x - nx, p1.y, p1.z - nz
+    );
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  mesh.name = 'mine-dashed-blocked-ribbon';
+  mesh.renderOrder = 2;
   return mesh;
 }
 
@@ -774,9 +1118,9 @@ export function buildMedicalHqLandmark(): THREE.Group {
     emissiveIntensity: 0.35,
   });
 
-  // Base concrete compound terrace
-  const basePad = new THREE.Mesh(new THREE.BoxGeometry(270, 14, 210), padMat);
-  basePad.position.set(0, 7, 0);
+  // Base concrete compound terrace embedded deeply into plateau shelf (zero edge daylight)
+  const basePad = new THREE.Mesh(new THREE.BoxGeometry(270, 22, 210), padMat);
+  basePad.position.set(0, 3, 0);
   group.add(basePad);
 
   // Main dispatch hall building
@@ -853,10 +1197,34 @@ export function buildOreCrusherComplex(): THREE.Group {
     roughness: 0.7,
   });
 
-  // Concrete foundation apron
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(280, 18, 210), concreteMat);
-  apron.position.set(0, 9, 0);
+  // Concrete foundation apron embedded solidly into terrain plateau
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(280, 24, 210), concreteMat);
+  apron.position.set(0, 6, 0);
   group.add(apron);
+
+  // Conical crushed iron-ore & fines stockpile mounds flanking the primary silos
+  const pileMatMain = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.hematiteRust,
+    roughness: 0.94,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const pileMatFine = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.hematiteOchre,
+    roughness: 0.92,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const stockpiles: ReadonlyArray<{ x: number; z: number; r: number; h: number; mat: THREE.MeshStandardMaterial }> = [
+    { x: 162, z: -36, r: 58, h: 48, mat: pileMatMain },
+    { x: 168, z: 46, r: 46, h: 38, mat: pileMatFine },
+    { x: -158, z: 54, r: 42, h: 34, mat: pileMatMain },
+  ];
+  for (const sp of stockpiles) {
+    const mound = new THREE.Mesh(new THREE.ConeGeometry(sp.r, sp.h, 11), sp.mat);
+    mound.position.set(sp.x, sp.h * 0.44 - 4, sp.z);
+    group.add(mound);
+  }
 
   // Main multi-tier crusher house + receiving dump hopper funnel
   const house = new THREE.Mesh(new THREE.BoxGeometry(118, 86, 108), wallMat);
@@ -1017,20 +1385,178 @@ export function buildRockfallHazardCluster(radiusM: number): {
 }
 
 /**
- * Create evenly spaced directional flow chevrons that glide along an active corridor arc.
+ * Construct sculpted overburden waste-rock dump terraces & scree mounds across the outer mining lease
+ * so Isometric, Low-Angle, and Top-Down views integrate seamlessly with the surrounding Sandur valley.
+ */
+export function buildOverburdenWasteDumps(
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'mine-overburden-waste-dumps';
+  const pitXZ = getMinePitCenterXZ(anchor);
+
+  const tier1Mat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.hematiteOchre,
+    roughness: 0.94,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const tier2Mat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.hematiteRust,
+    roughness: 0.95,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const tier3Mat = new THREE.MeshStandardMaterial({
+    color: MINE_3D_COLORS.sandstone,
+    roughness: 0.91,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const dumpSpecs: ReadonlyArray<{
+    dx: number;
+    dz: number;
+    rotY: number;
+    scaleXZ: number;
+    heightScale: number;
+  }> = [
+    { dx: -2450, dz: -1150, rotY: 0.42, scaleXZ: 1.18, heightScale: 1.15 },
+    { dx: -2150, dz: 1450, rotY: -0.65, scaleXZ: 1.05, heightScale: 1.0 },
+    { dx: 1950, dz: 1620, rotY: 0.88, scaleXZ: 1.12, heightScale: 1.08 },
+    { dx: 2550, dz: 180, rotY: -0.25, scaleXZ: 0.92, heightScale: 0.92 },
+  ];
+
+  for (const spec of dumpSpecs) {
+    const wx = pitXZ.x + spec.dx;
+    const wz = pitXZ.z + spec.dz;
+    const baseY = sampleMineElevation(wx, wz, anchor);
+    const dump = new THREE.Group();
+    dump.position.set(wx, baseY - 12, wz);
+    dump.rotation.y = spec.rotY;
+
+    const benchA = new THREE.Mesh(
+      new THREE.CylinderGeometry(310 * spec.scaleXZ, 410 * spec.scaleXZ, 36 * spec.heightScale, 7),
+      tier1Mat
+    );
+    benchA.position.y = 18 * spec.heightScale;
+
+    const benchB = new THREE.Mesh(
+      new THREE.CylinderGeometry(205 * spec.scaleXZ, 290 * spec.scaleXZ, 32 * spec.heightScale, 7),
+      tier2Mat
+    );
+    benchB.position.set(28, 48 * spec.heightScale, -18);
+
+    const crownC = new THREE.Mesh(
+      new THREE.CylinderGeometry(115 * spec.scaleXZ, 185 * spec.scaleXZ, 24 * spec.heightScale, 7),
+      tier3Mat
+    );
+    crownC.position.set(40, 72 * spec.heightScale, -22);
+
+    const conePeak = new THREE.Mesh(
+      new THREE.ConeGeometry(84 * spec.scaleXZ, 46 * spec.heightScale, 8),
+      tier2Mat
+    );
+    conePeak.position.set(-140 * spec.scaleXZ, 42 * spec.heightScale, 90 * spec.scaleXZ);
+
+    dump.add(benchA, benchB, crownC, conePeak);
+    group.add(dump);
+  }
+
+  enableShadowFlags(group);
+  return group;
+}
+
+/**
+ * Build subtle terrain-draped GIS mine survey coordinate grid lines across the lease footprint
+ * so Top-Down view carries unmistakable engineering & pit-control precision.
+ */
+export function buildSurveyGridOverlay(
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): THREE.LineSegments {
+  const pitXZ = getMinePitCenterXZ(anchor);
+  const vertices: number[] = [];
+  const halfExtent = 4200;
+  const gridSpacing = 600;
+  const sampleStep = 140;
+
+  for (let offset = -halfExtent; offset <= halfExtent; offset += gridSpacing) {
+    // East-West grid lines
+    for (let u = -halfExtent; u < halfExtent; u += sampleStep) {
+      const uNext = Math.min(halfExtent, u + sampleStep);
+      const x0 = pitXZ.x + u;
+      const z0 = pitXZ.z + offset;
+      const x1 = pitXZ.x + uNext;
+      const z1 = pitXZ.z + offset;
+      vertices.push(
+        x0,
+        sampleMineElevation(x0, z0, anchor) + 1.5,
+        z0,
+        x1,
+        sampleMineElevation(x1, z1, anchor) + 1.5,
+        z1
+      );
+    }
+    // North-South grid lines
+    for (let v = -halfExtent; v < halfExtent; v += sampleStep) {
+      const vNext = Math.min(halfExtent, v + sampleStep);
+      const x0 = pitXZ.x + offset;
+      const z0 = pitXZ.z + v;
+      const x1 = pitXZ.x + offset;
+      const z1 = pitXZ.z + vNext;
+      vertices.push(
+        x0,
+        sampleMineElevation(x0, z0, anchor) + 1.5,
+        z0,
+        x1,
+        sampleMineElevation(x1, z1, anchor) + 1.5,
+        z1
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: MINE_3D_COLORS.bistreDeep,
+    transparent: true,
+    opacity: 0.11,
+  });
+  const grid = new THREE.LineSegments(geo, mat);
+  grid.name = 'mine-gis-survey-grid';
+  return grid;
+}
+
+/**
+ * Create sleek, low-profile flat directional chevron arrow blades that glide smoothly along the corridor ribbon.
  */
 export function buildRouteFlowChevrons(
   count = 6,
   colorHex: string = MINE_3D_COLORS.gold
 ): THREE.Mesh[] {
   const chevrons: THREE.Mesh[] = [];
-  const geo = new THREE.ConeGeometry(16, 38, 4);
-  geo.rotateX(Math.PI / 2);
+  // Craft a crisp V-shaped directional blade oriented +Z forward lying nearly flush above the route ribbon
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 18);
+  shape.lineTo(15, -10);
+  shape.lineTo(7, -14);
+  shape.lineTo(0, 4);
+  shape.lineTo(-7, -14);
+  shape.lineTo(-15, -10);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 2.2,
+    bevelEnabled: false,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, 1.4, 0);
+
   const mat = new THREE.MeshStandardMaterial({
     color: colorHex,
     emissive: colorHex,
-    emissiveIntensity: 0.55,
-    roughness: 0.3,
+    emissiveIntensity: 0.48,
+    roughness: 0.32,
   });
 
   for (let i = 0; i < count; i += 1) {

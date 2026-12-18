@@ -82,6 +82,29 @@ def lerp(a: float, b: float, t: float) -> float:
     return a + (b - a) * t
 
 
+def to_visual_quarry_y(elev_m: float) -> float:
+    """Map physical GraphML elevation [-84m..+88m] into deeper 3D stepped quarry relief [-196m..+144m]."""
+    return -196.0 + ((elev_m - (-84.0)) / 172.0) * 340.0
+
+
+def densify_corridor_points(
+    pts: list[tuple[float, float, float]],
+    step_m: float = 20.0,
+) -> list[tuple[float, float, float]]:
+    if len(pts) < 2:
+        return list(pts)
+    out: list[tuple[float, float, float]] = [pts[0]]
+    for idx in range(len(pts) - 1):
+        ax, ay, az = pts[idx]
+        bx, by, bz = pts[idx + 1]
+        horiz = math.hypot(bx - ax, bz - az)
+        n_steps = max(1, int(math.ceil(horiz / step_m)))
+        for s in range(1, n_steps + 1):
+            t = s / n_steps
+            out.append((lerp(ax, bx, t), lerp(ay, by, t), lerp(az, bz, t)))
+    return out
+
+
 def sample_curve_points(
     waypoints_xz_y: list[tuple[float, float, float]],
     step_m: float = 38.0,
@@ -157,12 +180,17 @@ class PitGraphBuilder:
             for i in range(len(cleaned))
         ]
 
+        dense_carve = densify_corridor_points(cleaned, step_m=18.0)
+        carve_half_width = round(max(half_width_m, 18.0), 1)
         self.carved_corridors.append(
             {
                 "name": name,
                 "role": role,
-                "halfWidthM": half_width_m,
-                "points": [[round(p[0], 2), round(p[1], 2), round(p[2], 2)] for p in cleaned],
+                "halfWidthM": round(carve_half_width, 1),
+                "points": [
+                    [round(p[0], 2), round(to_visual_quarry_y(p[1]), 2), round(p[2], 2)]
+                    for p in dense_carve
+                ],
             }
         )
 

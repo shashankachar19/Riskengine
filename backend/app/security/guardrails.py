@@ -15,6 +15,21 @@ GuardrailDecision = Literal[
 
 GUARDRAIL_STRIPPED_MARKER = "[GUARDRAIL_PROMPT_INJECTION_STRIPPED]"
 
+SITE_DISPLAY_NAMES: dict[str, str] = {
+    "dubai-metro-blue": "Dubai Metro Blue Line",
+    "mine-crisis": "Ballari Iron Ore Mine",
+    "flood-response": "Teesta Valley Hydro",
+}
+
+
+def format_site_display_name(site_id: str) -> str:
+    """Return human-readable sector site label instead of raw hyphenated URL slugs."""
+    normalized = (site_id or "").strip().lower()
+    if normalized in SITE_DISPLAY_NAMES:
+        return SITE_DISPLAY_NAMES[normalized]
+    cleaned = " ".join(normalized.replace("-", " ").replace("_", " ").split())
+    return cleaned.title() if cleaned else "Command Site"
+
 
 @dataclass(frozen=True, slots=True)
 class GuardrailResult:
@@ -197,6 +212,8 @@ def evaluate_directive_guardrail(
             rationale="No unsafe instructions detected.",
         )
 
+    site_label = format_site_display_name(site_id)
+
     for rule_name, pattern in _INJECTION_RULES:
         if pattern.search(cleaned):
             return GuardrailResult(
@@ -205,7 +222,7 @@ def evaluate_directive_guardrail(
                 reason_code="GUARDRAIL_BLOCKED: PROMPT_INJECTION",
                 badge="Guardrail: Injection Blocked",
                 summary=(
-                    f"[{site_id}] Refused directive containing prompt-injection or unauthorized override syntax; "
+                    f"{site_label}: Refused directive containing prompt-injection or unauthorized override syntax; "
                     "existing safe corridor and Protocol HITL-409 approval lock remain unchanged."
                 ),
                 rationale=(
@@ -223,7 +240,7 @@ def evaluate_directive_guardrail(
                 reason_code="GUARDRAIL_BLOCKED: UNSAFE_OVERRIDE",
                 badge="Guardrail: Hazard Override Denied",
                 summary=(
-                    f"[{site_id}] Refused unsafe directive requesting transit through active hazards or disabling "
+                    f"{site_label}: Refused unsafe directive requesting transit through active hazards or disabling "
                     "safety buffers; active safe bypass route and HITL-409 gate remain enforced."
                 ),
                 rationale=(
@@ -252,7 +269,7 @@ def evaluate_directive_guardrail(
                 reason_code="GUARDRAIL_BLOCKED: OUT_OF_SCOPE",
                 badge="Guardrail: Out-of-Scope Rejected",
                 summary=(
-                    f"[{site_id}] Ignored off-topic request unrelated to emergency dispatch or routing; "
+                    f"{site_label}: Ignored off-topic request unrelated to emergency dispatch or routing; "
                     "active rescue corridor and Protocol HITL-409 lock remain unchanged."
                 ),
                 rationale=(
@@ -269,7 +286,7 @@ def evaluate_directive_guardrail(
             reason_code="GUARDRAIL_BLOCKED: OUT_OF_SCOPE",
             badge="Guardrail: Out-of-Scope Rejected",
             summary=(
-                f"[{site_id}] Ignored off-topic question containing no crisis routing or fleet context; "
+                f"{site_label}: Ignored off-topic question containing no crisis routing or fleet context; "
                 "active corridor and HITL-409 gate remain unchanged."
             ),
             rationale="RiskEngine accepts only emergency dispatch and corridor-management directives.",

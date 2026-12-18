@@ -10,6 +10,123 @@ import {
   X,
 } from 'lucide-react';
 
+const BOILERPLATE_BADGE_KEYS = new Set([
+  'hitl-409 compliant',
+  'hitl 409 compliant',
+  'hitl-409 approved',
+  'hitl 409 approved',
+  'ground unit reassigned',
+  'unit reassigned',
+  'resource reassigned',
+]);
+
+const ROAD_ABBREV_MAP: Record<string, string> = {
+  rd: 'road',
+  st: 'street',
+  ave: 'avenue',
+  hwy: 'highway',
+  blvd: 'boulevard',
+  dr: 'drive',
+  ln: 'lane',
+};
+
+const BADGE_STOP_WORDS = new Set([
+  'avoid',
+  'avoided',
+  'avoiding',
+  'blocked',
+  'block',
+  'corridor',
+  'roadblock',
+  'route',
+  'sector',
+]);
+
+function normalizeRoadSignature(text: string): string[] {
+  const raw = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const mapped = raw.map((t) => ROAD_ABBREV_MAP[t] ?? t);
+  const filtered = mapped.filter((t) => !BADGE_STOP_WORDS.has(t));
+  return Array.from(new Set(filtered)).sort();
+}
+
+function isTokenSignatureMatch(a: string[], b: string[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  const setB = new Set(b);
+  const aInB = a.every((t) => setB.has(t));
+  const setA = new Set(a);
+  const bInA = b.every((t) => setA.has(t));
+  return aInB || bInA;
+}
+
+/**
+ * Filter generic boilerplate badges and deduplicate semantic corridor-avoidance pills
+ * so LLM badges never repeat structured `Avoid: ...` chips or road abbreviations (`Rd` vs `Road`).
+ */
+export function filterAndDedupeConstraintBadges(
+  llmBadges: readonly string[],
+  avoidKeywords: readonly string[]
+): string[] {
+  const kwSigs = avoidKeywords
+    .map((kw) => normalizeRoadSignature(kw))
+    .filter((sig) => sig.length > 0);
+  const seenExact = new Set<string>();
+  const seenAvoidSigs: string[][] = [];
+  const result: string[] = [];
+
+  for (const raw of llmBadges) {
+    const badge = raw.replace(/\s+/g, ' ').trim();
+    if (!badge) continue;
+    const low = badge.toLowerCase();
+    if (
+      BOILERPLATE_BADGE_KEYS.has(low) ||
+      low.startsWith('avoid:') ||
+      low.includes('aerial restricted') ||
+      low.includes('surface staging')
+    ) {
+      continue;
+    }
+
+    const isAvoidPhrase = low.includes('avoid') || low.startsWith('blocked ');
+    if (isAvoidPhrase) {
+      const sig = normalizeRoadSignature(badge);
+      if (sig.length > 0) {
+        if (kwSigs.some((kwSig) => isTokenSignatureMatch(sig, kwSig))) {
+          continue;
+        }
+        if (seenAvoidSigs.some((prev) => isTokenSignatureMatch(sig, prev))) {
+          continue;
+        }
+        seenAvoidSigs.push(sig);
+      }
+    }
+
+    const normKey = (low.match(/[a-z0-9]+/g) ?? [])
+      .map((t) => ROAD_ABBREV_MAP[t] ?? t)
+      .join(' ');
+    if (seenExact.has(normKey)) continue;
+    seenExact.add(normKey);
+    result.push(badge);
+  }
+
+  return result;
+}
+
+export function dedupeAvoidKeywords(avoidKeywords: readonly string[]): string[] {
+  const seen: string[][] = [];
+  const out: string[] = [];
+  for (const raw of avoidKeywords) {
+    const cleaned = raw.replace(/\s+/g, ' ').trim();
+    if (!cleaned) continue;
+    const sig = normalizeRoadSignature(cleaned);
+    if (sig.length > 0 && seen.some((prev) => prev.join('|') === sig.join('|'))) {
+      continue;
+    }
+    if (sig.length > 0) seen.push(sig);
+    out.push(cleaned);
+  }
+  return out;
+}
+
 export default function ApprovalModal() {
   const {
     state,
@@ -261,22 +378,17 @@ export default function ApprovalModal() {
                       Excluded: {unit}
                     </span>
                   ))}
-                  {llmConstraintBadges
-                    .filter(
-                      (b) =>
-                        !b.toLowerCase().startsWith('excluded:') &&
-                        !b.toLowerCase().startsWith('avoid:') &&
-                        !b.toLowerCase().includes('aerial restricted') &&
-                        !b.toLowerCase().includes('surface staging')
-                    )
-                    .map((badge) => (
-                      <span
-                        key={badge}
-                        className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-mono font-bold tracking-wider uppercase"
-                      >
-                        {badge}
-                      </span>
-                    ))}
+                  {filterAndDedupeConstraintBadges(
+                    llmConstraintBadges,
+                    appliedConstraints?.avoid_keywords ?? []
+                  ).map((badge) => (
+                    <span
+                      key={badge}
+                      className="px-2 py-0.5 rounded re-pill-accent border text-[10px] font-mono font-bold tracking-wider uppercase"
+                    >
+                      {badge}
+                    </span>
+                  ))}
                   {appliedConstraints?.switch_resource &&
                     (!appliedConstraints.excluded_units ||
                       appliedConstraints.excluded_units.length === 0) && (
@@ -284,7 +396,7 @@ export default function ApprovalModal() {
                         Resource Swapped
                       </span>
                     )}
-                  {appliedConstraints?.avoid_keywords.map((kw) => (
+                  {dedupeAvoidKeywords(appliedConstraints?.avoid_keywords ?? []).map((kw) => (
                     <span
                       key={kw}
                       className="px-1.5 py-0.5 rounded bg-[var(--re-surface-card)] text-[var(--re-ink-strong)] border border-[var(--re-border-strong)] text-[10px] font-mono font-bold uppercase"
@@ -293,7 +405,10 @@ export default function ApprovalModal() {
                     </span>
                   ))}
                   {liveSession.lastDecisionNote && liveSession.replanCount > 0 && (
-                    <span className="text-[10px] font-mono text-[var(--re-ink-muted)] w-full truncate">
+                    <span
+                      title={liveSession.lastDecisionNote}
+                      className="text-[10px] font-mono text-[var(--re-ink-muted)] w-full whitespace-normal break-words line-clamp-3 leading-snug"
+                    >
                       Applied Directive: &ldquo;{liveSession.lastDecisionNote}&rdquo;
                     </span>
                   )}

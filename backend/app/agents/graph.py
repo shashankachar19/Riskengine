@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from backend.app.agents.llm import (
     CommanderConstraints,
     TacticalPlanDecision,
+    clean_and_dedupe_constraint_badges,
     did_last_llm_use_fallback,
     extract_unavailable_categories,
     invoke_structured_assessment,
@@ -66,6 +67,7 @@ from backend.app.schemas.protocol import (
 )
 from backend.app.security.guardrails import (
     evaluate_directive_guardrail,
+    format_site_display_name,
     normalize_sanitized_directive,
 )
 from backend.app.security.sanitizer import (
@@ -414,7 +416,7 @@ async def perception_node(state: IncidentState) -> dict[str, Any]:
     )
 
     clean_summary = sanitize_text(
-        f"[{site_id}] Sensor {sensor_id} reported {severity} {metric_name} "
+        f"{format_site_display_name(site_id)} — Sensor {sensor_id} reported {severity} {metric_name} "
         f"breach ({reading_value}{unit} vs {profile.threshold_value}{unit} limit) "
         f"in Sector {sector_id}."
     )
@@ -486,7 +488,7 @@ async def risk_analyst_node(state: IncidentState) -> dict[str, Any]:
         profile.extreme_threshold,
     )
     risk_summary = sanitize_text(
-        f"[{site_id}] {severity.upper()} perimeter exposure: {exposed_crew} "
+        f"{format_site_display_name(site_id)} — {severity.upper()} perimeter exposure: {exposed_crew} "
         f"anonymized personnel in Sector {sector_id} ({profile.authority})."
     )
 
@@ -679,8 +681,9 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
                 "If commander_note explicitly names a NEW external resource not already in available_fleet "
                 "(e.g. '2 extra DCD rescue vans'), add object items shaped like [{\"name\": \"...\", \"type\": \"...\"}] to added_resources; "
                 "leave added_resources=[] for vague requests like 'deploy some other available resources' and switch among existing fleet instead. "
-                "Honor citizen_reports_context, aviation restrictions (allow_aerial=false, allow_staging_contingency=true), "
-                "road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
+                "Keep allow_aerial=true and allow_staging_contingency=false by default; only set allow_aerial=false and "
+                "allow_staging_contingency=true if aviation/helicopters are explicitly forbidden or an aerial route was rejected. "
+                "Honor citizen_reports_context, road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
                 "Return 2-4 concise applied_constraint_badges, a clear tactical_summary, and a safety_rationale."
             ),
             user_prompt=planner_prompt,
@@ -1008,7 +1011,10 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         f"Protocol HITL-409: {unit_label} ({unit_id}) — {plan.tactical_summary} {verified_stats}"
     )
 
-    constraint_badges = [str(b).strip() for b in plan.applied_constraint_badges if str(b).strip()]
+    constraint_badges = clean_and_dedupe_constraint_badges(
+        [str(b).strip() for b in plan.applied_constraint_badges if str(b).strip()],
+        avoid_keywords=merged_avoided,
+    )
     effective_constraints_payload = {
         "allow_aerial": plan.allow_aerial,
         "force_aerial": plan.force_aerial,
@@ -1448,7 +1454,7 @@ async def dispatcher_and_audit_node(state: IncidentState) -> dict[str, Any]:
             agent_name="AuditSafety",
             step="compliance_audit_logged",
             summary=(
-                f"[{site_id}] {unit_label} dispatched on {route_label}; "
+                f"{format_site_display_name(site_id)} — {unit_label} dispatched on {route_label}; "
                 f"[{profile.authority}] HITL-409 compliance archived cleanly."
             ),
         )

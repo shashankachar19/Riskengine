@@ -26,6 +26,7 @@ from backend.app.schemas.protocol import (
 from backend.app.security.guardrails import (
     GuardrailResult,
     evaluate_directive_guardrail,
+    format_site_display_name,
 )
 from backend.app.security.sanitizer import sanitize_text
 
@@ -836,7 +837,11 @@ def build_hardened_system_prompt(schema: type[BaseModel], base_prompt: str) -> s
             "Leave `added_resources` as an empty array `[]` unless the commander explicitly names "
             "a NEW external resource not already in the fleet roster. Phrases like "
             "'deploy some other available resources' mean pick another available unit from the "
-            "existing roster with `added_resources: []`."
+            "existing roster with `added_resources: []`.\n"
+            "Aviation & badge rules: keep `allow_aerial=true` and `allow_staging_contingency=false` "
+            "by default; set `allow_aerial=false` ONLY when the commander explicitly forbids "
+            "aircraft/helicopters or rejects an active aerial route without requesting aviation. "
+            "Never emit generic boilerplate badges like 'HITL-409 Compliant' or 'Ground Unit Reassigned'."
         )
     return (
         f"{base_prompt}{constitutional_rules}{schema_hint}\n"
@@ -902,8 +907,91 @@ def _build_guardrail_safe_instance(
     return fallback
 
 
+_BOILERPLATE_BADGE_KEYS = {
+    "hitl-409 compliant",
+    "hitl 409 compliant",
+    "hitl-409 approved",
+    "hitl 409 approved",
+    "ground unit reassigned",
+    "unit reassigned",
+    "resource reassigned",
+}
+
+_ROAD_ABBREV_MAP = {
+    "rd": "road",
+    "st": "street",
+    "ave": "avenue",
+    "hwy": "highway",
+    "blvd": "boulevard",
+    "dr": "drive",
+    "ln": "lane",
+}
+
+_BADGE_STOP_WORDS = {
+    "avoid",
+    "avoided",
+    "avoiding",
+    "blocked",
+    "block",
+    "corridor",
+    "roadblock",
+    "route",
+    "sector",
+}
+
+
+def _canonical_road_tokens(text: str) -> frozenset[str]:
+    raw_tokens = re.findall(r"[a-z0-9]+", (text or "").lower())
+    mapped = [_ROAD_ABBREV_MAP.get(tok, tok) for tok in raw_tokens]
+    filtered = [tok for tok in mapped if tok not in _BADGE_STOP_WORDS]
+    return frozenset(filtered)
+
+
+def clean_and_dedupe_constraint_badges(
+    badges: Sequence[str],
+    avoid_keywords: Sequence[str] = (),
+) -> list[str]:
+    """Drop boilerplate badges and semantic corridor-avoidance duplicates cleanly."""
+    kw_signatures = [
+        sig for kw in avoid_keywords if (sig := _canonical_road_tokens(str(kw)))
+    ]
+    seen_exact: set[str] = set()
+    seen_avoid_sigs: list[frozenset[str]] = []
+    out: list[str] = []
+
+    for raw in badges:
+        badge = " ".join(str(raw).split()).strip()
+        if not badge:
+            continue
+        low = badge.lower()
+        if low in _BOILERPLATE_BADGE_KEYS:
+            continue
+
+        is_avoid_phrase = "avoid" in low or low.startswith("blocked ")
+        if is_avoid_phrase:
+            sig = _canonical_road_tokens(badge)
+            if sig:
+                matches_kw = any(
+                    sig == kw_sig or (len(sig) >= 1 and (sig <= kw_sig or kw_sig <= sig))
+                    for kw_sig in kw_signatures
+                )
+                if matches_kw:
+                    continue
+                if any(sig == prev or sig <= prev or prev <= sig for prev in seen_avoid_sigs):
+                    continue
+                seen_avoid_sigs.append(sig)
+
+        norm_key = " ".join(_ROAD_ABBREV_MAP.get(t, t) for t in re.findall(r"[a-z0-9]+", low))
+        if norm_key in seen_exact:
+            continue
+        seen_exact.add(norm_key)
+        out.append(badge)
+
+    return out
+
+
 def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> SchemaT:
-    """Layer 3 Post-LLM Guardrail: validate roster IDs, scrub PII, and strip prompt leaks."""
+    """Layer 3 Post-LLM Guardrail: validate roster IDs, aviation defaults, scrub PII, and strip prompt leaks."""
     from backend.app.agents.tools import (
         SITE_FLEET_MANIFEST,
         find_fleet_asset,
@@ -918,6 +1006,31 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
         site_id = _extract_line_field(user_prompt, "site", "") or _extract_kv(
             user_prompt, "site", ""
         )
+        commander_note = _extract_line_field(user_prompt, "commander_note", "")
+        prior_route_mode = _extract_line_field(user_prompt, "prior_route_mode", "ground")
+        prior_unit_label = _extract_line_field(user_prompt, "prior_unit_label", "")
+        try:
+            replan_count = int(_extract_line_field(user_prompt, "replan_count", "0") or 0)
+        except ValueError:
+            replan_count = 0
+
+        det_constraints = extract_deterministic_constraints(
+            commander_note,
+            current_unit_label=prior_unit_label or None,
+        )
+        aerial_explicitly_restricted = (not det_constraints.allow_aerial) or (
+            replan_count > 0
+            and prior_route_mode == "aerial"
+            and not (det_constraints.force_aerial and det_constraints.allow_aerial)
+        )
+        safe_allow_aerial = result.allow_aerial if aerial_explicitly_restricted else True
+        safe_allow_staging = (
+            result.allow_staging_contingency
+            if (aerial_explicitly_restricted or det_constraints.contingency_preference == "staging_extraction")
+            else False
+        )
+        safe_force_aerial = result.force_aerial if safe_allow_aerial else False
+
         raw_excluded = _extract_json_line_field(user_prompt, "excluded_unit_ids", [])
         combined_excluded = [
             *[str(x).strip() for x in raw_excluded if str(x).strip()],
@@ -931,8 +1044,8 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
                 manifest = get_site_fleet_manifest(site_id, added_resources=added_dicts)
                 preferred_cap = (
                     "aerial"
-                    if result.force_aerial
-                    else ("staging" if result.allow_staging_contingency else "ground")
+                    if safe_force_aerial and safe_allow_aerial
+                    else ("staging" if safe_allow_staging else "ground")
                 )
                 replacement = next(
                     (
@@ -956,15 +1069,28 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
             else:
                 safe_unit_id = str(chosen["unit_id"])
 
-        clean_badges = [
+        raw_clean_badges = [
             _clean_output_text(str(b), "Safe Dispatch")
             for b in result.applied_constraint_badges
             if str(b).strip()
         ]
+        if safe_allow_aerial and not safe_allow_staging:
+            raw_clean_badges = [
+                b
+                for b in raw_clean_badges
+                if "aerial restricted" not in b.lower() and "surface staging" not in b.lower()
+            ]
+        deduped_badges = clean_and_dedupe_constraint_badges(
+            raw_clean_badges,
+            avoid_keywords=[*result.avoid_keywords, *det_constraints.avoid_keywords],
+        )
         return result.model_copy(
             update={
                 "selected_unit_id": safe_unit_id,
-                "applied_constraint_badges": clean_badges[:6],
+                "allow_aerial": safe_allow_aerial,
+                "force_aerial": safe_force_aerial,
+                "allow_staging_contingency": safe_allow_staging,
+                "applied_constraint_badges": deduped_badges[:6],
                 "tactical_summary": _clean_output_text(
                     result.tactical_summary, fallback.tactical_summary
                 ),
@@ -1235,12 +1361,14 @@ def _build_mock_structured_instance(
     blocked_edges = _extract_kv(prompt_text, "blocked_edges", "0")
     authority = _extract_kv(prompt_text, "authority", "SITE-CONTROL")
 
+    site_label = format_site_display_name(site_id)
+
     if schema is PerceptionAssessment:
         return schema.model_validate(
             {
                 "severity": severity,
                 "summary": (
-                    f"[{site_id}] Sensor {sensor_id} reported {severity} "
+                    f"{site_label} — Sensor {sensor_id} reported {severity} "
                     "threshold exceedance."
                 ),
                 "recommended_action": (
@@ -1254,7 +1382,7 @@ def _build_mock_structured_instance(
             {
                 "exposure_rating": severity.upper(),
                 "summary": (
-                    f"[{site_id}] Confirmed {exposed} anonymized personnel in "
+                    f"{site_label} — Confirmed {exposed} anonymized personnel in "
                     "hazard perimeter."
                 ),
                 "safety_notes": (
@@ -1295,7 +1423,7 @@ def _build_mock_structured_instance(
             )
         return schema.model_validate(
             {
-                "summary": f"[{site_id}] {mode_note}",
+                "summary": f"{site_label} — {mode_note}",
                 "safety_notes": safety,
             }
         )
@@ -1314,7 +1442,7 @@ def _build_mock_structured_instance(
                     "unredacted PII exposed."
                 ),
                 "summary": (
-                    f"[{site_id}] Dispatch confirmed and incident telemetry "
+                    f"{site_label} — Dispatch confirmed and incident telemetry "
                     "archived for regulatory audit."
                 ),
             }

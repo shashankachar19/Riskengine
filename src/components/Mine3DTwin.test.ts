@@ -2,15 +2,19 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MINE_3D_COLORS,
+  buildDashedRouteRibbonMesh,
   buildDaylightSkyDome,
   buildDrapedRouteArc,
   buildHaulRoadBermCurbsMesh,
   buildMedicalHqLandmark,
   buildOreCrusherComplex,
+  buildOverburdenWasteDumps,
   buildPitBenchEquipmentGroup,
   buildRoadRibbonMesh,
   buildRockfallHazardCluster,
   buildRouteFlowChevrons,
+  buildSurveyGridOverlay,
+  buildTacticalRouteRibbonMesh,
   buildTerracedTerrainResources,
   clampProjectedScreenPoint,
   disposeObjectTree,
@@ -20,7 +24,10 @@ import {
   sampleTerrainSurfaceY,
   sampleWorldArcAtDistance,
 } from '../utils/mine3dSceneHelpers';
-import { sampleMineElevation } from '../utils/mine3dProjection';
+import {
+  buildMineExternalAccessCorridors,
+  sampleMineElevation,
+} from '../utils/mine3dProjection';
 
 describe('Mine3DTwin scene & interaction helpers', () => {
   it('enforces strict 5-color Dune hex palette with zero green/emerald/teal/cyan values', () => {
@@ -239,5 +246,49 @@ describe('Mine3DTwin scene & interaction helpers', () => {
     expect(bermMesh.castShadow).toBe(true);
     expect(bermMesh.receiveShadow).toBe(true);
     disposeObjectTree(bermMesh);
+  });
+
+  it('builds creased high-resolution stepped terrain, surface ribbons, waste dumps, and survey grid cleanly', () => {
+    const creased = buildTerracedTerrainResources({ segments: 128 });
+    const cMat = creased.terrainMesh.material as THREE.MeshStandardMaterial;
+    expect(cMat.flatShading).toBe(false);
+    expect(cMat.vertexColors).toBe(true);
+    expect(creased.terrainMesh.geometry.getIndex()).toBeNull();
+    expect(creased.terrainMesh.geometry.attributes.position.count).toBeGreaterThan(128 * 128);
+
+    const ribbonPts = [
+      new THREE.Vector3(-420, 44, -920),
+      new THREE.Vector3(-620, 12, -480),
+      new THREE.Vector3(-820, -24, 60),
+    ];
+    const tacticalRibbon = buildTacticalRouteRibbonMesh(ribbonPts);
+    expect(tacticalRibbon.name).toBe('mine-tactical-route-ribbon');
+    expect(tacticalRibbon.children.length).toBe(2);
+
+    const dashedRibbon = buildDashedRouteRibbonMesh(ribbonPts);
+    expect(dashedRibbon.name).toBe('mine-dashed-blocked-ribbon');
+    expect(dashedRibbon.geometry.attributes.position.count).toBeGreaterThan(0);
+
+    const chevrons = buildRouteFlowChevrons(3, MINE_3D_COLORS.dunLight);
+    expect(chevrons).toHaveLength(3);
+
+    const dumps = buildOverburdenWasteDumps();
+    expect(dumps.name).toBe('mine-overburden-waste-dumps');
+    expect(dumps.children.length).toBe(4);
+
+    const grid = buildSurveyGridOverlay();
+    expect(grid.name).toBe('mine-gis-survey-grid');
+    expect(grid.geometry.attributes.position.count).toBeGreaterThan(0);
+
+    const extCorridors = buildMineExternalAccessCorridors();
+    expect(extCorridors.length).toBe(2);
+
+    disposeObjectTree(creased.terrainMesh);
+    disposeObjectTree(creased.contourLines);
+    disposeObjectTree(tacticalRibbon);
+    disposeObjectTree(dashedRibbon);
+    chevrons.forEach((c) => disposeObjectTree(c));
+    disposeObjectTree(dumps);
+    disposeObjectTree(grid);
   });
 });
