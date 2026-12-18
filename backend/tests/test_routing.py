@@ -789,7 +789,7 @@ def test_engineered_mine_spiral_keeps_edges_inside_rim_and_pivots_east_switchbac
         blocked_points=[],
         allow_aerial_fallback=False,
     )
-    assert 2.4 <= baseline.distance_km <= 3.05
+    assert 4.8 <= baseline.distance_km <= 5.8
     baseline_names = {str(graph[u][v][k].get("name")) for u, v, k in baseline.edge_keys}
     assert "West Spiral Haul Ramp" in baseline_names
 
@@ -806,7 +806,8 @@ def test_engineered_mine_spiral_keeps_edges_inside_rim_and_pivots_east_switchbac
         ],
         allow_aerial_fallback=False,
     )
-    assert 3.5 <= bypass.distance_km <= 4.6
+    assert 5.5 <= bypass.distance_km <= 6.5
+    assert bypass.distance_km > baseline.distance_km
     bypass_names = {str(graph[u][v][k].get("name")) for u, v, k in bypass.edge_keys}
     assert "East Switchback Emergency Ramp" in bypass_names
     assert "West Spiral Haul Ramp" not in bypass_names

@@ -36,9 +36,9 @@ export const MINE_3D_COLORS = {
   slateRock: '#7A858B',
   mountainCrest: '#63564D',
   crusherSteel: '#5A5048',
-  haulRoadDark: '#4A423C',
-  haulRoadCompacted: '#7D7063',
-  haulRoadShoulder: '#B58958',
+  haulRoadDark: '#9A8C79',
+  haulRoadCompacted: '#CFC2AE',
+  haulRoadShoulder: '#9E683E',
 } as const;
 
 export interface WorldArcPath {
@@ -333,34 +333,32 @@ export function createSeamlessRockDetailTextures(
     const v = py / size;
     for (let px = 0; px < size; px += 1) {
       const u = px / size;
-      // 4 seamless periodic noise octaves + directional fissure ridges + crisp crushed pebbles
-      const n1 = periodicValueNoise(u, v, 8, 11);
-      const n2 = periodicValueNoise(u, v, 24, 29);
-      const n3 = periodicValueNoise(u, v, 64, 53);
-      const n4 = periodicValueNoise(u, v, 128, 97);
-      const fissure =
-        1 -
-        Math.abs(
-          Math.sin((u * 3 + v * 2 + n1 * 0.6) * Math.PI * 2) *
-            Math.cos((v * 4 - u * 1 + n2 * 0.45) * Math.PI * 2)
-        );
-      const pebble = periodicHash(px, py, size, 131) * 0.22;
-      const h = clamp(n1 * 0.34 + n2 * 0.28 + n3 * 0.22 + n4 * 0.16 + pebble * 0.38 - (1 - fissure) * 0.24, 0, 1);
+      // High-frequency, isotropic periodic gravel/sedimentary noise (zero low-freq blobs)
+      const n24 = periodicValueNoise(u, v, 24, 29);
+      const n64 = periodicValueNoise(u, v, 64, 53);
+      const n128 = periodicValueNoise(u, v, 128, 97);
+      const n256 = periodicValueNoise(u, v, 256, 173);
+      const sandSpeckle = (periodicHash(px, py, size, 131) - 0.5) * 0.06;
+      const h = clamp(
+        n24 * 0.10 + n64 * 0.25 + n128 * 0.35 + n256 * 0.30 + sandSpeckle,
+        0,
+        1
+      );
 
       const cell = py * size + px;
       heightField[cell] = h;
 
-      // Neutral high-contrast multiplier texture [0.76..1.05] so vertex geology colors stay true & gritty
-      const grainShade = clamp(0.76 + h * 0.27 + (fissure > 0.85 ? 0.04 : -0.05 * (1 - fissure)), 0.72, 1.04);
-      const warmTint = clamp(grainShade * 1.01, 0, 1);
-      const coolTint = clamp(grainShade * 0.96, 0, 1);
+      // Narrow low-contrast [0.91..1.03] multiplier keeps macro planes seamless at every distance
+      const grainShade = clamp(0.91 + h * 0.12, 0.89, 1.03);
+      const warmTint = clamp(grainShade * 1.006, 0, 1);
+      const coolTint = clamp(grainShade * 0.988, 0, 1);
       const idx = cell * 4;
       texData[idx] = Math.round(warmTint * 255);
-      texData[idx + 1] = Math.round(clamp(grainShade * 0.99, 0, 1) * 255);
+      texData[idx + 1] = Math.round(clamp(grainShade, 0, 1) * 255);
       texData[idx + 2] = Math.round(coolTint * 255);
       texData[idx + 3] = 255;
 
-      const roughByte = Math.round(clamp(0.64 + (1 - h) * 0.32, 0.56, 0.98) * 255);
+      const roughByte = Math.round(clamp(0.78 + (1 - h) * 0.16, 0.72, 0.96) * 255);
       roughData[idx] = roughByte;
       roughData[idx + 1] = roughByte;
       roughData[idx + 2] = roughByte;
@@ -374,8 +372,8 @@ export function createSeamlessRockDetailTextures(
     for (let px = 0; px < size; px += 1) {
       const px0 = (px - 1 + size) % size;
       const px1 = (px + 1) % size;
-      const dnx = (heightField[py * size + px1] - heightField[py * size + px0]) * 2.4;
-      const dny = (heightField[py1 * size + px] - heightField[py0 * size + px]) * 2.4;
+      const dnx = (heightField[py * size + px1] - heightField[py * size + px0]) * 1.45;
+      const dny = (heightField[py1 * size + px] - heightField[py0 * size + px]) * 1.45;
       const nx = -dnx;
       const ny = -dny;
       const nz = 1.0;
@@ -615,8 +613,8 @@ function buildCreasedQuarryGeometryWithGeology(
   const cBenchLight = new THREE.Color(MINE_3D_COLORS.dun);
   const cSlateRock = new THREE.Color(MINE_3D_COLORS.slateRock);
   const cMountainCrest = new THREE.Color(MINE_3D_COLORS.mountainCrest);
-  const cRoadCompacted = new THREE.Color('#6B6056');
-  const cRoadTrackDark = new THREE.Color('#4E443B');
+  const cRoadCompacted = new THREE.Color('#B5A692');
+  const cRoadTrackDark = new THREE.Color('#9E8F7B');
   const cBermRock = new THREE.Color(MINE_3D_COLORS.haulRoadShoulder);
   const scratch = new THREE.Color();
   const wallScratch = new THREE.Color();
@@ -698,10 +696,10 @@ function buildCreasedQuarryGeometryWithGeology(
       }
       const isToeCrevice = maxNeighborDot < 0.74 && higherNeighborSlope > 0;
       const toeAO = isToeCrevice ? 0.76 : isFlatShelf ? 1.03 : 0.96;
-      const macroVar =
-        0.5 +
-        0.34 * Math.sin(vx * 0.0085 + vz * 0.0068) +
-        0.16 * Math.cos(vx * 0.022 - vz * 0.017);
+      const driftWaveA = Math.sin(vx * 0.0011 + vz * 0.00083 + Math.cos(vz * 0.0029) * 0.9);
+      const driftWaveB = Math.cos(vx * 0.0037 - vz * 0.0041 + Math.sin(vx * 0.0079) * 0.7);
+      const driftWaveC = Math.sin(vx * 0.013 + vz * 0.0107);
+      const macroVar = clamp(0.5 + 0.24 * driftWaveA + 0.16 * driftWaveB + 0.10 * driftWaveC, 0, 1);
       const strataBand = 0.5 + 0.5 * Math.sin(vy * 0.24 + vx * 0.0024 - vz * 0.0021);
       void neighborYAvg;
 
@@ -725,12 +723,19 @@ function buildCreasedQuarryGeometryWithGeology(
         scratch.lerp(wallScratch, riserBlend * 0.92);
       } else {
         const peakMix = clamp((vy - (MINE_RIM_VISUAL_Y + 3)) / 420, 0, 1);
-        const leasePatch = 0.5 + 0.5 * Math.sin(vx * 0.0026 - vz * 0.0021);
+        const leasePatch = clamp(
+          0.5 +
+            0.28 * Math.sin(vx * 0.0014 - vz * 0.0011 + driftWaveB * 0.6) +
+            0.22 * Math.cos(vx * 0.0049 + vz * 0.0038),
+          0,
+          1
+        );
+        const oreStreak = clamp(0.5 + 0.5 * Math.sin(vx * 0.0021 + vz * 0.0063 + driftWaveA * 1.4), 0, 1);
         scratch
           .copy(cSandstone)
-          .lerp(cHematiteOchre, leasePatch * 0.28)
-          .lerp(cSlateRock, 0.26 + peakMix * 0.50)
-          .lerp(cMountainCrest, peakMix * 0.58 + macroVar * 0.12);
+          .lerp(cHematiteOchre, leasePatch * 0.22 + oreStreak * 0.12)
+          .lerp(cSlateRock, 0.24 + peakMix * 0.48 + driftWaveC * 0.04)
+          .lerp(cMountainCrest, peakMix * 0.56 + macroVar * 0.14);
         scratch.lerp(cHematiteRust, riserBlend * 0.34);
       }
 
@@ -785,7 +790,7 @@ export function buildTerracedTerrainResources(
     anisotropy = 8,
   } = options;
 
-  const tileSizeM = 300;
+  const tileSizeM = 420;
   const usePolarCreased = segments >= 128;
   let geometry: THREE.BufferGeometry;
 
@@ -1537,7 +1542,7 @@ function buildFacetedRockSpoilRidgeGeometry(
   radiusXM: number,
   radiusZM: number,
   heightM: number,
-  tileSizeM = 300
+  tileSizeM = 420
 ): THREE.BufferGeometry {
   const angSegs = 28;
   const radRings = 9;

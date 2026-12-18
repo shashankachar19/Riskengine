@@ -64,10 +64,10 @@ const SITE_SAMPLE_FEEDS: Record<string, CitizenReportRequest[]> = {
   ],
   'mine-crisis': [
     {
-      coord: [76.54026, 15.08676],
+      coord: [76.53907, 15.07733],
       channel_source: 'PIT RADIO',
       report_text:
-        'Haul-truck brake lock stalling West Spiral Haul Ramp on Bench B2.',
+        'Haul-truck brake lock stalling West Spiral Haul Ramp on Bench B3.',
       reporter_contact: '9811223344',
       radius_m: 115,
       source_mode: 'auto_feed',

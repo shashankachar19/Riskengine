@@ -58,7 +58,7 @@ SITE_CONFIGS: dict[str, SiteConfig] = {
         custom_filter=INDUSTRIAL_HIGHWAY_FILTER,
         default_origin=(76.5537307, 15.0928415),
         default_destination=(76.54372, 15.08170),
-        default_hazard_point=(76.5402604, 15.0867636),
+        default_hazard_point=(76.5390692, 15.0773305),
         speed_bounds_kph=(15.0, 38.0),
     ),
     "flood-response": SiteConfig(
