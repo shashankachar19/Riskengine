@@ -16,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-LlmProvider = Literal["ollama", "cloud", "mock"]
+LlmProvider = Literal["ollama", "gemini", "cloud", "mock"]
 AgentName = Literal[
     "Perception",
     "RiskAnalyst",
@@ -429,3 +429,11 @@ class HealthResponse(BaseModel):
     status: HealthStatus = "ok"
     version: str = Field(..., min_length=1)
     llm_provider: LlmProvider
+
+
+class HealthDiagnosticsResponse(HealthResponse):
+    """Extended /api/health response including safe, secret-free LLM pool diagnostics."""
+
+    llm_configured_keys: int = Field(default=0, ge=0)
+    llm_models: list[str] = Field(default_factory=list)
+    llm_mode_label: str = Field(default="MOCK", min_length=1)

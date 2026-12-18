@@ -24,7 +24,7 @@ def test_health_endpoint_returns_status_version_and_llm_provider() -> None:
     payload = response.json()
     assert payload["status"] == "ok"
     assert payload["version"] == "0.1.0"
-    assert payload["llm_provider"] in ("ollama", "cloud", "mock")
+    assert payload["llm_provider"] in ("ollama", "gemini", "cloud", "mock")
 
 
 def test_cors_blocks_unlisted_origin() -> None:

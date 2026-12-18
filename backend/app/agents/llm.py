@@ -1,12 +1,15 @@
-"""Unified dual/test-mode LLM adapter (Ollama, Cloud OpenAI-compatible, and Mock)."""
+"""Unified multi-mode LLM adapter (Ollama, Gemini Pool, Cloud OpenAI-compatible, and Mock)."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from contextvars import ContextVar
 import json
 import logging
 import re
+import threading
+import time
 from typing import Any, Generic, TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -111,11 +114,57 @@ class TacticalPlanDecision(BaseModel):
 _LAST_LLM_FALLBACK_USED: ContextVar[bool] = ContextVar(
     "last_llm_fallback_used", default=False
 )
+_LAST_LLM_TELEMETRY: ContextVar[dict[str, Any] | None] = ContextVar(
+    "last_llm_telemetry", default=None
+)
+_TELEMETRY_LOCK = threading.Lock()
+_LATEST_LLM_TELEMETRY: dict[str, Any] = {
+    "last_provider_used": None,
+    "last_model_used": None,
+    "last_key_slot": None,
+    "used_fallback": False,
+    "last_latency_ms": 0.0,
+}
+
+
+def _record_llm_telemetry(
+    *,
+    provider: str,
+    model: str,
+    key_slot: str,
+    used_fallback: bool,
+    latency_ms: float,
+) -> None:
+    """Persist safe runtime telemetry for the most recent LLM invocation."""
+    _LAST_LLM_FALLBACK_USED.set(used_fallback)
+    snapshot = {
+        "last_provider_used": provider,
+        "last_model_used": model,
+        "last_key_slot": key_slot,
+        "used_fallback": bool(used_fallback),
+        "last_latency_ms": round(max(0.0, latency_ms), 2),
+    }
+    _LAST_LLM_TELEMETRY.set(snapshot)
+    with _TELEMETRY_LOCK:
+        _LATEST_LLM_TELEMETRY.update(snapshot)
+
+
+def get_last_llm_telemetry() -> dict[str, Any]:
+    """Return a copy of the latest safe LLM call telemetry (zero raw secrets)."""
+    ctx_val = _LAST_LLM_TELEMETRY.get()
+    if ctx_val is not None:
+        return dict(ctx_val)
+    with _TELEMETRY_LOCK:
+        return dict(_LATEST_LLM_TELEMETRY)
 
 
 def did_last_llm_use_fallback() -> bool:
     """Return True if the latest `invoke_structured_assessment` fell back due to transport error."""
-    return bool(_LAST_LLM_FALLBACK_USED.get())
+    ctx_val = _LAST_LLM_TELEMETRY.get()
+    if ctx_val is not None:
+        return bool(ctx_val.get("used_fallback", False))
+    with _TELEMETRY_LOCK:
+        return bool(_LATEST_LLM_TELEMETRY.get("used_fallback", False))
 
 
 _AERIAL_TERM_PATTERN = re.compile(
@@ -1032,6 +1081,223 @@ class MockCrisisChatModel:
         return _MockStructuredRunnable(schema)
 
 
+def _normalize_gemini_base_url(raw_url: str) -> str:
+    """Normalize Gemini OpenAI-compatible base URL without appending `/v1`."""
+    cleaned = raw_url.strip()
+    if not cleaned:
+        raise LlmConfigurationError("GEMINI_BASE_URL must not be empty.")
+    return cleaned if cleaned.endswith("/") else f"{cleaned}/"
+
+
+def _scrub_secret_from_text(raw_text: str, raw_keys: Sequence[str] = ()) -> str:
+    """Mask any raw API keys or bearer tokens from logs and error summaries."""
+    scrubbed = raw_text
+    for key in raw_keys:
+        if key and len(key) >= 4:
+            scrubbed = scrubbed.replace(key, "[REDACTED_API_KEY]")
+    scrubbed = re.sub(r"AIza[A-Za-z0-9_\-]{10,}", "[REDACTED_API_KEY]", scrubbed)
+    scrubbed = re.sub(r"\bsk-[A-Za-z0-9_\-]{10,}\b", "[REDACTED_API_KEY]", scrubbed)
+    scrubbed = re.sub(
+        r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}",
+        "Bearer [REDACTED_API_KEY]",
+        scrubbed,
+    )
+    scrubbed = re.sub(
+        r"(?i)([?&]key=)[^&\s\"']+",
+        r"\1[REDACTED_API_KEY]",
+        scrubbed,
+    )
+    return scrubbed
+
+
+class GeminiKeyPool:
+    """Thread-safe round-robin API key pool with per-(key_slot, model) 429 cooldowns."""
+
+    def __init__(self, keys: Sequence[str]) -> None:
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for raw in keys:
+            cleaned = raw.strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                deduped.append(cleaned)
+        if not deduped:
+            raise LlmConfigurationError(
+                "At least one Gemini API key is required when LLM_PROVIDER=gemini."
+            )
+        self._slots: list[tuple[str, str]] = [
+            (f"key#{idx + 1}", val) for idx, val in enumerate(deduped)
+        ]
+        self._lock = threading.Lock()
+        self._rr_index = 0
+        self._cooldowns: dict[tuple[str, str], float] = {}
+        self._disabled_keys: set[str] = set()
+
+    @property
+    def key_slots(self) -> list[str]:
+        """Return non-secret indexed key slot identifiers (e.g., `key#1`)."""
+        return [slot for slot, _ in self._slots]
+
+    @property
+    def raw_keys(self) -> tuple[str, ...]:
+        """Return internal raw keys strictly for constructing client auth / scrubbing."""
+        return tuple(val for _, val in self._slots)
+
+    def acquire_candidates(
+        self,
+        model: str,
+        now: float | None = None,
+    ) -> list[tuple[str, str]]:
+        """Return non-disabled, non-cooled-down `(key_slot, raw_key)` pairs rotated round-robin."""
+        with self._lock:
+            ts = time.monotonic() if now is None else now
+            expired = [k for k, exp in self._cooldowns.items() if exp <= ts]
+            for k in expired:
+                del self._cooldowns[k]
+
+            total = len(self._slots)
+            start = self._rr_index % total
+            self._rr_index = (self._rr_index + 1) % total
+
+            ordered = self._slots[start:] + self._slots[:start]
+            return [
+                (slot, raw_key)
+                for slot, raw_key in ordered
+                if slot not in self._disabled_keys
+                and self._cooldowns.get((slot, model), 0.0) <= ts
+            ]
+
+    def mark_cooldown(
+        self,
+        key_slot: str,
+        model: str,
+        cooldown_s: float,
+        now: float | None = None,
+    ) -> None:
+        """Place `(key_slot, model)` on temporary cooldown after HTTP 429."""
+        with self._lock:
+            ts = time.monotonic() if now is None else now
+            self._cooldowns[(key_slot, model)] = ts + max(0.0, float(cooldown_s))
+
+    def mark_disabled(self, key_slot: str) -> None:
+        """Disable `key_slot` permanently for this process after HTTP 401/403."""
+        with self._lock:
+            self._disabled_keys.add(key_slot)
+
+    def is_disabled(self, key_slot: str) -> bool:
+        """Return True if `key_slot` was revoked/disabled."""
+        with self._lock:
+            return key_slot in self._disabled_keys
+
+    def is_on_cooldown(
+        self,
+        key_slot: str,
+        model: str,
+        now: float | None = None,
+    ) -> bool:
+        """Return True if `(key_slot, model)` is currently cooled down."""
+        with self._lock:
+            ts = time.monotonic() if now is None else now
+            return self._cooldowns.get((key_slot, model), 0.0) > ts
+
+
+_GEMINI_POOLS_LOCK = threading.Lock()
+_GEMINI_POOLS: dict[tuple[str, ...], GeminiKeyPool] = {}
+
+
+def get_gemini_key_pool(keys: Sequence[str]) -> GeminiKeyPool:
+    """Return cached process-wide GeminiKeyPool for the ordered key set."""
+    normalized = tuple(k.strip() for k in keys if k.strip())
+    if not normalized:
+        raise LlmConfigurationError(
+            "GEMINI_API_KEYS (or GEMINI_API_KEY) must be set when LLM_PROVIDER=gemini."
+        )
+    with _GEMINI_POOLS_LOCK:
+        pool = _GEMINI_POOLS.get(normalized)
+        if pool is None:
+            pool = GeminiKeyPool(normalized)
+            _GEMINI_POOLS[normalized] = pool
+        return pool
+
+
+def reset_gemini_key_pool() -> None:
+    """Clear cached Gemini key pools and cooldown state (intended for tests)."""
+    with _GEMINI_POOLS_LOCK:
+        _GEMINI_POOLS.clear()
+
+
+def create_gemini_chat_model(
+    model_name: str,
+    api_key: str,
+    settings: Settings,
+) -> ChatOpenAI:
+    """Construct a ChatOpenAI client targeting Google Gemini's OpenAI-compatible API."""
+    return ChatOpenAI(
+        model=model_name,
+        base_url=_normalize_gemini_base_url(settings.gemini_base_url),
+        api_key=api_key,
+        temperature=0.0,
+        timeout=settings.gemini_timeout_s,
+        max_tokens=settings.gemini_max_tokens,
+        max_retries=0,
+    )
+
+
+def _extract_http_status(exc: Exception) -> int | None:
+    """Extract numeric HTTP status code from OpenAI/httpx exceptions when present."""
+    direct = getattr(exc, "status_code", None)
+    if isinstance(direct, int):
+        return direct
+    resp = getattr(exc, "response", None)
+    resp_code = getattr(resp, "status_code", None)
+    if isinstance(resp_code, int):
+        return resp_code
+    match = re.search(r"\b(400|401|403|429)\b", str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    status_code = _extract_http_status(exc)
+    if status_code == 429:
+        return True
+    lower = str(exc).lower()
+    return any(
+        tok in lower
+        for tok in ("resource_exhausted", "rate limit", "too many requests", "quota exceeded")
+    )
+
+
+def _is_auth_error(exc: Exception) -> bool:
+    status_code = _extract_http_status(exc)
+    if status_code in (401, 403):
+        return True
+    lower = str(exc).lower()
+    return any(
+        tok in lower
+        for tok in ("api_key_invalid", "invalid api key", "permission_denied", "unauthorized")
+    )
+
+
+def _is_response_format_400_error(exc: Exception) -> bool:
+    status_code = _extract_http_status(exc)
+    if status_code != 400:
+        return False
+    lower = str(exc).lower()
+    return any(
+        tok in lower
+        for tok in (
+            "response_format",
+            "json_object",
+            "json_schema",
+            "json mode",
+            "developer instruction",
+            "structured",
+            "not supported",
+            "invalid argument",
+        )
+    )
+
+
 def get_chat_model(
     app_settings: Settings | None = None,
 ) -> ChatOpenAI | MockCrisisChatModel:
@@ -1051,6 +1317,21 @@ def get_chat_model(
             max_tokens=settings.llm_max_tokens,
             max_retries=0,
         )
+
+    if settings.llm_provider == "gemini":
+        keys = settings.resolve_gemini_api_keys()
+        models = settings.resolve_gemini_models()
+        if not keys:
+            raise LlmConfigurationError(
+                "GEMINI_API_KEYS (or GEMINI_API_KEY) is required when LLM_PROVIDER=gemini."
+            )
+        pool = get_gemini_key_pool(keys)
+        for model_name in models:
+            candidates = pool.acquire_candidates(model_name)
+            if candidates:
+                _slot, selected_key = candidates[0]
+                return create_gemini_chat_model(model_name, selected_key, settings)
+        return create_gemini_chat_model(models[0], keys[0], settings)
 
     if settings.llm_provider == "cloud":
         api_key = settings.cloud_api_key.strip()
@@ -1084,6 +1365,183 @@ def build_deterministic_fallback(
     return _build_mock_structured_instance(schema, user_prompt)
 
 
+def _extract_parsed_response(response: Any, schema: type[SchemaT]) -> SchemaT:
+    """Normalize dict `{parsed, raw}`, AIMessage, or raw string responses into schema."""
+    if isinstance(response, schema):
+        return response
+    if isinstance(response, dict):
+        parsed = response.get("parsed")
+        if isinstance(parsed, schema):
+            return parsed
+        raw_msg = response.get("raw")
+        if raw_msg is not None:
+            return parse_structured_model_output(raw_msg, schema)
+    return parse_structured_model_output(response, schema)
+
+
+def _record_and_log_success(
+    *,
+    provider: str,
+    model: str,
+    key_slot: str,
+    started_counter: float,
+) -> None:
+    """Record live LLM success telemetry and emit structured INFO log without secrets."""
+    latency_ms = (time.perf_counter() - started_counter) * 1000.0
+    _record_llm_telemetry(
+        provider=provider,
+        model=model,
+        key_slot=key_slot,
+        used_fallback=False,
+        latency_ms=latency_ms,
+    )
+    logger.info(
+        "LLM invocation succeeded | provider=%s model=%s key_slot=%s used_fallback=False latency_ms=%.1f",
+        provider,
+        model,
+        key_slot,
+        latency_ms,
+    )
+
+
+def _record_fallback(
+    *,
+    provider: str,
+    model: str,
+    key_slot: str,
+    started_counter: float,
+) -> None:
+    """Record deterministic fallback telemetry cleanly."""
+    _record_llm_telemetry(
+        provider=provider,
+        model=model,
+        key_slot=key_slot,
+        used_fallback=True,
+        latency_ms=(time.perf_counter() - started_counter) * 1000.0,
+    )
+
+
+async def _invoke_gemini_with_failover(
+    *,
+    schema: type[SchemaT],
+    messages: list[Any],
+    user_prompt: str,
+    cfg: Settings,
+    timeout_s: float | None = None,
+) -> SchemaT:
+    """Invoke Gemini key pool across ordered model waterfall with 429/401/400 failover."""
+    t_start = time.perf_counter()
+    keys = cfg.resolve_gemini_api_keys()
+    models = cfg.resolve_gemini_models()
+    call_timeout = max(0.25, float(timeout_s if timeout_s is not None else cfg.gemini_timeout_s))
+
+    if not keys:
+        logger.warning(
+            "No Gemini API keys configured for %s; using deterministic fallback.",
+            schema.__name__,
+        )
+        _record_fallback(
+            provider="gemini",
+            model="deterministic-fallback",
+            key_slot="none",
+            started_counter=t_start,
+        )
+        return _build_mock_structured_instance(schema, user_prompt)
+
+    pool = get_gemini_key_pool(keys)
+
+    for model_name in models:
+        candidates = pool.acquire_candidates(model_name)
+        if not candidates:
+            logger.warning(
+                "Gemini model=%s skipped (all key slots disabled or on cooldown).",
+                model_name,
+            )
+            continue
+
+        for key_slot, raw_key in candidates:
+            chat_model = create_gemini_chat_model(model_name, raw_key, cfg)
+            runnable = chat_model.with_structured_output(
+                schema,
+                method="json_mode",
+                include_raw=True,
+            )
+            try:
+                response = await asyncio.wait_for(
+                    runnable.ainvoke(messages),
+                    timeout=call_timeout,
+                )
+                result = _extract_parsed_response(response, schema)
+                _record_and_log_success(
+                    provider="gemini",
+                    model=model_name,
+                    key_slot=key_slot,
+                    started_counter=t_start,
+                )
+                return result
+            except Exception as exc:
+                if _is_response_format_400_error(exc):
+                    logger.info(
+                        "Gemini model=%s key_slot=%s rejected response_format (HTTP 400); retrying without response_format.",
+                        model_name,
+                        key_slot,
+                    )
+                    try:
+                        plain_resp = await asyncio.wait_for(
+                            chat_model.ainvoke(messages),
+                            timeout=call_timeout,
+                        )
+                        result = _extract_parsed_response(plain_resp, schema)
+                        _record_and_log_success(
+                            provider="gemini",
+                            model=model_name,
+                            key_slot=key_slot,
+                            started_counter=t_start,
+                        )
+                        return result
+                    except Exception as retry_exc:
+                        exc = retry_exc
+
+                safe_msg = _scrub_secret_from_text(str(exc), pool.raw_keys)
+                if _is_rate_limit_error(exc):
+                    pool.mark_cooldown(key_slot, model_name, cfg.gemini_cooldown_s)
+                    logger.warning(
+                        "Gemini HTTP 429 on model=%s key_slot=%s; cooling down %.0fs and rotating (%s).",
+                        model_name,
+                        key_slot,
+                        cfg.gemini_cooldown_s,
+                        safe_msg[:180],
+                    )
+                elif _is_auth_error(exc):
+                    pool.mark_disabled(key_slot)
+                    logger.warning(
+                        "Gemini auth failure (401/403) on model=%s key_slot=%s; disabling slot (%s).",
+                        model_name,
+                        key_slot,
+                        safe_msg[:180],
+                    )
+                else:
+                    logger.warning(
+                        "Gemini call failed on model=%s key_slot=%s (%s: %s); rotating.",
+                        model_name,
+                        key_slot,
+                        type(exc).__name__,
+                        safe_msg[:180],
+                    )
+
+    _record_fallback(
+        provider="gemini",
+        model="deterministic-fallback",
+        key_slot="none",
+        started_counter=t_start,
+    )
+    logger.warning(
+        "All Gemini keys and fallback models exhausted for %s; using deterministic fallback.",
+        schema.__name__,
+    )
+    return _build_mock_structured_instance(schema, user_prompt)
+
+
 async def invoke_structured_assessment(
     schema: type[SchemaT],
     system_prompt: str,
@@ -1091,10 +1549,9 @@ async def invoke_structured_assessment(
     settings: Settings | None = None,
     timeout_s: float | None = None,
 ) -> SchemaT:
-    """Invoke the configured LLM with 1 JSON-repair retry, timeout guard, and fallback tracking."""
-    _LAST_LLM_FALLBACK_USED.set(False)
+    """Invoke the configured LLM with failover/repair, timeout guard, and fallback tracking."""
+    t_start = time.perf_counter()
     cfg = settings or get_settings()
-    model = get_chat_model(cfg)
     messages = [
         SystemMessage(
             content=(
@@ -1105,8 +1562,31 @@ async def invoke_structured_assessment(
         HumanMessage(content=user_prompt),
     ]
 
+    if cfg.llm_provider == "gemini":
+        return await _invoke_gemini_with_failover(
+            schema=schema,
+            messages=messages,
+            user_prompt=user_prompt,
+            cfg=cfg,
+            timeout_s=timeout_s,
+        )
+
+    model = get_chat_model(cfg)
     if isinstance(model, MockCrisisChatModel):
-        return await model.with_structured_output(schema).ainvoke(messages)
+        result = await model.with_structured_output(schema).ainvoke(messages)
+        _record_llm_telemetry(
+            provider="mock",
+            model="mock-crisis-llm",
+            key_slot="mock",
+            used_fallback=False,
+            latency_ms=(time.perf_counter() - t_start) * 1000.0,
+        )
+        return result
+
+    active_model_name = (
+        cfg.ollama_model if cfg.llm_provider == "ollama" else (cfg.cloud_model or "cloud")
+    )
+    active_key_slot = "local" if cfg.llm_provider == "ollama" else "cloud"
 
     budget_s = max(0.25, float(timeout_s if timeout_s is not None else cfg.llm_timeout_s))
     loop = asyncio.get_running_loop()
@@ -1130,27 +1610,52 @@ async def invoke_structured_assessment(
         )
         parsed = response.get("parsed") if isinstance(response, dict) else None
         if isinstance(parsed, schema):
+            _record_and_log_success(
+                provider=cfg.llm_provider,
+                model=active_model_name,
+                key_slot=active_key_slot,
+                started_counter=t_start,
+            )
             return parsed
         raw_msg = response.get("raw") if isinstance(response, dict) else response
         raw_text_for_repair = str(getattr(raw_msg, "content", raw_msg))
-        return parse_structured_model_output(raw_msg, schema)
+        parsed_result = parse_structured_model_output(raw_msg, schema)
+        _record_and_log_success(
+            provider=cfg.llm_provider,
+            model=active_model_name,
+            key_slot=active_key_slot,
+            started_counter=t_start,
+        )
+        return parsed_result
     except asyncio.TimeoutError:
         logger.warning(
             "LLM structured call timed out after %.1fs for %s; using deterministic fallback.",
             budget_s,
             schema.__name__,
         )
-        _LAST_LLM_FALLBACK_USED.set(True)
+        _record_fallback(
+            provider=cfg.llm_provider,
+            model=active_model_name,
+            key_slot=active_key_slot,
+            started_counter=t_start,
+        )
         return _build_mock_structured_instance(schema, user_prompt)
     except Exception as exc:
-        last_error_text = f"{type(exc).__name__}: {exc}"
+        last_error_text = _scrub_secret_from_text(
+            f"{type(exc).__name__}: {exc}", (cfg.cloud_api_key,)
+        )
         remaining = deadline - loop.time()
         if remaining <= 0.25:
             logger.warning(
                 "LLM fallback skipped (budget exhausted) for %s; using deterministic fallback.",
                 schema.__name__,
             )
-            _LAST_LLM_FALLBACK_USED.set(True)
+            _record_fallback(
+                provider=cfg.llm_provider,
+                model=active_model_name,
+                key_slot=active_key_slot,
+                started_counter=t_start,
+            )
             return _build_mock_structured_instance(schema, user_prompt)
 
         # If structured output did not yield raw text yet, try one raw invoke first
@@ -1163,12 +1668,26 @@ async def invoke_structured_assessment(
                 raw_text_for_repair = str(
                     getattr(raw_fallback, "content", raw_fallback)
                 )
-                return parse_structured_model_output(raw_fallback, schema)
+                parsed_raw = parse_structured_model_output(raw_fallback, schema)
+                _record_and_log_success(
+                    provider=cfg.llm_provider,
+                    model=active_model_name,
+                    key_slot=active_key_slot,
+                    started_counter=t_start,
+                )
+                return parsed_raw
             except asyncio.TimeoutError:
-                _LAST_LLM_FALLBACK_USED.set(True)
+                _record_fallback(
+                    provider=cfg.llm_provider,
+                    model=active_model_name,
+                    key_slot=active_key_slot,
+                    started_counter=t_start,
+                )
                 return _build_mock_structured_instance(schema, user_prompt)
             except Exception as raw_exc:
-                last_error_text = f"{type(raw_exc).__name__}: {raw_exc}"
+                last_error_text = _scrub_secret_from_text(
+                    f"{type(raw_exc).__name__}: {raw_exc}", (cfg.cloud_api_key,)
+                )
 
         # Perform 1 automatic JSON-repair retry if local model emitted malformed JSON
         remaining = deadline - loop.time()
@@ -1192,7 +1711,14 @@ async def invoke_structured_assessment(
                     model.ainvoke(repair_messages),
                     timeout=remaining,
                 )
-                return parse_structured_model_output(repaired_raw, schema)
+                repaired_parsed = parse_structured_model_output(repaired_raw, schema)
+                _record_and_log_success(
+                    provider=cfg.llm_provider,
+                    model=active_model_name,
+                    key_slot=active_key_slot,
+                    started_counter=t_start,
+                )
+                return repaired_parsed
             except Exception as repair_exc:
                 logger.warning(
                     "LLM JSON-repair retry failed (%s) for %s; using deterministic fallback.",
@@ -1205,7 +1731,12 @@ async def invoke_structured_assessment(
             last_error_text,
             schema.__name__,
         )
-        _LAST_LLM_FALLBACK_USED.set(True)
+        _record_fallback(
+            provider=cfg.llm_provider,
+            model=active_model_name,
+            key_slot=active_key_slot,
+            started_counter=t_start,
+        )
         return _build_mock_structured_instance(schema, user_prompt)
 
 

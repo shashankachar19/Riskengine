@@ -3,7 +3,7 @@
  * Mirrors `backend/app/schemas/protocol.py` and `shared/protocol.md`.
  */
 
-export type LlmProvider = 'ollama' | 'cloud' | 'mock';
+export type LlmProvider = 'ollama' | 'gemini' | 'cloud' | 'mock';
 
 export type AgentName =
   | 'Perception'
@@ -333,6 +333,9 @@ export interface HealthResponse {
   status: 'ok' | 'degraded';
   version: string;
   llm_provider: LlmProvider;
+  llm_configured_keys?: number;
+  llm_models?: string[];
+  llm_mode_label?: string;
 }
 
 export type AuthRole = 'COMMANDER' | 'OBSERVER';

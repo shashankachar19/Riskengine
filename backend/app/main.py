@@ -26,7 +26,7 @@ from backend.app.routers.auth import router as auth_router
 from backend.app.routers.incidents import router as incidents_router
 from backend.app.routers.routing import router as routing_router, sites_router
 from backend.app.schemas.protocol import (
-    HealthResponse,
+    HealthDiagnosticsResponse,
     HitlDecisionEvent,
     ProtocolErrorEvent,
     RISK_ENGINE_EVENT_ADAPTER,
@@ -93,14 +93,35 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     fastapi_app.include_router(sites_router)
     fastapi_app.include_router(incidents_router)
 
-    @fastapi_app.get("/api/health", response_model=HealthResponse)
-    async def get_health() -> HealthResponse:
-        """Return service health, version, and active LLM provider setting."""
+    @fastapi_app.get("/api/health", response_model=HealthDiagnosticsResponse)
+    async def get_health() -> HealthDiagnosticsResponse:
+        """Return service health, version, and safe secret-free LLM diagnostics."""
         active_settings = app_settings or get_settings()
-        return HealthResponse(
+        provider = active_settings.llm_provider
+        if provider == "gemini":
+            configured_keys = len(active_settings.resolve_gemini_api_keys())
+            models = active_settings.resolve_gemini_models()
+        elif provider == "ollama":
+            configured_keys = 0
+            models = [active_settings.ollama_model]
+        elif provider == "cloud":
+            configured_keys = 1 if active_settings.cloud_api_key.strip() else 0
+            models = (
+                [active_settings.cloud_model.strip()]
+                if active_settings.cloud_model.strip()
+                else []
+            )
+        else:
+            configured_keys = 0
+            models = ["mock-crisis-llm"]
+
+        return HealthDiagnosticsResponse(
             status="ok",
             version=active_settings.app_version,
-            llm_provider=active_settings.llm_provider,
+            llm_provider=provider,
+            llm_configured_keys=configured_keys,
+            llm_models=models,
+            llm_mode_label=active_settings.llm_mode_label,
         )
 
     @fastapi_app.websocket("/ws/incidents/{incident_id}")

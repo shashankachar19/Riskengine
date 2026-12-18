@@ -7,7 +7,14 @@ from typing import Annotated, Any, Literal
 from pydantic import AliasChoices, BeforeValidator, Field
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-LlmProvider = Literal["ollama", "cloud", "mock"]
+LlmProvider = Literal["ollama", "gemini", "cloud", "mock"]
+
+DEFAULT_GEMINI_MODELS: tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemma-4-31b-it",
+)
 
 
 def _split_comma_list(value: Any) -> Any:
@@ -15,6 +22,18 @@ def _split_comma_list(value: Any) -> Any:
     if isinstance(value, str):
         return [item.strip() for item in value.split(",") if item.strip()]
     return value
+
+
+def _dedupe_csv(raw_value: str) -> list[str]:
+    """Split a comma-separated string into unique non-empty values preserving order."""
+    items: list[str] = []
+    seen: set[str] = set()
+    for part in raw_value.split(","):
+        cleaned = part.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            items.append(cleaned)
+    return items
 
 
 CommaSeparatedOrigins = Annotated[
@@ -40,6 +59,26 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 384
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
+
+    # Gemini OpenAI-compatible multi-key / model-waterfall settings
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    gemini_api_keys: str = Field(
+        default="",
+        validation_alias=AliasChoices("gemini_api_keys", "GEMINI_API_KEYS"),
+    )
+    gemini_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("gemini_api_key", "GEMINI_API_KEY"),
+    )
+    gemini_models: str = Field(
+        default=",".join(DEFAULT_GEMINI_MODELS),
+        validation_alias=AliasChoices("gemini_models", "GEMINI_MODELS"),
+    )
+    gemini_max_tokens: int = 1024
+    gemini_timeout_s: float = 20.0
+    gemini_cooldown_s: float = 65.0
+
+    # Generic OpenAI-compatible cloud provider settings
     cloud_api_base_url: str = ""
     cloud_api_key: str = Field(
         default="",
@@ -63,6 +102,30 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 120
     enable_demo_auth: bool = True
     cors_origins: CommaSeparatedOrigins = ["http://localhost:5173"]
+
+    def resolve_gemini_api_keys(self) -> list[str]:
+        """Return unique non-empty Gemini keys (pool first, then single-key fallback)."""
+        keys = _dedupe_csv(self.gemini_api_keys)
+        if keys:
+            return keys
+        single = self.gemini_api_key.strip() or self.cloud_api_key.strip()
+        return [single] if single else []
+
+    def resolve_gemini_models(self) -> list[str]:
+        """Return ordered Gemini model waterfall list."""
+        models = _dedupe_csv(self.gemini_models)
+        return models if models else list(DEFAULT_GEMINI_MODELS)
+
+    @property
+    def llm_mode_label(self) -> str:
+        """Return safe human-readable mode badge for /api/health diagnostics."""
+        mapping = {
+            "ollama": "LOCAL_OLLAMA",
+            "gemini": "GEMINI_API_POOL",
+            "cloud": "CLOUD_API",
+            "mock": "MOCK",
+        }
+        return mapping.get(self.llm_provider, "MOCK")
 
     @property
     def is_postgres(self) -> bool:
