@@ -295,15 +295,15 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     x_w4, z_w4 = polar_to_xz(500.0, -5.02)
     n_west_b4 = builder.add_node(x_w4, -26.0, z_w4, "west_b4")
 
-    x_w5, z_w5 = polar_to_xz(290.0, -6.02)
-    n_west_b5 = builder.add_node(x_w5, -50.0, z_w5, "west_b5")
+    x_w5, z_w5 = polar_to_xz(280.0, -5.65)
+    n_west_b5 = builder.add_node(x_w5, -52.0, z_w5, "west_b5")
 
-    x_sw, z_sw = polar_to_xz(135.0, -6.92)
+    x_sw, z_sw = polar_to_xz(140.0, -6.28)
     n_sump_w = builder.add_node(x_sw, -70.0, z_sw, "sump_w")
 
     n_s4 = builder.add_node(PIT_CENTER_XZ[0], -78.0, PIT_CENTER_XZ[1], "sector_4")
 
-    # --- East Switchback Emergency Ramp (Clockwise E-SE past Sector 1, switchbacks & opposite sump entry) ---
+    # --- East Switchback Emergency Ramp (True zig-zag switchbacks strictly inside East-NE pit face; zero overpass overlap with West Spiral) ---
     x_e1, z_e1 = polar_to_xz(1240.0, 0.42)
     n_east_hairpin1 = builder.add_node(x_e1, 44.0, z_e1, "east_hairpin1")
 
@@ -313,16 +313,16 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     x_e2, z_e2 = polar_to_xz(980.0, -0.42)
     n_east_hairpin2 = builder.add_node(x_e2, 20.0, z_e2, "east_hairpin2")
 
-    x_e2b, z_e2b = polar_to_xz(900.0, -0.62)
+    x_e2b, z_e2b = polar_to_xz(890.0, -0.62)
     n_east_turn2 = builder.add_node(x_e2b, 14.0, z_e2b, "east_turn2")
 
-    x_e3, z_e3 = polar_to_xz(690.0, 0.64)
-    n_east_b3 = builder.add_node(x_e3, -12.0, z_e3, "east_b3")
+    x_e3, z_e3 = polar_to_xz(710.0, 0.56)
+    n_east_b3 = builder.add_node(x_e3, -14.0, z_e3, "east_b3")
 
-    x_e4, z_e4 = polar_to_xz(440.0, 1.82)
-    n_east_b4 = builder.add_node(x_e4, -40.0, z_e4, "east_b4")
+    x_e4, z_e4 = polar_to_xz(490.0, -0.58)
+    n_east_b4 = builder.add_node(x_e4, -44.0, z_e4, "east_b4")
 
-    x_se, z_se = polar_to_xz(175.0, 3.10)
+    x_se, z_se = polar_to_xz(195.0, -0.92)
     n_sump_e = builder.add_node(x_se, -70.0, z_se, "sump_e")
 
     def arc_points(
@@ -479,7 +479,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_west_b4,
         n_west_b5,
-        spiral_bench_curve(500.0, 290.0, -5.02, -6.02, -26.0, -50.0, 20),
+        spiral_bench_curve(500.0, 280.0, -5.02, -5.65, -26.0, -52.0, 20),
         name="West Spiral Haul Ramp",
         highway="haul_road",
         speed_kph=24.0,
@@ -490,7 +490,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_west_b5,
         n_sump_w,
-        spiral_bench_curve(290.0, 135.0, -6.02, -6.92, -50.0, -70.0, 18),
+        spiral_bench_curve(280.0, 140.0, -5.65, -6.28, -52.0, -70.0, 18),
         name="West Spiral Haul Ramp",
         highway="haul_road",
         speed_kph=24.0,
@@ -499,7 +499,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
         chunk_m=145.0,
     )
 
-    # 3. East Switchback Emergency Ramp (Clockwise E-SE past Sector 1, wide switchbacks & opposite sump entry)
+    # 3. East Switchback Emergency Ramp (East-NE wall zig-zag switchbacks past Sector 1, zero overlap with West Spiral)
     builder.add_corridor(
         n_rim_e_portal,
         n_east_hairpin1,
@@ -536,7 +536,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_east_hairpin2,
         n_east_turn2,
-        arc_points(980.0, 900.0, -0.42, -0.62, 20.0, 14.0, 10),
+        arc_points(980.0, 890.0, -0.42, -0.62, 20.0, 14.0, 10),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
@@ -547,7 +547,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_east_turn2,
         n_east_b3,
-        arc_points(900.0, 690.0, -0.62, 0.64, 14.0, -12.0, 26),
+        arc_points(890.0, 710.0, -0.62, 0.56, 14.0, -14.0, 26),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
@@ -558,7 +558,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_east_b3,
         n_east_b4,
-        spiral_bench_curve(690.0, 440.0, 0.64, 1.82, -12.0, -40.0, 22),
+        spiral_bench_curve(710.0, 490.0, 0.56, -0.58, -14.0, -44.0, 24),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
@@ -569,7 +569,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_east_b4,
         n_sump_e,
-        spiral_bench_curve(440.0, 175.0, 1.82, 3.10, -40.0, -70.0, 20),
+        spiral_bench_curve(490.0, 195.0, -0.58, -0.92, -44.0, -70.0, 20),
         name="East Switchback Emergency Ramp",
         highway="haul_road",
         speed_kph=24.0,
@@ -590,7 +590,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
         speed_kph=28.0,
         role="bench",
         half_width_m=18.0,
-        chunk_m=275.0,
+        chunk_m=238.0,
     )
     builder.add_corridor(
         n_b1_s,
@@ -601,7 +601,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
         speed_kph=28.0,
         role="bench",
         half_width_m=18.0,
-        chunk_m=255.0,
+        chunk_m=232.0,
     )
 
     x_b2_s, z_b2_s = polar_to_xz(975.0, 1.65)
@@ -615,7 +615,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
         speed_kph=26.0,
         role="bench",
         half_width_m=18.0,
-        chunk_m=225.0,
+        chunk_m=205.0,
     )
     builder.add_corridor(
         n_b2_s,
@@ -626,14 +626,14 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
         speed_kph=26.0,
         role="bench",
         half_width_m=18.0,
-        chunk_m=235.0,
+        chunk_m=222.0,
     )
 
     # Pit Sump Floor Tangential Entries & Opposite-Side Sump Rim Loop
     builder.add_corridor(
         n_sump_w,
         n_s4,
-        arc_points(135.0, 6.0, -6.92, -7.65, -70.0, -78.0, 14),
+        arc_points(140.0, 6.0, -6.28, -6.85, -70.0, -78.0, 14),
         name="Pit Sump Loop",
         highway="service",
         speed_kph=22.0,
@@ -643,7 +643,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_sump_e,
         n_s4,
-        arc_points(175.0, 6.0, 3.10, 3.85, -70.0, -78.0, 14),
+        arc_points(195.0, 6.0, -0.92, -1.45, -70.0, -78.0, 14),
         name="Pit Sump Loop",
         highway="service",
         speed_kph=22.0,
@@ -653,7 +653,7 @@ def build_mine_graph() -> tuple[PitGraphBuilder, dict[str, tuple[float, float]]]
     builder.add_corridor(
         n_sump_e,
         n_sump_w,
-        arc_points(175.0, 135.0, 3.10, 5.646, -70.0, -70.0, 18),
+        arc_points(195.0, 140.0, -0.92, 0.0, -70.0, -70.0, 14),
         name="Pit Sump Loop",
         highway="service",
         speed_kph=24.0,

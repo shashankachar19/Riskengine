@@ -5,8 +5,11 @@ import {
   buildDashedRouteRibbonMesh,
   buildDaylightSkyDome,
   buildDrapedRouteArc,
+  buildExtrudedHaulRoadNetworkMesh,
   buildHaulRoadBermCurbsMesh,
   buildMedicalHqLandmark,
+  buildMineRoadBoundRouteArc,
+  buildMineRockScreeInstances,
   buildOreCrusherComplex,
   buildOverburdenWasteDumps,
   buildPitBenchEquipmentGroup,
@@ -20,14 +23,19 @@ import {
   disposeObjectTree,
   isRaycastClickWithinThreshold,
   normalizeLoadedGlbAsset,
+  sampleMineRoadSurfaceY,
   sampleTerrainSlopePitch,
   sampleTerrainSurfaceY,
   sampleWorldArcAtDistance,
+  subdivideWorldPolyline,
 } from '../utils/mine3dSceneHelpers';
 import {
   buildMineExternalAccessCorridors,
   sampleMineElevation,
+  sampleMineRoadDeckElevation,
 } from '../utils/mine3dProjection';
+import { mineScenario } from '../scenarios/mineScenario';
+import { MINE_TOPOLOGY_FALLBACK } from '../scenarios/mineTopologyFallback';
 
 describe('Mine3DTwin scene & interaction helpers', () => {
   it('enforces strict 5-color Dune hex palette with zero green/emerald/teal/cyan values', () => {
@@ -300,5 +308,64 @@ describe('Mine3DTwin scene & interaction helpers', () => {
     chevrons.forEach((c) => disposeObjectTree(c));
     disposeObjectTree(dumps);
     disposeObjectTree(grid);
+  });
+
+  it('locks both primary (West Spiral) and alternate (East Switchback) 3D routes strictly inside continuous roadbeds with zero cliff drops', () => {
+    const routes = [
+      { name: 'primary', path: mineScenario.map.primaryRoute.path },
+      { name: 'alternate', path: mineScenario.map.alternateRoute.path },
+    ];
+
+    for (const route of routes) {
+      const arc = buildMineRoadBoundRouteArc(route.path, { yOffset: 0.80 });
+      expect(arc.points.length).toBeGreaterThanOrEqual(150);
+
+      for (let i = 0; i < arc.points.length; i += 1) {
+        const pt = arc.points[i];
+        const deck = sampleMineRoadDeckElevation(pt.x, pt.z);
+        expect(deck.onRoad).toBe(true);
+        expect(deck.distM).toBeLessThanOrEqual(deck.halfWidthM);
+        expect(pt.y).toBeGreaterThan(sampleMineElevation(pt.x, pt.z));
+
+        if (i < arc.points.length - 1) {
+          const next = arc.points[i + 1];
+          const horiz = Math.hypot(next.x - pt.x, next.z - pt.z);
+          const dy = Math.abs(next.y - pt.y);
+          if (horiz > 0.2) {
+            expect(
+              dy / horiz,
+              `${route.name} seg ${i}: horiz=${horiz.toFixed(2)} dy=${dy.toFixed(2)} from (${pt.x.toFixed(1)},${pt.y.toFixed(1)},${pt.z.toFixed(1)}) to (${next.x.toFixed(1)},${next.y.toFixed(1)},${next.z.toFixed(1)})`
+            ).toBeLessThanOrEqual(0.35);
+          }
+        }
+      }
+    }
+  });
+
+  it('builds extruded solid haul roadway embankments and instanced angular rock scree safely', () => {
+    const roadPolys = MINE_TOPOLOGY_FALLBACK.edges.slice(0, 24).map((edge) =>
+      subdivideWorldPolyline(edge.coords, {
+        yOffset: 0,
+        maxSegmentStepM: 12,
+        sampleHeight: (x, z) => sampleMineRoadSurfaceY(x, z),
+      })
+    );
+    const extruded = buildExtrudedHaulRoadNetworkMesh(roadPolys, { anisotropy: 8 });
+    const extMat = extruded.material as THREE.MeshStandardMaterial;
+    expect(extruded.name).toBe('mine-extruded-haul-network');
+    expect(extruded.castShadow).toBe(true);
+    expect(extruded.receiveShadow).toBe(true);
+    expect(extMat.vertexColors).toBe(true);
+    expect(extruded.geometry.attributes.position.count).toBeGreaterThan(100);
+
+    const screeGroup = buildMineRockScreeInstances(undefined, 8);
+    expect(screeGroup.name).toBe('mine-rock-scree-instances');
+    expect(screeGroup.children.length).toBeGreaterThanOrEqual(2);
+    const firstBatch = screeGroup.children[0] as THREE.InstancedMesh;
+    expect(firstBatch.castShadow).toBe(true);
+    expect(firstBatch.count).toBeGreaterThan(100);
+
+    disposeObjectTree(extruded);
+    disposeObjectTree(screeGroup);
   });
 });

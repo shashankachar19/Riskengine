@@ -65,13 +65,13 @@
       <data key="d4">-26.0</data>
     </node>
     <node id="9001011">
-      <data key="d2">76.5465963</data>
-      <data key="d3">15.0810962</data>
-      <data key="d4">-50.0</data>
+      <data key="d2">76.5461821</data>
+      <data key="d3">15.0802919</data>
+      <data key="d4">-52.0</data>
     </node>
     <node id="9001012">
-      <data key="d2">76.5449025</data>
-      <data key="d3">15.0823814</data>
+      <data key="d2">76.5450832</data>
+      <data key="d3">15.0816966</data>
       <data key="d4">-70.0</data>
     </node>
     <node id="9001013">
@@ -95,23 +95,23 @@
       <data key="d4">20.0</data>
     </node>
     <node id="9001017">
-      <data key="d2">76.5517641</data>
-      <data key="d3">15.0861747</data>
+      <data key="d2">76.5516747</data>
+      <data key="d3">15.086125</data>
       <data key="d4">14.0</data>
     </node>
     <node id="9001018">
-      <data key="d2">76.5497684</data>
-      <data key="d3">15.0781911</data>
-      <data key="d4">-12.0</data>
+      <data key="d2">76.5501548</data>
+      <data key="d3">15.0785565</data>
+      <data key="d4">-14.0</data>
     </node>
     <node id="9001019">
-      <data key="d2">76.542565</data>
-      <data key="d3">15.0781638</data>
-      <data key="d4">-40.0</data>
+      <data key="d2">76.5483105</data>
+      <data key="d3">15.0840434</data>
+      <data key="d4">-44.0</data>
     </node>
     <node id="9001020">
-      <data key="d2">76.5419371</data>
-      <data key="d3">15.0816422</data>
+      <data key="d2">76.5449623</data>
+      <data key="d3">15.0829712</data>
       <data key="d4">-70.0</data>
     </node>
     <node id="9001021">
@@ -475,254 +475,254 @@
       <data key="d4">-20.18</data>
     </node>
     <node id="9001093">
-      <data key="d2">76.546415</data>
-      <data key="d3">15.0786801</data>
-      <data key="d4">-34.2</data>
+      <data key="d2">76.5461659</data>
+      <data key="d3">15.0790452</data>
+      <data key="d4">-39.82</data>
     </node>
     <node id="9001094">
-      <data key="d2">76.5469088</data>
-      <data key="d3">15.0799516</data>
-      <data key="d4">-42.93</data>
-    </node>
-    <node id="9001095">
-      <data key="d2">76.545894</data>
-      <data key="d3">15.0820202</data>
-      <data key="d4">-60.29</data>
-    </node>
-    <node id="9001096">
       <data key="d2">76.5591678</data>
       <data key="d3">15.0834813</data>
       <data key="d4">75.33</data>
     </node>
-    <node id="9001097">
+    <node id="9001095">
       <data key="d2">76.5580353</data>
       <data key="d3">15.0819017</data>
       <data key="d4">66.61</data>
     </node>
-    <node id="9001098">
+    <node id="9001096">
       <data key="d2">76.5574253</data>
       <data key="d3">15.0805122</data>
       <data key="d4">59.75</data>
     </node>
-    <node id="9001099">
+    <node id="9001097">
       <data key="d2">76.5567043</data>
       <data key="d3">15.0789502</data>
       <data key="d4">51.98</data>
     </node>
-    <node id="9001100">
+    <node id="9001098">
       <data key="d2">76.5558351</data>
       <data key="d3">15.078883</data>
       <data key="d4">43.0</data>
     </node>
-    <node id="9001101">
+    <node id="9001099">
       <data key="d2">76.5555265</data>
       <data key="d3">15.0792679</data>
       <data key="d4">38.97</data>
     </node>
-    <node id="9001102">
+    <node id="9001100">
       <data key="d2">76.5548985</data>
       <data key="d3">15.0808531</data>
       <data key="d4">33.93</data>
     </node>
-    <node id="9001103">
+    <node id="9001101">
       <data key="d2">76.5544072</data>
       <data key="d3">15.0822388</data>
       <data key="d4">29.57</data>
     </node>
-    <node id="9001104">
+    <node id="9001102">
       <data key="d2">76.5546027</data>
       <data key="d3">15.0839418</data>
       <data key="d4">24.48</data>
     </node>
+    <node id="9001103">
+      <data key="d2">76.5527831</data>
+      <data key="d3">15.0859331</data>
+      <data key="d4">16.52</data>
+    </node>
+    <node id="9001104">
+      <data key="d2">76.5529428</data>
+      <data key="d3">15.0846798</data>
+      <data key="d4">7.7</data>
+    </node>
     <node id="9001105">
-      <data key="d2">76.5528419</data>
-      <data key="d3">15.0859605</data>
-      <data key="d4">16.53</data>
+      <data key="d2">76.5522847</data>
+      <data key="d3">15.0831331</data>
+      <data key="d4">2.3</data>
     </node>
     <node id="9001106">
-      <data key="d2">76.5529776</data>
-      <data key="d3">15.0849747</data>
-      <data key="d4">9.23</data>
+      <data key="d2">76.5514426</data>
+      <data key="d3">15.0816074</data>
+      <data key="d4">-3.24</data>
     </node>
     <node id="9001107">
-      <data key="d2">76.552447</data>
-      <data key="d3">15.0833087</data>
-      <data key="d4">4.25</data>
+      <data key="d2">76.551155</data>
+      <data key="d3">15.0799858</data>
+      <data key="d4">-8.5</data>
     </node>
     <node id="9001108">
-      <data key="d2">76.5517138</data>
-      <data key="d3">15.0822428</data>
-      <data key="d4">0.7</data>
+      <data key="d2">76.5502668</data>
+      <data key="d3">15.0802607</data>
+      <data key="d4">-22.17</data>
     </node>
     <node id="9001109">
-      <data key="d2">76.5513363</data>
-      <data key="d3">15.0807704</data>
-      <data key="d4">-3.55</data>
+      <data key="d2">76.5495646</data>
+      <data key="d3">15.0817455</data>
+      <data key="d4">-29.96</data>
     </node>
     <node id="9001110">
-      <data key="d2">76.5507541</data>
-      <data key="d3">15.0793976</data>
-      <data key="d4">-7.73</data>
+      <data key="d2">76.5494495</data>
+      <data key="d3">15.0832918</data>
+      <data key="d4">-37.41</data>
     </node>
     <node id="9001111">
-      <data key="d2">76.5480253</data>
-      <data key="d3">15.0774008</data>
-      <data key="d4">-19.14</data>
+      <data key="d2">76.5465287</data>
+      <data key="d3">15.0836704</data>
+      <data key="d4">-57.37</data>
     </node>
     <node id="9001112">
-      <data key="d2">76.5466878</data>
-      <data key="d3">15.0774842</data>
-      <data key="d4">-23.93</data>
-    </node>
-    <node id="9001113">
-      <data key="d2">76.5450628</data>
-      <data key="d3">15.0773012</data>
-      <data key="d4">-29.84</data>
-    </node>
-    <node id="9001114">
-      <data key="d2">76.5435287</data>
-      <data key="d3">15.0774</data>
-      <data key="d4">-35.53</data>
-    </node>
-    <node id="9001115">
-      <data key="d2">76.5415612</data>
-      <data key="d3">15.0794084</data>
-      <data key="d4">-51.37</data>
-    </node>
-    <node id="9001116">
-      <data key="d2">76.5411238</data>
-      <data key="d3">15.0806221</data>
-      <data key="d4">-60.53</data>
-    </node>
-    <node id="9001117">
       <data key="d2">76.5401136</data>
       <data key="d3">15.0718984</data>
       <data key="d4">48.0</data>
     </node>
-    <node id="9001118">
-      <data key="d2">76.5541257</data>
-      <data key="d3">15.0746186</data>
-      <data key="d4">44.72</data>
+    <node id="9001113">
+      <data key="d2">76.554494</data>
+      <data key="d3">15.075207</data>
+      <data key="d4">44.57</data>
     </node>
-    <node id="9001119">
-      <data key="d2">76.5522221</data>
-      <data key="d3">15.0734087</data>
-      <data key="d4">45.21</data>
+    <node id="9001114">
+      <data key="d2">76.5529914</data>
+      <data key="d3">15.0736877</data>
+      <data key="d4">45.04</data>
     </node>
-    <node id="9001120">
-      <data key="d2">76.549736</data>
-      <data key="d3">15.0730244</data>
-      <data key="d4">45.75</data>
+    <node id="9001115">
+      <data key="d2">76.5513811</data>
+      <data key="d3">15.0732412</data>
+      <data key="d4">45.39</data>
     </node>
-    <node id="9001121">
+    <node id="9001116">
+      <data key="d2">76.5490047</data>
+      <data key="d3">15.072857</data>
+      <data key="d4">45.91</data>
+    </node>
+    <node id="9001117">
       <data key="d2">76.5470679</data>
       <data key="d3">15.071776</data>
       <data key="d4">46.38</data>
     </node>
-    <node id="9001122">
-      <data key="d2">76.5448417</data>
-      <data key="d3">15.0705594</data>
-      <data key="d4">46.93</data>
+    <node id="9001118">
+      <data key="d2">76.5456515</data>
+      <data key="d3">15.0708542</data>
+      <data key="d4">46.75</data>
     </node>
-    <node id="9001123">
-      <data key="d2">76.5423173</data>
-      <data key="d3">15.0708564</data>
-      <data key="d4">47.48</data>
+    <node id="9001119">
+      <data key="d2">76.5439898</data>
+      <data key="d3">15.0704685</data>
+      <data key="d4">47.11</data>
     </node>
-    <node id="9001124">
+    <node id="9001120">
+      <data key="d2">76.5415459</data>
+      <data key="d3">15.0712051</data>
+      <data key="d4">47.66</data>
+    </node>
+    <node id="9001121">
       <data key="d2">76.5375984</data>
       <data key="d3">15.0730802</data>
       <data key="d4">48.38</data>
     </node>
+    <node id="9001122">
+      <data key="d2">76.5362273</data>
+      <data key="d3">15.0741188</data>
+      <data key="d4">48.62</data>
+    </node>
+    <node id="9001123">
+      <data key="d2">76.5340791</data>
+      <data key="d3">15.0755209</data>
+      <data key="d4">48.97</data>
+    </node>
+    <node id="9001124">
+      <data key="d2">76.5320769</data>
+      <data key="d3">15.0762923</data>
+      <data key="d4">49.26</data>
+    </node>
     <node id="9001125">
-      <data key="d2">76.5355952</data>
-      <data key="d3">15.0746492</data>
-      <data key="d4">48.73</data>
+      <data key="d2">76.5305717</data>
+      <data key="d3">15.077528</data>
+      <data key="d4">49.53</data>
     </node>
     <node id="9001126">
-      <data key="d2">76.5331115</data>
-      <data key="d3">15.0758865</data>
-      <data key="d4">49.11</data>
-    </node>
-    <node id="9001127">
-      <data key="d2">76.5311583</data>
-      <data key="d3">15.0768247</data>
-      <data key="d4">49.41</data>
-    </node>
-    <node id="9001128">
       <data key="d2">76.5305824</data>
       <data key="d3">15.0792393</data>
       <data key="d4">49.78</data>
     </node>
-    <node id="9001129">
+    <node id="9001127">
       <data key="d2">76.5310521</data>
       <data key="d3">15.080858</data>
       <data key="d4">50.02</data>
     </node>
-    <node id="9001130">
+    <node id="9001128">
       <data key="d2">76.5307326</data>
       <data key="d3">15.0831377</data>
       <data key="d4">50.34</data>
     </node>
-    <node id="9001131">
+    <node id="9001129">
       <data key="d2">76.5309342</data>
       <data key="d3">15.0855337</data>
       <data key="d4">50.69</data>
     </node>
+    <node id="9001130">
+      <data key="d2">76.531816</data>
+      <data key="d3">15.0869881</data>
+      <data key="d4">50.92</data>
+    </node>
+    <node id="9001131">
+      <data key="d2">76.5328366</data>
+      <data key="d3">15.0884043</data>
+      <data key="d4">51.16</data>
+    </node>
     <node id="9001132">
-      <data key="d2">76.5323002</data>
-      <data key="d3">15.0877038</data>
-      <data key="d4">51.04</data>
+      <data key="d2">76.5354335</data>
+      <data key="d3">15.0897566</data>
+      <data key="d4">51.57</data>
     </node>
     <node id="9001133">
-      <data key="d2">76.5343836</data>
-      <data key="d3">15.0894931</data>
-      <data key="d4">51.43</data>
-    </node>
-    <node id="9001134">
       <data key="d2">76.5365502</data>
       <data key="d3">15.0898624</data>
       <data key="d4">51.73</data>
     </node>
-    <node id="9001135">
+    <node id="9001134">
       <data key="d2">76.5428427</data>
       <data key="d3">15.0730875</data>
       <data key="d4">21.0</data>
     </node>
-    <node id="9001136">
+    <node id="9001135">
       <data key="d2">76.5537143</data>
       <data key="d3">15.0831264</data>
       <data key="d4">20.12</data>
     </node>
+    <node id="9001136">
+      <data key="d2">76.5532637</data>
+      <data key="d3">15.0818631</data>
+      <data key="d4">20.19</data>
+    </node>
     <node id="9001137">
-      <data key="d2">76.5532749</data>
-      <data key="d3">15.08127</data>
-      <data key="d4">20.22</data>
+      <data key="d2">76.553435</data>
+      <data key="d3">15.0800317</data>
+      <data key="d4">20.29</data>
     </node>
     <node id="9001138">
-      <data key="d2">76.5533858</data>
-      <data key="d3">15.0793988</data>
-      <data key="d4">20.32</data>
+      <data key="d2">76.552944</data>
+      <data key="d3">15.0781769</data>
+      <data key="d4">20.38</data>
     </node>
     <node id="9001139">
-      <data key="d2">76.5526659</data>
-      <data key="d3">15.0775653</data>
-      <data key="d4">20.42</data>
+      <data key="d2">76.5523843</data>
+      <data key="d3">15.0769311</data>
+      <data key="d4">20.45</data>
     </node>
     <node id="9001140">
-      <data key="d2">76.5515553</data>
-      <data key="d3">15.0757297</data>
-      <data key="d4">20.53</data>
+      <data key="d2">76.5508625</data>
+      <data key="d3">15.0753154</data>
+      <data key="d4">20.57</data>
     </node>
     <node id="9001141">
-      <data key="d2">76.5500111</data>
-      <data key="d3">15.0750794</data>
-      <data key="d4">20.61</data>
+      <data key="d2">76.5491176</data>
+      <data key="d3">15.0749576</data>
+      <data key="d4">20.66</data>
     </node>
     <node id="9001142">
-      <data key="d2">76.5482842</data>
-      <data key="d3">15.0748371</data>
-      <data key="d4">20.7</data>
+      <data key="d2">76.5475458</data>
+      <data key="d3">15.0746194</data>
+      <data key="d4">20.74</data>
     </node>
     <node id="9001143">
       <data key="d2">76.5462004</data>
@@ -735,44 +735,44 @@
       <data key="d4">20.91</data>
     </node>
     <node id="9001145">
-      <data key="d2">76.5402505</data>
-      <data key="d3">15.0742487</data>
-      <data key="d4">21.91</data>
+      <data key="d2">76.540864</data>
+      <data key="d3">15.0739851</data>
+      <data key="d4">21.7</data>
     </node>
     <node id="9001146">
-      <data key="d2">76.5385431</data>
-      <data key="d3">15.0751157</data>
-      <data key="d4">22.53</data>
+      <data key="d2">76.5390743</data>
+      <data key="d3">15.0747883</data>
+      <data key="d4">22.33</data>
     </node>
     <node id="9001147">
-      <data key="d2">76.5366461</data>
-      <data key="d3">15.0765414</data>
-      <data key="d4">23.29</data>
+      <data key="d2">76.5376115</data>
+      <data key="d3">15.075863</data>
+      <data key="d4">22.91</data>
     </node>
     <node id="9001148">
-      <data key="d2">76.5346244</data>
-      <data key="d3">15.0773482</data>
-      <data key="d4">23.99</data>
+      <data key="d2">76.5360503</data>
+      <data key="d3">15.0768168</data>
+      <data key="d4">23.5</data>
     </node>
     <node id="9001149">
-      <data key="d2">76.5331655</data>
-      <data key="d3">15.0787069</data>
-      <data key="d4">24.66</data>
+      <data key="d2">76.5339343</data>
+      <data key="d3">15.0776967</data>
+      <data key="d4">24.24</data>
     </node>
     <node id="9001150">
+      <data key="d2">76.5331674</data>
+      <data key="d3">15.0793192</data>
+      <data key="d4">24.86</data>
+    </node>
+    <node id="9001151">
       <data key="d2">76.5336308</data>
       <data key="d3">15.081068</data>
       <data key="d4">25.46</data>
     </node>
-    <node id="9001151">
-      <data key="d2">76.5429175</data>
-      <data key="d3">15.0819548</data>
-      <data key="d4">-74.41</data>
-    </node>
     <node id="9001152">
-      <data key="d2">76.5432226</data>
-      <data key="d3">15.0827977</data>
-      <data key="d4">-70.0</data>
+      <data key="d2">76.5441233</data>
+      <data key="d3">15.0824737</data>
+      <data key="d4">-74.17</data>
     </node>
     <edge source="9001001" target="9001021" id="0">
       <data key="d5">800001</data>
@@ -864,8 +864,8 @@
       <data key="d11">25.805</data>
       <data key="d12">LINESTRING (76.5603547 15.0850096, 76.5606807 15.0857067, 76.5608914 15.0864141, 76.5609277 15.0871040)</data>
     </edge>
-    <edge source="9001004" target="9001096" id="0">
-      <data key="d5">800088</data>
+    <edge source="9001004" target="9001094" id="0">
+      <data key="d5">800086</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -934,8 +934,8 @@
       <data key="d11">27.346</data>
       <data key="d12">LINESTRING (76.5385602 15.0900399, 76.5381275 15.0899158, 76.5376699 15.0898177, 76.5371900 15.0897335, 76.5366953 15.0896485)</data>
     </edge>
-    <edge source="9001007" target="9001134" id="0">
-      <data key="d5">800134</data>
+    <edge source="9001007" target="9001133" id="0">
+      <data key="d5">800133</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -964,8 +964,8 @@
       <data key="d11">27.228</data>
       <data key="d12">LINESTRING (76.5333917 15.0826834, 76.5335641 15.0823338, 76.5337319 15.0819979, 76.5338784 15.0816739, 76.5339919 15.0813581, 76.5340675 15.0810460)</data>
     </edge>
-    <edge source="9001008" target="9001150" id="0">
-      <data key="d5">800151</data>
+    <edge source="9001008" target="9001151" id="0">
+      <data key="d5">800152</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -1009,83 +1009,83 @@
       <data key="d6">West Spiral Haul Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">152.92</data>
+      <data key="d9">162.56</data>
       <data key="d10">24.0</data>
-      <data key="d11">22.937</data>
-      <data key="d12">LINESTRING (76.5452876 15.0778552, 76.5454721 15.0780465, 76.5456536 15.0782107, 76.5458382 15.0783485, 76.5460288 15.0784657, 76.5462234 15.0785722, 76.5464150 15.0786801)</data>
+      <data key="d11">24.385</data>
+      <data key="d12">LINESTRING (76.5452876 15.0778552, 76.5453930 15.0780045, 76.5454922 15.0781461, 76.5455872 15.0782790, 76.5456791 15.0784030, 76.5457688 15.0785189, 76.5458563 15.0786283, 76.5459412 15.0787332, 76.5460224 15.0788360, 76.5460980 15.0789392, 76.5461659 15.0790452)</data>
     </edge>
-    <edge source="9001011" target="9001094" id="0">
+    <edge source="9001011" target="9001093" id="0">
+      <data key="d5">800084</data>
+      <data key="d6">West Spiral Haul Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">143.15</data>
+      <data key="d10">24.0</data>
+      <data key="d11">21.473</data>
+      <data key="d12">LINESTRING (76.5461821 15.0802919, 76.5462175 15.0801750, 76.5462522 15.0800509, 76.5462828 15.0799212, 76.5463056 15.0797883, 76.5463175 15.0796545, 76.5463161 15.0795226, 76.5463000 15.0793946, 76.5462688 15.0792721, 76.5462235 15.0791557, 76.5461659 15.0790452)</data>
+    </edge>
+    <edge source="9001011" target="9001012" id="0">
       <data key="d5">800085</data>
       <data key="d6">West Spiral Haul Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">131.93</data>
+      <data key="d9">203.94</data>
       <data key="d10">24.0</data>
-      <data key="d11">19.789</data>
-      <data key="d12">LINESTRING (76.5465963 15.0810962, 76.5466559 15.0809592, 76.5467063 15.0808157, 76.5467497 15.0806650, 76.5467898 15.0805054, 76.5468299 15.0803344, 76.5468706 15.0801500, 76.5469088 15.0799516)</data>
+      <data key="d11">30.591</data>
+      <data key="d12">LINESTRING (76.5461821 15.0802919, 76.5461663 15.0804010, 76.5461410 15.0805089, 76.5461083 15.0806142, 76.5460696 15.0807160, 76.5460252 15.0808141, 76.5459752 15.0809086, 76.5459190 15.0809993, 76.5458564 15.0810863, 76.5457870 15.0811695, 76.5457111 15.0812485, 76.5456297 15.0813229, 76.5455444 15.0813923, 76.5454573 15.0814562, 76.5453711 15.0815145, 76.5452884 15.0815673, 76.5452114 15.0816148, 76.5450832 15.0816966)</data>
     </edge>
-    <edge source="9001011" target="9001095" id="0">
-      <data key="d5">800086</data>
+    <edge source="9001012" target="9001011" id="0">
+      <data key="d5">800085</data>
       <data key="d6">West Spiral Haul Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">128.03</data>
+      <data key="d9">203.94</data>
       <data key="d10">24.0</data>
-      <data key="d11">19.204</data>
-      <data key="d12">LINESTRING (76.5465963 15.0810962, 76.5465337 15.0812254, 76.5464508 15.0813497, 76.5463555 15.0814666, 76.5462566 15.0815749, 76.5461622 15.0816749, 76.5460780 15.0817677, 76.5460064 15.0818551, 76.5459465 15.0819388, 76.5458940 15.0820202)</data>
-    </edge>
-    <edge source="9001012" target="9001095" id="0">
-      <data key="d5">800087</data>
-      <data key="d6">West Spiral Haul Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">120.88</data>
-      <data key="d10">24.0</data>
-      <data key="d11">18.131</data>
-      <data key="d12">LINESTRING (76.5449025 15.0823814, 76.5450361 15.0823819, 76.5451820 15.0823779, 76.5453319 15.0823648, 76.5454748 15.0823384, 76.5456003 15.0822968, 76.5457023 15.0822409, 76.5457809 15.0821736, 76.5458418 15.0820990, 76.5458940 15.0820202)</data>
+      <data key="d11">30.591</data>
+      <data key="d12">LINESTRING (76.5450832 15.0816966, 76.5452114 15.0816148, 76.5452884 15.0815673, 76.5453711 15.0815145, 76.5454573 15.0814562, 76.5455444 15.0813923, 76.5456297 15.0813229, 76.5457111 15.0812485, 76.5457870 15.0811695, 76.5458564 15.0810863, 76.5459190 15.0809993, 76.5459752 15.0809086, 76.5460252 15.0808141, 76.5460696 15.0807160, 76.5461083 15.0806142, 76.5461410 15.0805089, 76.5461663 15.0804010, 76.5461821 15.0802919)</data>
     </edge>
     <edge source="9001012" target="9001013" id="0">
-      <data key="d5">800152</data>
+      <data key="d5">800153</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">158.62</data>
+      <data key="d9">153.13</data>
       <data key="d10">22.0</data>
-      <data key="d11">25.956</data>
-      <data key="d12">LINESTRING (76.5449025 15.0823814, 76.5447550 15.0823642, 76.5446229 15.0823438, 76.5445051 15.0823214, 76.5443989 15.0822966, 76.5443013 15.0822678, 76.5442100 15.0822335, 76.5441240 15.0821923, 76.5440435 15.0821435, 76.5439695 15.0820878, 76.5439034 15.0820266, 76.5438464 15.0819613, 76.5437989 15.0818932, 76.5437612 15.0818226, 76.5437200 15.0817000)</data>
+      <data key="d11">25.058</data>
+      <data key="d12">LINESTRING (76.5450832 15.0816966, 76.5449934 15.0817373, 76.5449085 15.0817726, 76.5448274 15.0818031, 76.5447482 15.0818290, 76.5446686 15.0818501, 76.5445860 15.0818659, 76.5444982 15.0818756, 76.5444039 15.0818781, 76.5443027 15.0818726, 76.5441962 15.0818586, 76.5440871 15.0818363, 76.5439787 15.0818063, 76.5438746 15.0817699, 76.5437200 15.0817000)</data>
     </edge>
-    <edge source="9001012" target="9001152" id="0">
+    <edge source="9001012" target="9001020" id="0">
       <data key="d5">800156</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">205.1</data>
+      <data key="d9">176.17</data>
       <data key="d10">24.0</data>
-      <data key="d11">30.765</data>
-      <data key="d12">LINESTRING (76.5449025 15.0823814, 76.5447396 15.0824838, 76.5446083 15.0826091, 76.5444581 15.0827299, 76.5442714 15.0828148, 76.5440719 15.0828903, 76.5438590 15.0829717, 76.5436262 15.0829924, 76.5434096 15.0829060, 76.5432226 15.0827977)</data>
+      <data key="d11">26.426</data>
+      <data key="d12">LINESTRING (76.5450832 15.0816966, 76.5451315 15.0817724, 76.5451979 15.0818522, 76.5452802 15.0819428, 76.5453682 15.0820456, 76.5454430 15.0821577, 76.5454832 15.0822716, 76.5454751 15.0823776, 76.5454221 15.0824695, 76.5453413 15.0825484, 76.5452524 15.0826212, 76.5451690 15.0826959, 76.5450956 15.0827786, 76.5450292 15.0828713, 76.5449623 15.0829712)</data>
     </edge>
     <edge source="9001013" target="9001012" id="0">
-      <data key="d5">800152</data>
+      <data key="d5">800153</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">158.62</data>
+      <data key="d9">153.13</data>
       <data key="d10">22.0</data>
-      <data key="d11">25.956</data>
-      <data key="d12">LINESTRING (76.5437200 15.0817000, 76.5437612 15.0818226, 76.5437989 15.0818932, 76.5438464 15.0819613, 76.5439034 15.0820266, 76.5439695 15.0820878, 76.5440435 15.0821435, 76.5441240 15.0821923, 76.5442100 15.0822335, 76.5443013 15.0822678, 76.5443989 15.0822966, 76.5445051 15.0823214, 76.5446229 15.0823438, 76.5447550 15.0823642, 76.5449025 15.0823814)</data>
+      <data key="d11">25.058</data>
+      <data key="d12">LINESTRING (76.5437200 15.0817000, 76.5438746 15.0817699, 76.5439787 15.0818063, 76.5440871 15.0818363, 76.5441962 15.0818586, 76.5443027 15.0818726, 76.5444039 15.0818781, 76.5444982 15.0818756, 76.5445860 15.0818659, 76.5446686 15.0818501, 76.5447482 15.0818290, 76.5448274 15.0818031, 76.5449085 15.0817726, 76.5449934 15.0817373, 76.5450832 15.0816966)</data>
     </edge>
-    <edge source="9001013" target="9001151" id="0">
-      <data key="d5">800154</data>
+    <edge source="9001013" target="9001152" id="0">
+      <data key="d5">800155</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">91.97</data>
+      <data key="d9">97.95</data>
       <data key="d10">22.0</data>
-      <data key="d11">15.049</data>
-      <data key="d12">LINESTRING (76.5437200 15.0817000, 76.5435598 15.0817958, 76.5434436 15.0818477, 76.5433211 15.0818896, 76.5431922 15.0819215, 76.5430572 15.0819435, 76.5429175 15.0819548)</data>
+      <data key="d11">16.028</data>
+      <data key="d12">LINESTRING (76.5437200 15.0817000, 76.5437535 15.0818631, 76.5437895 15.0819720, 76.5438357 15.0820777, 76.5438922 15.0821805, 76.5439589 15.0822809, 76.5440359 15.0823787, 76.5441233 15.0824737)</data>
     </edge>
-    <edge source="9001014" target="9001099" id="0">
-      <data key="d5">800092</data>
+    <edge source="9001014" target="9001097" id="0">
+      <data key="d5">800090</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -1094,8 +1094,8 @@
       <data key="d11">28.162</data>
       <data key="d12">LINESTRING (76.5555707 15.0775764, 76.5557706 15.0777938, 76.5559712 15.0780144, 76.5561685 15.0782395, 76.5563586 15.0784701, 76.5565381 15.0787070, 76.5567043 15.0789502)</data>
     </edge>
-    <edge source="9001014" target="9001100" id="0">
-      <data key="d5">800093</data>
+    <edge source="9001014" target="9001098" id="0">
+      <data key="d5">800091</data>
       <data key="d6">Sector 1 Active Bench Access</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -1104,8 +1104,8 @@
       <data key="d11">22.26</data>
       <data key="d12">LINESTRING (76.5555707 15.0775764, 76.5556355 15.0777928, 76.5556944 15.0780094, 76.5557455 15.0782265, 76.5557869 15.0784444, 76.5558172 15.0786633, 76.5558351 15.0788830)</data>
     </edge>
-    <edge source="9001014" target="9001101" id="0">
-      <data key="d5">800095</data>
+    <edge source="9001014" target="9001099" id="0">
+      <data key="d5">800093</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -1114,18 +1114,18 @@
       <data key="d11">28.352</data>
       <data key="d12">LINESTRING (76.5555707 15.0775764, 76.5556047 15.0779184, 76.5556222 15.0782580, 76.5556177 15.0785961, 76.5555866 15.0789330, 76.5555265 15.0792679)</data>
     </edge>
-    <edge source="9001014" target="9001118" id="0">
-      <data key="d5">800116</data>
+    <edge source="9001014" target="9001113" id="0">
+      <data key="d5">800111</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">364.18</data>
+      <data key="d9">287.73</data>
       <data key="d10">28.0</data>
-      <data key="d11">46.823</data>
-      <data key="d12">LINESTRING (76.5555707 15.0775764, 76.5553115 15.0770026, 76.5550494 15.0764184, 76.5547860 15.0758168, 76.5544940 15.0752070, 76.5541257 15.0746186)</data>
+      <data key="d11">36.994</data>
+      <data key="d12">LINESTRING (76.5555707 15.0775764, 76.5553115 15.0770026, 76.5550494 15.0764184, 76.5547860 15.0758168, 76.5544940 15.0752070)</data>
     </edge>
-    <edge source="9001015" target="9001100" id="0">
-      <data key="d5">800094</data>
+    <edge source="9001015" target="9001098" id="0">
+      <data key="d5">800092</data>
       <data key="d6">Sector 1 Active Bench Access</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -1134,8 +1134,8 @@
       <data key="d11">22.112</data>
       <data key="d12">LINESTRING (76.5556829 15.0801957, 76.5557340 15.0799804, 76.5557771 15.0797630, 76.5558102 15.0795439, 76.5558314 15.0793238, 76.5558399 15.0791033, 76.5558351 15.0788830)</data>
     </edge>
-    <edge source="9001016" target="9001104" id="0">
-      <data key="d5">800099</data>
+    <edge source="9001016" target="9001102" id="0">
+      <data key="d5">800097</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -1144,18 +1144,18 @@
       <data key="d11">25.233</data>
       <data key="d12">LINESTRING (76.5542020 15.0853474, 76.5544053 15.0851000, 76.5545400 15.0848290, 76.5546104 15.0845411, 76.5546266 15.0842431, 76.5546027 15.0839418)</data>
     </edge>
-    <edge source="9001016" target="9001105" id="0">
-      <data key="d5">800100</data>
+    <edge source="9001016" target="9001103" id="0">
+      <data key="d5">800098</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">162.44</data>
+      <data key="d9">166.89</data>
       <data key="d10">24.0</data>
-      <data key="d11">24.366</data>
-      <data key="d12">LINESTRING (76.5542020 15.0853474, 76.5540233 15.0854795, 76.5538212 15.0855995, 76.5535985 15.0857073, 76.5533586 15.0858029, 76.5531051 15.0858870, 76.5528419 15.0859605)</data>
+      <data key="d11">25.034</data>
+      <data key="d12">LINESTRING (76.5542020 15.0853474, 76.5540127 15.0854756, 76.5538002 15.0855915, 76.5535675 15.0856947, 76.5533179 15.0857856, 76.5530551 15.0858647, 76.5527831 15.0859331)</data>
     </edge>
-    <edge source="9001016" target="9001136" id="0">
-      <data key="d5">800135</data>
+    <edge source="9001016" target="9001135" id="0">
+      <data key="d5">800134</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -1164,95 +1164,95 @@
       <data key="d11">36.054</data>
       <data key="d12">LINESTRING (76.5542020 15.0853474, 76.5543117 15.0846229, 76.5540801 15.0838541, 76.5537143 15.0831264)</data>
     </edge>
-    <edge source="9001017" target="9001105" id="0">
-      <data key="d5">800101</data>
+    <edge source="9001017" target="9001103" id="0">
+      <data key="d5">800099</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">118.18</data>
+      <data key="d9">120.94</data>
       <data key="d10">24.0</data>
-      <data key="d11">17.728</data>
-      <data key="d12">LINESTRING (76.5517641 15.0861747, 76.5520309 15.0861303, 76.5523014 15.0860808, 76.5525728 15.0860247, 76.5528419 15.0859605)</data>
+      <data key="d11">18.141</data>
+      <data key="d12">LINESTRING (76.5516747 15.0861250, 76.5519486 15.0860864, 76.5522265 15.0860426, 76.5525057 15.0859919, 76.5527831 15.0859331)</data>
     </edge>
-    <edge source="9001017" target="9001106" id="0">
-      <data key="d5">800102</data>
+    <edge source="9001017" target="9001104" id="0">
+      <data key="d5">800100</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">190.79</data>
+      <data key="d9">219.9</data>
       <data key="d10">24.0</data>
-      <data key="d11">28.619</data>
-      <data key="d12">LINESTRING (76.5517641 15.0861747, 76.5521565 15.0859278, 76.5525184 15.0856533, 76.5528056 15.0853373, 76.5529776 15.0849747)</data>
+      <data key="d11">32.985</data>
+      <data key="d12">LINESTRING (76.5516747 15.0861250, 76.5520439 15.0858996, 76.5523893 15.0856509, 76.5526755 15.0853670, 76.5528677 15.0850422, 76.5529428 15.0846798)</data>
     </edge>
-    <edge source="9001018" target="9001110" id="0">
-      <data key="d5">800107</data>
+    <edge source="9001018" target="9001107" id="0">
+      <data key="d5">800104</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">170.88</data>
+      <data key="d9">192.28</data>
       <data key="d10">24.0</data>
-      <data key="d11">25.632</data>
-      <data key="d12">LINESTRING (76.5497684 15.0781911, 76.5499681 15.0784294, 76.5501621 15.0786700, 76.5503584 15.0789103, 76.5505577 15.0791516, 76.5507541 15.0793976)</data>
+      <data key="d11">28.842</data>
+      <data key="d12">LINESTRING (76.5501548 15.0785565, 76.5503325 15.0787867, 76.5505132 15.0790164, 76.5506944 15.0792480, 76.5508686 15.0794852, 76.5510255 15.0797306, 76.5511550 15.0799858)</data>
     </edge>
-    <edge source="9001018" target="9001111" id="0">
+    <edge source="9001018" target="9001108" id="0">
+      <data key="d5">800105</data>
+      <data key="d6">East Switchback Emergency Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">191.14</data>
+      <data key="d10">24.0</data>
+      <data key="d11">28.671</data>
+      <data key="d12">LINESTRING (76.5501548 15.0785565, 76.5502101 15.0788547, 76.5502584 15.0791440, 76.5502967 15.0794269, 76.5503171 15.0797062, 76.5503097 15.0799842, 76.5502668 15.0802607)</data>
+    </edge>
+    <edge source="9001019" target="9001110" id="0">
       <data key="d5">800108</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">214.23</data>
+      <data key="d9">154.18</data>
       <data key="d10">24.0</data>
-      <data key="d11">32.135</data>
-      <data key="d12">LINESTRING (76.5497684 15.0781911, 76.5495275 15.0779375, 76.5492373 15.0777169, 76.5488861 15.0775477, 76.5484763 15.0774424, 76.5480253 15.0774008)</data>
+      <data key="d11">23.126</data>
+      <data key="d12">LINESTRING (76.5483105 15.0840434, 76.5486208 15.0839503, 76.5489122 15.0838320, 76.5491589 15.0836822, 76.5493405 15.0835002, 76.5494495 15.0832918)</data>
     </edge>
-    <edge source="9001019" target="9001114" id="0">
-      <data key="d5">800112</data>
+    <edge source="9001019" target="9001111" id="0">
+      <data key="d5">800109</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">134.07</data>
+      <data key="d9">196.35</data>
       <data key="d10">24.0</data>
-      <data key="d11">20.111</data>
-      <data key="d12">LINESTRING (76.5425650 15.0781638, 76.5427746 15.0779814, 76.5430017 15.0777832, 76.5432522 15.0775823, 76.5435287 15.0774000)</data>
+      <data key="d11">29.453</data>
+      <data key="d12">LINESTRING (76.5483105 15.0840434, 76.5481178 15.0840293, 76.5479191 15.0840063, 76.5477168 15.0839754, 76.5475131 15.0839375, 76.5473098 15.0838934, 76.5471085 15.0838438, 76.5469105 15.0837897, 76.5467169 15.0837316, 76.5465287 15.0836704)</data>
     </edge>
-    <edge source="9001019" target="9001115" id="0">
-      <data key="d5">800113</data>
+    <edge source="9001020" target="9001111" id="0">
+      <data key="d5">800110</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">178.01</data>
+      <data key="d9">185.54</data>
       <data key="d10">24.0</data>
-      <data key="d11">26.701</data>
-      <data key="d12">LINESTRING (76.5425650 15.0781638, 76.5423329 15.0783628, 76.5421212 15.0785555, 76.5419331 15.0787517, 76.5417750 15.0789599, 76.5416517 15.0791812, 76.5415612 15.0794084)</data>
-    </edge>
-    <edge source="9001020" target="9001116" id="0">
-      <data key="d5">800115</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">148.19</data>
-      <data key="d10">24.0</data>
-      <data key="d11">22.229</data>
-      <data key="d12">LINESTRING (76.5419371 15.0816422, 76.5418237 15.0815434, 76.5416803 15.0814279, 76.5415163 15.0812914, 76.5413521 15.0811341, 76.5412170 15.0809623, 76.5411376 15.0807879, 76.5411238 15.0806221)</data>
-    </edge>
-    <edge source="9001020" target="9001151" id="0">
-      <data key="d5">800153</data>
-      <data key="d6">Pit Sump Loop</data>
-      <data key="d7">service</data>
-      <data key="d8">False</data>
-      <data key="d9">113.17</data>
-      <data key="d10">22.0</data>
-      <data key="d11">18.519</data>
-      <data key="d12">LINESTRING (76.5419371 15.0816422, 76.5420549 15.0817155, 76.5421646 15.0817796, 76.5422729 15.0818350, 76.5423856 15.0818814, 76.5425071 15.0819176, 76.5426380 15.0819423, 76.5427763 15.0819547, 76.5429175 15.0819548)</data>
+      <data key="d11">27.83</data>
+      <data key="d12">LINESTRING (76.5449623 15.0829712, 76.5450596 15.0830235, 76.5451669 15.0830806, 76.5452839 15.0831414, 76.5454102 15.0832052, 76.5455455 15.0832710, 76.5456897 15.0833382, 76.5458422 15.0834060, 76.5460028 15.0834738, 76.5461711 15.0835408, 76.5463465 15.0836066, 76.5465287 15.0836704)</data>
     </edge>
     <edge source="9001020" target="9001152" id="0">
-      <data key="d5">800155</data>
+      <data key="d5">800154</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">223.37</data>
+      <data key="d9">106.79</data>
+      <data key="d10">22.0</data>
+      <data key="d11">17.475</data>
+      <data key="d12">LINESTRING (76.5449623 15.0829712, 76.5448242 15.0829233, 76.5446913 15.0828676, 76.5445635 15.0828034, 76.5444418 15.0827310, 76.5443270 15.0826511, 76.5442205 15.0825649, 76.5441233 15.0824737)</data>
+    </edge>
+    <edge source="9001020" target="9001012" id="0">
+      <data key="d5">800156</data>
+      <data key="d6">Pit Sump Loop</data>
+      <data key="d7">service</data>
+      <data key="d8">False</data>
+      <data key="d9">176.17</data>
       <data key="d10">24.0</data>
-      <data key="d11">33.505</data>
-      <data key="d12">LINESTRING (76.5419371 15.0816422, 76.5419258 15.0818401, 76.5419155 15.0820460, 76.5419946 15.0822413, 76.5421304 15.0824161, 76.5422781 15.0825821, 76.5424817 15.0827076, 76.5427561 15.0827469, 76.5430175 15.0827492, 76.5432226 15.0827977)</data>
+      <data key="d11">26.426</data>
+      <data key="d12">LINESTRING (76.5449623 15.0829712, 76.5450292 15.0828713, 76.5450956 15.0827786, 76.5451690 15.0826959, 76.5452524 15.0826212, 76.5453413 15.0825484, 76.5454221 15.0824695, 76.5454751 15.0823776, 76.5454832 15.0822716, 76.5454430 15.0821577, 76.5453682 15.0820456, 76.5452802 15.0819428, 76.5451979 15.0818522, 76.5451315 15.0817724, 76.5450832 15.0816966)</data>
     </edge>
     <edge source="9001021" target="9001001" id="0">
       <data key="d5">800001</data>
@@ -2699,63 +2699,23 @@
       <data key="d6">West Spiral Haul Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">152.92</data>
+      <data key="d9">162.56</data>
       <data key="d10">24.0</data>
-      <data key="d11">22.937</data>
-      <data key="d12">LINESTRING (76.5464150 15.0786801, 76.5462234 15.0785722, 76.5460288 15.0784657, 76.5458382 15.0783485, 76.5456536 15.0782107, 76.5454721 15.0780465, 76.5452876 15.0778552)</data>
+      <data key="d11">24.385</data>
+      <data key="d12">LINESTRING (76.5461659 15.0790452, 76.5460980 15.0789392, 76.5460224 15.0788360, 76.5459412 15.0787332, 76.5458563 15.0786283, 76.5457688 15.0785189, 76.5456791 15.0784030, 76.5455872 15.0782790, 76.5454922 15.0781461, 76.5453930 15.0780045, 76.5452876 15.0778552)</data>
     </edge>
-    <edge source="9001093" target="9001094" id="0">
+    <edge source="9001093" target="9001011" id="0">
       <data key="d5">800084</data>
       <data key="d6">West Spiral Haul Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">162.75</data>
+      <data key="d9">143.15</data>
       <data key="d10">24.0</data>
-      <data key="d11">24.413</data>
-      <data key="d12">LINESTRING (76.5464150 15.0786801, 76.5465923 15.0788020, 76.5467421 15.0789471, 76.5468529 15.0791193, 76.5469196 15.0793153, 76.5469447 15.0795264, 76.5469372 15.0797417, 76.5469088 15.0799516)</data>
+      <data key="d11">21.473</data>
+      <data key="d12">LINESTRING (76.5461659 15.0790452, 76.5462235 15.0791557, 76.5462688 15.0792721, 76.5463000 15.0793946, 76.5463161 15.0795226, 76.5463175 15.0796545, 76.5463056 15.0797883, 76.5462828 15.0799212, 76.5462522 15.0800509, 76.5462175 15.0801750, 76.5461821 15.0802919)</data>
     </edge>
-    <edge source="9001094" target="9001093" id="0">
-      <data key="d5">800084</data>
-      <data key="d6">West Spiral Haul Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">162.75</data>
-      <data key="d10">24.0</data>
-      <data key="d11">24.413</data>
-      <data key="d12">LINESTRING (76.5469088 15.0799516, 76.5469372 15.0797417, 76.5469447 15.0795264, 76.5469196 15.0793153, 76.5468529 15.0791193, 76.5467421 15.0789471, 76.5465923 15.0788020, 76.5464150 15.0786801)</data>
-    </edge>
-    <edge source="9001094" target="9001011" id="0">
-      <data key="d5">800085</data>
-      <data key="d6">West Spiral Haul Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">131.93</data>
-      <data key="d10">24.0</data>
-      <data key="d11">19.789</data>
-      <data key="d12">LINESTRING (76.5469088 15.0799516, 76.5468706 15.0801500, 76.5468299 15.0803344, 76.5467898 15.0805054, 76.5467497 15.0806650, 76.5467063 15.0808157, 76.5466559 15.0809592, 76.5465963 15.0810962)</data>
-    </edge>
-    <edge source="9001095" target="9001011" id="0">
+    <edge source="9001094" target="9001004" id="0">
       <data key="d5">800086</data>
-      <data key="d6">West Spiral Haul Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">128.03</data>
-      <data key="d10">24.0</data>
-      <data key="d11">19.204</data>
-      <data key="d12">LINESTRING (76.5458940 15.0820202, 76.5459465 15.0819388, 76.5460064 15.0818551, 76.5460780 15.0817677, 76.5461622 15.0816749, 76.5462566 15.0815749, 76.5463555 15.0814666, 76.5464508 15.0813497, 76.5465337 15.0812254, 76.5465963 15.0810962)</data>
-    </edge>
-    <edge source="9001095" target="9001012" id="0">
-      <data key="d5">800087</data>
-      <data key="d6">West Spiral Haul Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">120.88</data>
-      <data key="d10">24.0</data>
-      <data key="d11">18.131</data>
-      <data key="d12">LINESTRING (76.5458940 15.0820202, 76.5458418 15.0820990, 76.5457809 15.0821736, 76.5457023 15.0822409, 76.5456003 15.0822968, 76.5454748 15.0823384, 76.5453319 15.0823648, 76.5451820 15.0823779, 76.5450361 15.0823819, 76.5449025 15.0823814)</data>
-    </edge>
-    <edge source="9001096" target="9001004" id="0">
-      <data key="d5">800088</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2764,8 +2724,8 @@
       <data key="d11">30.595</data>
       <data key="d12">LINESTRING (76.5591678 15.0834813, 76.5594591 15.0838392, 76.5597606 15.0842136, 76.5600629 15.0846042, 76.5603547 15.0850096)</data>
     </edge>
-    <edge source="9001096" target="9001097" id="0">
-      <data key="d5">800089</data>
+    <edge source="9001094" target="9001095" id="0">
+      <data key="d5">800087</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2774,8 +2734,8 @@
       <data key="d11">30.796</data>
       <data key="d12">LINESTRING (76.5591678 15.0834813, 76.5588935 15.0831395, 76.5586413 15.0828124, 76.5584137 15.0824983, 76.5582120 15.0821954, 76.5580353 15.0819017)</data>
     </edge>
-    <edge source="9001097" target="9001096" id="0">
-      <data key="d5">800089</data>
+    <edge source="9001095" target="9001094" id="0">
+      <data key="d5">800087</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2784,8 +2744,8 @@
       <data key="d11">30.796</data>
       <data key="d12">LINESTRING (76.5580353 15.0819017, 76.5582120 15.0821954, 76.5584137 15.0824983, 76.5586413 15.0828124, 76.5588935 15.0831395, 76.5591678 15.0834813)</data>
     </edge>
-    <edge source="9001097" target="9001098" id="0">
-      <data key="d5">800090</data>
+    <edge source="9001095" target="9001096" id="0">
+      <data key="d5">800088</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2794,8 +2754,8 @@
       <data key="d11">24.195</data>
       <data key="d12">LINESTRING (76.5580353 15.0819017, 76.5578818 15.0816151, 76.5577483 15.0813341, 76.5576310 15.0810572, 76.5575250 15.0807835, 76.5574253 15.0805122)</data>
     </edge>
-    <edge source="9001098" target="9001097" id="0">
-      <data key="d5">800090</data>
+    <edge source="9001096" target="9001095" id="0">
+      <data key="d5">800088</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2804,8 +2764,8 @@
       <data key="d11">24.195</data>
       <data key="d12">LINESTRING (76.5574253 15.0805122, 76.5575250 15.0807835, 76.5576310 15.0810572, 76.5577483 15.0813341, 76.5578818 15.0816151, 76.5580353 15.0819017)</data>
     </edge>
-    <edge source="9001098" target="9001099" id="0">
-      <data key="d5">800091</data>
+    <edge source="9001096" target="9001097" id="0">
+      <data key="d5">800089</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2814,8 +2774,8 @@
       <data key="d11">27.445</data>
       <data key="d12">LINESTRING (76.5574253 15.0805122, 76.5573268 15.0802433, 76.5572245 15.0799770, 76.5571140 15.0797137, 76.5569919 15.0794542, 76.5568556 15.0791995, 76.5567043 15.0789502)</data>
     </edge>
-    <edge source="9001099" target="9001098" id="0">
-      <data key="d5">800091</data>
+    <edge source="9001097" target="9001096" id="0">
+      <data key="d5">800089</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2824,8 +2784,8 @@
       <data key="d11">27.445</data>
       <data key="d12">LINESTRING (76.5567043 15.0789502, 76.5568556 15.0791995, 76.5569919 15.0794542, 76.5571140 15.0797137, 76.5572245 15.0799770, 76.5573268 15.0802433, 76.5574253 15.0805122)</data>
     </edge>
-    <edge source="9001099" target="9001014" id="0">
-      <data key="d5">800092</data>
+    <edge source="9001097" target="9001014" id="0">
+      <data key="d5">800090</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2834,8 +2794,8 @@
       <data key="d11">28.162</data>
       <data key="d12">LINESTRING (76.5567043 15.0789502, 76.5565381 15.0787070, 76.5563586 15.0784701, 76.5561685 15.0782395, 76.5559712 15.0780144, 76.5557706 15.0777938, 76.5555707 15.0775764)</data>
     </edge>
-    <edge source="9001100" target="9001014" id="0">
-      <data key="d5">800093</data>
+    <edge source="9001098" target="9001014" id="0">
+      <data key="d5">800091</data>
       <data key="d6">Sector 1 Active Bench Access</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -2844,8 +2804,8 @@
       <data key="d11">22.26</data>
       <data key="d12">LINESTRING (76.5558351 15.0788830, 76.5558172 15.0786633, 76.5557869 15.0784444, 76.5557455 15.0782265, 76.5556944 15.0780094, 76.5556355 15.0777928, 76.5555707 15.0775764)</data>
     </edge>
-    <edge source="9001100" target="9001015" id="0">
-      <data key="d5">800094</data>
+    <edge source="9001098" target="9001015" id="0">
+      <data key="d5">800092</data>
       <data key="d6">Sector 1 Active Bench Access</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -2854,8 +2814,8 @@
       <data key="d11">22.112</data>
       <data key="d12">LINESTRING (76.5558351 15.0788830, 76.5558399 15.0791033, 76.5558314 15.0793238, 76.5558102 15.0795439, 76.5557771 15.0797630, 76.5557340 15.0799804, 76.5556829 15.0801957)</data>
     </edge>
-    <edge source="9001101" target="9001014" id="0">
-      <data key="d5">800095</data>
+    <edge source="9001099" target="9001014" id="0">
+      <data key="d5">800093</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2864,8 +2824,8 @@
       <data key="d11">28.352</data>
       <data key="d12">LINESTRING (76.5555265 15.0792679, 76.5555866 15.0789330, 76.5556177 15.0785961, 76.5556222 15.0782580, 76.5556047 15.0779184, 76.5555707 15.0775764)</data>
     </edge>
-    <edge source="9001101" target="9001102" id="0">
-      <data key="d5">800096</data>
+    <edge source="9001099" target="9001100" id="0">
+      <data key="d5">800094</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2874,8 +2834,8 @@
       <data key="d11">28.376</data>
       <data key="d12">LINESTRING (76.5555265 15.0792679, 76.5554379 15.0795992, 76.5553239 15.0799250, 76.5551906 15.0802435, 76.5550457 15.0805532, 76.5548985 15.0808531)</data>
     </edge>
-    <edge source="9001102" target="9001101" id="0">
-      <data key="d5">800096</data>
+    <edge source="9001100" target="9001099" id="0">
+      <data key="d5">800094</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2884,8 +2844,8 @@
       <data key="d11">28.376</data>
       <data key="d12">LINESTRING (76.5548985 15.0808531, 76.5550457 15.0805532, 76.5551906 15.0802435, 76.5553239 15.0799250, 76.5554379 15.0795992, 76.5555265 15.0792679)</data>
     </edge>
-    <edge source="9001102" target="9001103" id="0">
-      <data key="d5">800097</data>
+    <edge source="9001100" target="9001101" id="0">
+      <data key="d5">800095</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2894,8 +2854,8 @@
       <data key="d11">24.549</data>
       <data key="d12">LINESTRING (76.5548985 15.0808531, 76.5547578 15.0811435, 76.5546323 15.0814252, 76.5545290 15.0817000, 76.5544529 15.0819703, 76.5544072 15.0822388)</data>
     </edge>
-    <edge source="9001103" target="9001102" id="0">
-      <data key="d5">800097</data>
+    <edge source="9001101" target="9001100" id="0">
+      <data key="d5">800095</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2904,8 +2864,8 @@
       <data key="d11">24.549</data>
       <data key="d12">LINESTRING (76.5544072 15.0822388, 76.5544529 15.0819703, 76.5545290 15.0817000, 76.5546323 15.0814252, 76.5547578 15.0811435, 76.5548985 15.0808531)</data>
     </edge>
-    <edge source="9001103" target="9001104" id="0">
-      <data key="d5">800098</data>
+    <edge source="9001101" target="9001102" id="0">
+      <data key="d5">800096</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2914,8 +2874,8 @@
       <data key="d11">28.679</data>
       <data key="d12">LINESTRING (76.5544072 15.0822388, 76.5543923 15.0825085, 76.5544061 15.0827821, 76.5544436 15.0830616, 76.5544966 15.0833484, 76.5545542 15.0836424, 76.5546027 15.0839418)</data>
     </edge>
-    <edge source="9001104" target="9001103" id="0">
-      <data key="d5">800098</data>
+    <edge source="9001102" target="9001101" id="0">
+      <data key="d5">800096</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2924,8 +2884,8 @@
       <data key="d11">28.679</data>
       <data key="d12">LINESTRING (76.5546027 15.0839418, 76.5545542 15.0836424, 76.5544966 15.0833484, 76.5544436 15.0830616, 76.5544061 15.0827821, 76.5543923 15.0825085, 76.5544072 15.0822388)</data>
     </edge>
-    <edge source="9001104" target="9001016" id="0">
-      <data key="d5">800099</data>
+    <edge source="9001102" target="9001016" id="0">
+      <data key="d5">800097</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
@@ -2934,258 +2894,198 @@
       <data key="d11">25.233</data>
       <data key="d12">LINESTRING (76.5546027 15.0839418, 76.5546266 15.0842431, 76.5546104 15.0845411, 76.5545400 15.0848290, 76.5544053 15.0851000, 76.5542020 15.0853474)</data>
     </edge>
-    <edge source="9001105" target="9001016" id="0">
+    <edge source="9001103" target="9001016" id="0">
+      <data key="d5">800098</data>
+      <data key="d6">East Switchback Emergency Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">166.89</data>
+      <data key="d10">24.0</data>
+      <data key="d11">25.034</data>
+      <data key="d12">LINESTRING (76.5527831 15.0859331, 76.5530551 15.0858647, 76.5533179 15.0857856, 76.5535675 15.0856947, 76.5538002 15.0855915, 76.5540127 15.0854756, 76.5542020 15.0853474)</data>
+    </edge>
+    <edge source="9001103" target="9001017" id="0">
+      <data key="d5">800099</data>
+      <data key="d6">East Switchback Emergency Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">120.94</data>
+      <data key="d10">24.0</data>
+      <data key="d11">18.141</data>
+      <data key="d12">LINESTRING (76.5527831 15.0859331, 76.5525057 15.0859919, 76.5522265 15.0860426, 76.5519486 15.0860864, 76.5516747 15.0861250)</data>
+    </edge>
+    <edge source="9001104" target="9001017" id="0">
       <data key="d5">800100</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">162.44</data>
+      <data key="d9">219.9</data>
       <data key="d10">24.0</data>
-      <data key="d11">24.366</data>
-      <data key="d12">LINESTRING (76.5528419 15.0859605, 76.5531051 15.0858870, 76.5533586 15.0858029, 76.5535985 15.0857073, 76.5538212 15.0855995, 76.5540233 15.0854795, 76.5542020 15.0853474)</data>
+      <data key="d11">32.985</data>
+      <data key="d12">LINESTRING (76.5529428 15.0846798, 76.5528677 15.0850422, 76.5526755 15.0853670, 76.5523893 15.0856509, 76.5520439 15.0858996, 76.5516747 15.0861250)</data>
     </edge>
-    <edge source="9001105" target="9001017" id="0">
+    <edge source="9001104" target="9001105" id="0">
       <data key="d5">800101</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">118.18</data>
+      <data key="d9">188.73</data>
       <data key="d10">24.0</data>
-      <data key="d11">17.728</data>
-      <data key="d12">LINESTRING (76.5528419 15.0859605, 76.5525728 15.0860247, 76.5523014 15.0860808, 76.5520309 15.0861303, 76.5517641 15.0861747)</data>
+      <data key="d11">28.309</data>
+      <data key="d12">LINESTRING (76.5529428 15.0846798, 76.5528974 15.0842916, 76.5527497 15.0838942, 76.5525327 15.0835041, 76.5522847 15.0831331)</data>
     </edge>
-    <edge source="9001106" target="9001017" id="0">
+    <edge source="9001105" target="9001104" id="0">
+      <data key="d5">800101</data>
+      <data key="d6">East Switchback Emergency Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">188.73</data>
+      <data key="d10">24.0</data>
+      <data key="d11">28.309</data>
+      <data key="d12">LINESTRING (76.5522847 15.0831331, 76.5525327 15.0835041, 76.5527497 15.0838942, 76.5528974 15.0842916, 76.5529428 15.0846798)</data>
+    </edge>
+    <edge source="9001105" target="9001106" id="0">
       <data key="d5">800102</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">190.79</data>
+      <data key="d9">193.53</data>
       <data key="d10">24.0</data>
-      <data key="d11">28.619</data>
-      <data key="d12">LINESTRING (76.5529776 15.0849747, 76.5528056 15.0853373, 76.5525184 15.0856533, 76.5521565 15.0859278, 76.5517641 15.0861747)</data>
+      <data key="d11">29.029</data>
+      <data key="d12">LINESTRING (76.5522847 15.0831331, 76.5520399 15.0827872, 76.5518234 15.0824663, 76.5516498 15.0821667, 76.5515239 15.0818825, 76.5514426 15.0816074)</data>
+    </edge>
+    <edge source="9001106" target="9001105" id="0">
+      <data key="d5">800102</data>
+      <data key="d6">East Switchback Emergency Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">193.53</data>
+      <data key="d10">24.0</data>
+      <data key="d11">29.029</data>
+      <data key="d12">LINESTRING (76.5514426 15.0816074, 76.5515239 15.0818825, 76.5516498 15.0821667, 76.5518234 15.0824663, 76.5520399 15.0827872, 76.5522847 15.0831331)</data>
     </edge>
     <edge source="9001106" target="9001107" id="0">
       <data key="d5">800103</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">199.3</data>
+      <data key="d9">183.65</data>
       <data key="d10">24.0</data>
-      <data key="d11">29.895</data>
-      <data key="d12">LINESTRING (76.5529776 15.0849747, 76.5530115 15.0845723, 76.5529117 15.0841470, 76.5527085 15.0837198, 76.5524470 15.0833087)</data>
+      <data key="d11">27.548</data>
+      <data key="d12">LINESTRING (76.5514426 15.0816074, 76.5513962 15.0813361, 76.5513703 15.0810648, 76.5513480 15.0807924, 76.5513125 15.0805197, 76.5512506 15.0802497, 76.5511550 15.0799858)</data>
     </edge>
     <edge source="9001107" target="9001106" id="0">
       <data key="d5">800103</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">199.3</data>
+      <data key="d9">183.65</data>
       <data key="d10">24.0</data>
-      <data key="d11">29.895</data>
-      <data key="d12">LINESTRING (76.5524470 15.0833087, 76.5527085 15.0837198, 76.5529117 15.0841470, 76.5530115 15.0845723, 76.5529776 15.0849747)</data>
+      <data key="d11">27.548</data>
+      <data key="d12">LINESTRING (76.5511550 15.0799858, 76.5512506 15.0802497, 76.5513125 15.0805197, 76.5513480 15.0807924, 76.5513703 15.0810648, 76.5513962 15.0813361, 76.5514426 15.0816074)</data>
     </edge>
-    <edge source="9001107" target="9001108" id="0">
+    <edge source="9001107" target="9001018" id="0">
       <data key="d5">800104</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">142.33</data>
+      <data key="d9">192.28</data>
       <data key="d10">24.0</data>
-      <data key="d11">21.349</data>
-      <data key="d12">LINESTRING (76.5524470 15.0833087, 76.5521724 15.0829246, 76.5519205 15.0825704, 76.5517138 15.0822428)</data>
+      <data key="d11">28.842</data>
+      <data key="d12">LINESTRING (76.5511550 15.0799858, 76.5510255 15.0797306, 76.5508686 15.0794852, 76.5506944 15.0792480, 76.5505132 15.0790164, 76.5503325 15.0787867, 76.5501548 15.0785565)</data>
     </edge>
-    <edge source="9001108" target="9001107" id="0">
-      <data key="d5">800104</data>
+    <edge source="9001108" target="9001018" id="0">
+      <data key="d5">800105</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">142.33</data>
+      <data key="d9">191.14</data>
       <data key="d10">24.0</data>
-      <data key="d11">21.349</data>
-      <data key="d12">LINESTRING (76.5517138 15.0822428, 76.5519205 15.0825704, 76.5521724 15.0829246, 76.5524470 15.0833087)</data>
+      <data key="d11">28.671</data>
+      <data key="d12">LINESTRING (76.5502668 15.0802607, 76.5503097 15.0799842, 76.5503171 15.0797062, 76.5502967 15.0794269, 76.5502584 15.0791440, 76.5502101 15.0788547, 76.5501548 15.0785565)</data>
     </edge>
     <edge source="9001108" target="9001109" id="0">
-      <data key="d5">800105</data>
+      <data key="d5">800106</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">170.16</data>
+      <data key="d9">182.08</data>
       <data key="d10">24.0</data>
-      <data key="d11">25.524</data>
-      <data key="d12">LINESTRING (76.5517138 15.0822428, 76.5515613 15.0819351, 76.5514609 15.0816397, 76.5514020 15.0813497, 76.5513673 15.0810604, 76.5513363 15.0807704)</data>
+      <data key="d11">27.311</data>
+      <data key="d12">LINESTRING (76.5502668 15.0802607, 76.5501861 15.0805336, 76.5500727 15.0807993, 76.5499382 15.0810542, 76.5497984 15.0812965, 76.5496694 15.0815261, 76.5495646 15.0817455)</data>
     </edge>
     <edge source="9001109" target="9001108" id="0">
-      <data key="d5">800105</data>
+      <data key="d5">800106</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">170.16</data>
+      <data key="d9">182.08</data>
       <data key="d10">24.0</data>
-      <data key="d11">25.524</data>
-      <data key="d12">LINESTRING (76.5513363 15.0807704, 76.5513673 15.0810604, 76.5514020 15.0813497, 76.5514609 15.0816397, 76.5515613 15.0819351, 76.5517138 15.0822428)</data>
+      <data key="d11">27.311</data>
+      <data key="d12">LINESTRING (76.5495646 15.0817455, 76.5496694 15.0815261, 76.5497984 15.0812965, 76.5499382 15.0810542, 76.5500727 15.0807993, 76.5501861 15.0805336, 76.5502668 15.0802607)</data>
     </edge>
     <edge source="9001109" target="9001110" id="0">
-      <data key="d5">800106</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">167.14</data>
-      <data key="d10">24.0</data>
-      <data key="d11">25.071</data>
-      <data key="d12">LINESTRING (76.5513363 15.0807704, 76.5512888 15.0804809, 76.5512095 15.0801955, 76.5510913 15.0799185, 76.5509363 15.0796524, 76.5507541 15.0793976)</data>
-    </edge>
-    <edge source="9001110" target="9001109" id="0">
-      <data key="d5">800106</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">167.14</data>
-      <data key="d10">24.0</data>
-      <data key="d11">25.071</data>
-      <data key="d12">LINESTRING (76.5507541 15.0793976, 76.5509363 15.0796524, 76.5510913 15.0799185, 76.5512095 15.0801955, 76.5512888 15.0804809, 76.5513363 15.0807704)</data>
-    </edge>
-    <edge source="9001110" target="9001018" id="0">
       <data key="d5">800107</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">170.88</data>
+      <data key="d9">174.09</data>
       <data key="d10">24.0</data>
-      <data key="d11">25.632</data>
-      <data key="d12">LINESTRING (76.5507541 15.0793976, 76.5505577 15.0791516, 76.5503584 15.0789103, 76.5501621 15.0786700, 76.5499681 15.0784294, 76.5497684 15.0781911)</data>
+      <data key="d11">26.114</data>
+      <data key="d12">LINESTRING (76.5495646 15.0817455, 76.5494928 15.0819589, 76.5494570 15.0821711, 76.5494534 15.0823866, 76.5494712 15.0826084, 76.5494924 15.0828365, 76.5494935 15.0830670, 76.5494495 15.0832918)</data>
     </edge>
-    <edge source="9001111" target="9001018" id="0">
+    <edge source="9001110" target="9001109" id="0">
+      <data key="d5">800107</data>
+      <data key="d6">East Switchback Emergency Ramp</data>
+      <data key="d7">haul_road</data>
+      <data key="d8">False</data>
+      <data key="d9">174.09</data>
+      <data key="d10">24.0</data>
+      <data key="d11">26.114</data>
+      <data key="d12">LINESTRING (76.5494495 15.0832918, 76.5494935 15.0830670, 76.5494924 15.0828365, 76.5494712 15.0826084, 76.5494534 15.0823866, 76.5494570 15.0821711, 76.5494928 15.0819589, 76.5495646 15.0817455)</data>
+    </edge>
+    <edge source="9001110" target="9001019" id="0">
       <data key="d5">800108</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">214.23</data>
+      <data key="d9">154.18</data>
       <data key="d10">24.0</data>
-      <data key="d11">32.135</data>
-      <data key="d12">LINESTRING (76.5480253 15.0774008, 76.5484763 15.0774424, 76.5488861 15.0775477, 76.5492373 15.0777169, 76.5495275 15.0779375, 76.5497684 15.0781911)</data>
+      <data key="d11">23.126</data>
+      <data key="d12">LINESTRING (76.5494495 15.0832918, 76.5493405 15.0835002, 76.5491589 15.0836822, 76.5489122 15.0838320, 76.5486208 15.0839503, 76.5483105 15.0840434)</data>
     </edge>
-    <edge source="9001111" target="9001112" id="0">
+    <edge source="9001111" target="9001019" id="0">
       <data key="d5">800109</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">143.98</data>
+      <data key="d9">196.35</data>
       <data key="d10">24.0</data>
-      <data key="d11">21.598</data>
-      <data key="d12">LINESTRING (76.5480253 15.0774008, 76.5475603 15.0774093, 76.5471082 15.0774451, 76.5466878 15.0774842)</data>
+      <data key="d11">29.453</data>
+      <data key="d12">LINESTRING (76.5465287 15.0836704, 76.5467169 15.0837316, 76.5469105 15.0837897, 76.5471085 15.0838438, 76.5473098 15.0838934, 76.5475131 15.0839375, 76.5477168 15.0839754, 76.5479191 15.0840063, 76.5481178 15.0840293, 76.5483105 15.0840434)</data>
     </edge>
-    <edge source="9001112" target="9001111" id="0">
-      <data key="d5">800109</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">143.98</data>
-      <data key="d10">24.0</data>
-      <data key="d11">21.598</data>
-      <data key="d12">LINESTRING (76.5466878 15.0774842, 76.5471082 15.0774451, 76.5475603 15.0774093, 76.5480253 15.0774008)</data>
-    </edge>
-    <edge source="9001112" target="9001113" id="0">
+    <edge source="9001111" target="9001020" id="0">
       <data key="d5">800110</data>
       <data key="d6">East Switchback Emergency Ramp</data>
       <data key="d7">haul_road</data>
       <data key="d8">False</data>
-      <data key="d9">177.25</data>
+      <data key="d9">185.54</data>
       <data key="d10">24.0</data>
-      <data key="d11">26.588</data>
-      <data key="d12">LINESTRING (76.5466878 15.0774842, 76.5463070 15.0775064, 76.5459642 15.0774991, 76.5456507 15.0774579, 76.5453546 15.0773873, 76.5450628 15.0773012)</data>
+      <data key="d11">27.83</data>
+      <data key="d12">LINESTRING (76.5465287 15.0836704, 76.5463465 15.0836066, 76.5461711 15.0835408, 76.5460028 15.0834738, 76.5458422 15.0834060, 76.5456897 15.0833382, 76.5455455 15.0832710, 76.5454102 15.0832052, 76.5452839 15.0831414, 76.5451669 15.0830806, 76.5450596 15.0830235, 76.5449623 15.0829712)</data>
     </edge>
-    <edge source="9001113" target="9001112" id="0">
-      <data key="d5">800110</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">177.25</data>
-      <data key="d10">24.0</data>
-      <data key="d11">26.588</data>
-      <data key="d12">LINESTRING (76.5450628 15.0773012, 76.5453546 15.0773873, 76.5456507 15.0774579, 76.5459642 15.0774991, 76.5463070 15.0775064, 76.5466878 15.0774842)</data>
-    </edge>
-    <edge source="9001113" target="9001114" id="0">
-      <data key="d5">800111</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">170.95</data>
-      <data key="d10">24.0</data>
-      <data key="d11">25.643</data>
-      <data key="d12">LINESTRING (76.5450628 15.0773012, 76.5447652 15.0772215, 76.5444572 15.0771745, 76.5441416 15.0771837, 76.5438281 15.0772607, 76.5435287 15.0774000)</data>
-    </edge>
-    <edge source="9001114" target="9001113" id="0">
-      <data key="d5">800111</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">170.95</data>
-      <data key="d10">24.0</data>
-      <data key="d11">25.643</data>
-      <data key="d12">LINESTRING (76.5435287 15.0774000, 76.5438281 15.0772607, 76.5441416 15.0771837, 76.5444572 15.0771745, 76.5447652 15.0772215, 76.5450628 15.0773012)</data>
-    </edge>
-    <edge source="9001114" target="9001019" id="0">
-      <data key="d5">800112</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">134.07</data>
-      <data key="d10">24.0</data>
-      <data key="d11">20.111</data>
-      <data key="d12">LINESTRING (76.5435287 15.0774000, 76.5432522 15.0775823, 76.5430017 15.0777832, 76.5427746 15.0779814, 76.5425650 15.0781638)</data>
-    </edge>
-    <edge source="9001115" target="9001019" id="0">
-      <data key="d5">800113</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">178.01</data>
-      <data key="d10">24.0</data>
-      <data key="d11">26.701</data>
-      <data key="d12">LINESTRING (76.5415612 15.0794084, 76.5416517 15.0791812, 76.5417750 15.0789599, 76.5419331 15.0787517, 76.5421212 15.0785555, 76.5423329 15.0783628, 76.5425650 15.0781638)</data>
-    </edge>
-    <edge source="9001115" target="9001116" id="0">
-      <data key="d5">800114</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">143.32</data>
-      <data key="d10">24.0</data>
-      <data key="d11">21.499</data>
-      <data key="d12">LINESTRING (76.5415612 15.0794084, 76.5414943 15.0796293, 76.5414374 15.0798332, 76.5413780 15.0800149, 76.5413091 15.0801759, 76.5412332 15.0803237, 76.5411638 15.0804690, 76.5411238 15.0806221)</data>
-    </edge>
-    <edge source="9001116" target="9001115" id="0">
-      <data key="d5">800114</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">143.32</data>
-      <data key="d10">24.0</data>
-      <data key="d11">21.499</data>
-      <data key="d12">LINESTRING (76.5411238 15.0806221, 76.5411638 15.0804690, 76.5412332 15.0803237, 76.5413091 15.0801759, 76.5413780 15.0800149, 76.5414374 15.0798332, 76.5414943 15.0796293, 76.5415612 15.0794084)</data>
-    </edge>
-    <edge source="9001116" target="9001020" id="0">
-      <data key="d5">800115</data>
-      <data key="d6">East Switchback Emergency Ramp</data>
-      <data key="d7">haul_road</data>
-      <data key="d8">False</data>
-      <data key="d9">148.19</data>
-      <data key="d10">24.0</data>
-      <data key="d11">22.229</data>
-      <data key="d12">LINESTRING (76.5411238 15.0806221, 76.5411376 15.0807879, 76.5412170 15.0809623, 76.5413521 15.0811341, 76.5415163 15.0812914, 76.5416803 15.0814279, 76.5418237 15.0815434, 76.5419371 15.0816422)</data>
-    </edge>
-    <edge source="9001117" target="9001123" id="0">
-      <data key="d5">800122</data>
+    <edge source="9001112" target="9001120" id="0">
+      <data key="d5">800119</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">263.48</data>
+      <data key="d9">172.03</data>
       <data key="d10">28.0</data>
-      <data key="d11">33.876</data>
-      <data key="d12">LINESTRING (76.5401136 15.0718984, 76.5408164 15.0715645, 76.5415459 15.0712051, 76.5423173 15.0708564)</data>
+      <data key="d11">22.118</data>
+      <data key="d12">LINESTRING (76.5401136 15.0718984, 76.5408164 15.0715645, 76.5415459 15.0712051)</data>
     </edge>
-    <edge source="9001117" target="9001124" id="0">
-      <data key="d5">800123</data>
+    <edge source="9001112" target="9001121" id="0">
+      <data key="d5">800120</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3194,128 +3094,168 @@
       <data key="d11">38.638</data>
       <data key="d12">LINESTRING (76.5401136 15.0718984, 76.5392437 15.0722799, 76.5383964 15.0726557, 76.5375984 15.0730802)</data>
     </edge>
-    <edge source="9001118" target="9001014" id="0">
+    <edge source="9001113" target="9001014" id="0">
+      <data key="d5">800111</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">287.73</data>
+      <data key="d10">28.0</data>
+      <data key="d11">36.994</data>
+      <data key="d12">LINESTRING (76.5544940 15.0752070, 76.5547860 15.0758168, 76.5550494 15.0764184, 76.5553115 15.0770026, 76.5555707 15.0775764)</data>
+    </edge>
+    <edge source="9001113" target="9001114" id="0">
+      <data key="d5">800112</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">237.5</data>
+      <data key="d10">28.0</data>
+      <data key="d11">30.535</data>
+      <data key="d12">LINESTRING (76.5544940 15.0752070, 76.5541257 15.0746186, 76.5536325 15.0740974, 76.5529914 15.0736877)</data>
+    </edge>
+    <edge source="9001114" target="9001113" id="0">
+      <data key="d5">800112</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">237.5</data>
+      <data key="d10">28.0</data>
+      <data key="d11">30.535</data>
+      <data key="d12">LINESTRING (76.5529914 15.0736877, 76.5536325 15.0740974, 76.5541257 15.0746186, 76.5544940 15.0752070)</data>
+    </edge>
+    <edge source="9001114" target="9001115" id="0">
+      <data key="d5">800113</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">180.43</data>
+      <data key="d10">28.0</data>
+      <data key="d11">23.198</data>
+      <data key="d12">LINESTRING (76.5529914 15.0736877, 76.5522221 15.0734087, 76.5513811 15.0732412)</data>
+    </edge>
+    <edge source="9001115" target="9001114" id="0">
+      <data key="d5">800113</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">180.43</data>
+      <data key="d10">28.0</data>
+      <data key="d11">23.198</data>
+      <data key="d12">LINESTRING (76.5513811 15.0732412, 76.5522221 15.0734087, 76.5529914 15.0736877)</data>
+    </edge>
+    <edge source="9001115" target="9001116" id="0">
+      <data key="d5">800114</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">258.97</data>
+      <data key="d10">28.0</data>
+      <data key="d11">33.296</data>
+      <data key="d12">LINESTRING (76.5513811 15.0732412, 76.5505354 15.0731341, 76.5497360 15.0730244, 76.5490047 15.0728570)</data>
+    </edge>
+    <edge source="9001116" target="9001115" id="0">
+      <data key="d5">800114</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">258.97</data>
+      <data key="d10">28.0</data>
+      <data key="d11">33.296</data>
+      <data key="d12">LINESTRING (76.5490047 15.0728570, 76.5497360 15.0730244, 76.5505354 15.0731341, 76.5513811 15.0732412)</data>
+    </edge>
+    <edge source="9001116" target="9001117" id="0">
+      <data key="d5">800115</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">241.49</data>
+      <data key="d10">28.0</data>
+      <data key="d11">31.049</data>
+      <data key="d12">LINESTRING (76.5490047 15.0728570, 76.5483357 15.0725956, 76.5477027 15.0722289, 76.5470679 15.0717760)</data>
+    </edge>
+    <edge source="9001117" target="9001116" id="0">
+      <data key="d5">800115</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">241.49</data>
+      <data key="d10">28.0</data>
+      <data key="d11">31.049</data>
+      <data key="d12">LINESTRING (76.5470679 15.0717760, 76.5477027 15.0722289, 76.5483357 15.0725956, 76.5490047 15.0728570)</data>
+    </edge>
+    <edge source="9001117" target="9001118" id="0">
       <data key="d5">800116</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">364.18</data>
+      <data key="d9">183.6</data>
       <data key="d10">28.0</data>
-      <data key="d11">46.823</data>
-      <data key="d12">LINESTRING (76.5541257 15.0746186, 76.5544940 15.0752070, 76.5547860 15.0758168, 76.5550494 15.0764184, 76.5553115 15.0770026, 76.5555707 15.0775764)</data>
+      <data key="d11">23.605</data>
+      <data key="d12">LINESTRING (76.5470679 15.0717760, 76.5463929 15.0712901, 76.5456515 15.0708542)</data>
+    </edge>
+    <edge source="9001118" target="9001117" id="0">
+      <data key="d5">800116</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">183.6</data>
+      <data key="d10">28.0</data>
+      <data key="d11">23.605</data>
+      <data key="d12">LINESTRING (76.5456515 15.0708542, 76.5463929 15.0712901, 76.5470679 15.0717760)</data>
     </edge>
     <edge source="9001118" target="9001119" id="0">
       <data key="d5">800117</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">249.28</data>
+      <data key="d9">184.95</data>
       <data key="d10">28.0</data>
-      <data key="d11">32.05</data>
-      <data key="d12">LINESTRING (76.5541257 15.0746186, 76.5536325 15.0740974, 76.5529914 15.0736877, 76.5522221 15.0734087)</data>
+      <data key="d11">23.779</data>
+      <data key="d12">LINESTRING (76.5456515 15.0708542, 76.5448417 15.0705594, 76.5439898 15.0704685)</data>
     </edge>
     <edge source="9001119" target="9001118" id="0">
       <data key="d5">800117</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">249.28</data>
+      <data key="d9">184.95</data>
       <data key="d10">28.0</data>
-      <data key="d11">32.05</data>
-      <data key="d12">LINESTRING (76.5522221 15.0734087, 76.5529914 15.0736877, 76.5536325 15.0740974, 76.5541257 15.0746186)</data>
+      <data key="d11">23.779</data>
+      <data key="d12">LINESTRING (76.5439898 15.0704685, 76.5448417 15.0705594, 76.5456515 15.0708542)</data>
     </edge>
     <edge source="9001119" target="9001120" id="0">
       <data key="d5">800118</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">270.47</data>
+      <data key="d9">276.97</data>
       <data key="d10">28.0</data>
-      <data key="d11">34.775</data>
-      <data key="d12">LINESTRING (76.5522221 15.0734087, 76.5513811 15.0732412, 76.5505354 15.0731341, 76.5497360 15.0730244)</data>
+      <data key="d11">35.611</data>
+      <data key="d12">LINESTRING (76.5439898 15.0704685, 76.5431367 15.0705850, 76.5423173 15.0708564, 76.5415459 15.0712051)</data>
     </edge>
     <edge source="9001120" target="9001119" id="0">
       <data key="d5">800118</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">270.47</data>
+      <data key="d9">276.97</data>
       <data key="d10">28.0</data>
-      <data key="d11">34.775</data>
-      <data key="d12">LINESTRING (76.5497360 15.0730244, 76.5505354 15.0731341, 76.5513811 15.0732412, 76.5522221 15.0734087)</data>
+      <data key="d11">35.611</data>
+      <data key="d12">LINESTRING (76.5415459 15.0712051, 76.5423173 15.0708564, 76.5431367 15.0705850, 76.5439898 15.0704685)</data>
     </edge>
-    <edge source="9001120" target="9001121" id="0">
+    <edge source="9001120" target="9001112" id="0">
       <data key="d5">800119</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">322.19</data>
+      <data key="d9">172.03</data>
       <data key="d10">28.0</data>
-      <data key="d11">41.424</data>
-      <data key="d12">LINESTRING (76.5497360 15.0730244, 76.5490047 15.0728570, 76.5483357 15.0725956, 76.5477027 15.0722289, 76.5470679 15.0717760)</data>
+      <data key="d11">22.118</data>
+      <data key="d12">LINESTRING (76.5415459 15.0712051, 76.5408164 15.0715645, 76.5401136 15.0718984)</data>
     </edge>
-    <edge source="9001121" target="9001120" id="0">
-      <data key="d5">800119</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">322.19</data>
-      <data key="d10">28.0</data>
-      <data key="d11">41.424</data>
-      <data key="d12">LINESTRING (76.5470679 15.0717760, 76.5477027 15.0722289, 76.5483357 15.0725956, 76.5490047 15.0728570, 76.5497360 15.0730244)</data>
-    </edge>
-    <edge source="9001121" target="9001122" id="0">
+    <edge source="9001121" target="9001112" id="0">
       <data key="d5">800120</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">276.52</data>
-      <data key="d10">28.0</data>
-      <data key="d11">35.553</data>
-      <data key="d12">LINESTRING (76.5470679 15.0717760, 76.5463929 15.0712901, 76.5456515 15.0708542, 76.5448417 15.0705594)</data>
-    </edge>
-    <edge source="9001122" target="9001121" id="0">
-      <data key="d5">800120</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">276.52</data>
-      <data key="d10">28.0</data>
-      <data key="d11">35.553</data>
-      <data key="d12">LINESTRING (76.5448417 15.0705594, 76.5456515 15.0708542, 76.5463929 15.0712901, 76.5470679 15.0717760)</data>
-    </edge>
-    <edge source="9001122" target="9001123" id="0">
-      <data key="d5">800121</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">277.55</data>
-      <data key="d10">28.0</data>
-      <data key="d11">35.685</data>
-      <data key="d12">LINESTRING (76.5448417 15.0705594, 76.5439898 15.0704685, 76.5431367 15.0705850, 76.5423173 15.0708564)</data>
-    </edge>
-    <edge source="9001123" target="9001122" id="0">
-      <data key="d5">800121</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">277.55</data>
-      <data key="d10">28.0</data>
-      <data key="d11">35.685</data>
-      <data key="d12">LINESTRING (76.5423173 15.0708564, 76.5431367 15.0705850, 76.5439898 15.0704685, 76.5448417 15.0705594)</data>
-    </edge>
-    <edge source="9001123" target="9001117" id="0">
-      <data key="d5">800122</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">263.48</data>
-      <data key="d10">28.0</data>
-      <data key="d11">33.876</data>
-      <data key="d12">LINESTRING (76.5423173 15.0708564, 76.5415459 15.0712051, 76.5408164 15.0715645, 76.5401136 15.0718984)</data>
-    </edge>
-    <edge source="9001124" target="9001117" id="0">
-      <data key="d5">800123</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3324,88 +3264,108 @@
       <data key="d11">38.638</data>
       <data key="d12">LINESTRING (76.5375984 15.0730802, 76.5383964 15.0726557, 76.5392437 15.0722799, 76.5401136 15.0718984)</data>
     </edge>
+    <edge source="9001121" target="9001122" id="0">
+      <data key="d5">800121</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">187.31</data>
+      <data key="d10">28.0</data>
+      <data key="d11">24.082</data>
+      <data key="d12">LINESTRING (76.5375984 15.0730802, 76.5368774 15.0735769, 76.5362273 15.0741188)</data>
+    </edge>
+    <edge source="9001122" target="9001121" id="0">
+      <data key="d5">800121</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">187.31</data>
+      <data key="d10">28.0</data>
+      <data key="d11">24.082</data>
+      <data key="d12">LINESTRING (76.5362273 15.0741188, 76.5368774 15.0735769, 76.5375984 15.0730802)</data>
+    </edge>
+    <edge source="9001122" target="9001123" id="0">
+      <data key="d5">800122</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">279.87</data>
+      <data key="d10">28.0</data>
+      <data key="d11">35.984</data>
+      <data key="d12">LINESTRING (76.5362273 15.0741188, 76.5355952 15.0746492, 76.5349019 15.0751203, 76.5340791 15.0755209)</data>
+    </edge>
+    <edge source="9001123" target="9001122" id="0">
+      <data key="d5">800122</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">279.87</data>
+      <data key="d10">28.0</data>
+      <data key="d11">35.984</data>
+      <data key="d12">LINESTRING (76.5340791 15.0755209, 76.5349019 15.0751203, 76.5355952 15.0746492, 76.5362273 15.0741188)</data>
+    </edge>
+    <edge source="9001123" target="9001124" id="0">
+      <data key="d5">800123</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">231.46</data>
+      <data key="d10">28.0</data>
+      <data key="d11">29.759</data>
+      <data key="d12">LINESTRING (76.5340791 15.0755209, 76.5331115 15.0758865, 76.5320769 15.0762923)</data>
+    </edge>
+    <edge source="9001124" target="9001123" id="0">
+      <data key="d5">800123</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">231.46</data>
+      <data key="d10">28.0</data>
+      <data key="d11">29.759</data>
+      <data key="d12">LINESTRING (76.5320769 15.0762923, 76.5331115 15.0758865, 76.5340791 15.0755209)</data>
+    </edge>
     <edge source="9001124" target="9001125" id="0">
       <data key="d5">800124</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">277.22</data>
+      <data key="d9">215.44</data>
       <data key="d10">28.0</data>
-      <data key="d11">35.643</data>
-      <data key="d12">LINESTRING (76.5375984 15.0730802, 76.5368774 15.0735769, 76.5362273 15.0741188, 76.5355952 15.0746492)</data>
+      <data key="d11">27.7</data>
+      <data key="d12">LINESTRING (76.5320769 15.0762923, 76.5311583 15.0768247, 76.5305717 15.0775280)</data>
     </edge>
     <edge source="9001125" target="9001124" id="0">
       <data key="d5">800124</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">277.22</data>
+      <data key="d9">215.44</data>
       <data key="d10">28.0</data>
-      <data key="d11">35.643</data>
-      <data key="d12">LINESTRING (76.5355952 15.0746492, 76.5362273 15.0741188, 76.5368774 15.0735769, 76.5375984 15.0730802)</data>
+      <data key="d11">27.7</data>
+      <data key="d12">LINESTRING (76.5305717 15.0775280, 76.5311583 15.0768247, 76.5320769 15.0762923)</data>
     </edge>
     <edge source="9001125" target="9001126" id="0">
       <data key="d5">800125</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">301.52</data>
+      <data key="d9">193.47</data>
       <data key="d10">28.0</data>
-      <data key="d11">38.767</data>
-      <data key="d12">LINESTRING (76.5355952 15.0746492, 76.5349019 15.0751203, 76.5340791 15.0755209, 76.5331115 15.0758865)</data>
+      <data key="d11">24.875</data>
+      <data key="d12">LINESTRING (76.5305717 15.0775280, 76.5304143 15.0783640, 76.5305824 15.0792393)</data>
     </edge>
     <edge source="9001126" target="9001125" id="0">
       <data key="d5">800125</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">301.52</data>
+      <data key="d9">193.47</data>
       <data key="d10">28.0</data>
-      <data key="d11">38.767</data>
-      <data key="d12">LINESTRING (76.5331115 15.0758865, 76.5340791 15.0755209, 76.5349019 15.0751203, 76.5355952 15.0746492)</data>
+      <data key="d11">24.875</data>
+      <data key="d12">LINESTRING (76.5305824 15.0792393, 76.5304143 15.0783640, 76.5305717 15.0775280)</data>
     </edge>
     <edge source="9001126" target="9001127" id="0">
       <data key="d5">800126</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">234.93</data>
-      <data key="d10">28.0</data>
-      <data key="d11">30.205</data>
-      <data key="d12">LINESTRING (76.5331115 15.0758865, 76.5320769 15.0762923, 76.5311583 15.0768247)</data>
-    </edge>
-    <edge source="9001127" target="9001126" id="0">
-      <data key="d5">800126</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">234.93</data>
-      <data key="d10">28.0</data>
-      <data key="d11">30.205</data>
-      <data key="d12">LINESTRING (76.5311583 15.0768247, 76.5320769 15.0762923, 76.5331115 15.0758865)</data>
-    </edge>
-    <edge source="9001127" target="9001128" id="0">
-      <data key="d5">800127</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">293.88</data>
-      <data key="d10">28.0</data>
-      <data key="d11">37.785</data>
-      <data key="d12">LINESTRING (76.5311583 15.0768247, 76.5305717 15.0775280, 76.5304143 15.0783640, 76.5305824 15.0792393)</data>
-    </edge>
-    <edge source="9001128" target="9001127" id="0">
-      <data key="d5">800127</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">293.88</data>
-      <data key="d10">28.0</data>
-      <data key="d11">37.785</data>
-      <data key="d12">LINESTRING (76.5305824 15.0792393, 76.5304143 15.0783640, 76.5305717 15.0775280, 76.5311583 15.0768247)</data>
-    </edge>
-    <edge source="9001128" target="9001129" id="0">
-      <data key="d5">800128</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3414,8 +3374,8 @@
       <data key="d11">24.048</data>
       <data key="d12">LINESTRING (76.5305824 15.0792393, 76.5308582 15.0800776, 76.5310521 15.0808580)</data>
     </edge>
-    <edge source="9001129" target="9001128" id="0">
-      <data key="d5">800128</data>
+    <edge source="9001127" target="9001126" id="0">
+      <data key="d5">800126</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3424,8 +3384,8 @@
       <data key="d11">24.048</data>
       <data key="d12">LINESTRING (76.5310521 15.0808580, 76.5308582 15.0800776, 76.5305824 15.0792393)</data>
     </edge>
-    <edge source="9001129" target="9001130" id="0">
-      <data key="d5">800129</data>
+    <edge source="9001127" target="9001128" id="0">
+      <data key="d5">800127</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3434,8 +3394,8 @@
       <data key="d11">33.108</data>
       <data key="d12">LINESTRING (76.5310521 15.0808580, 76.5310734 15.0816045, 76.5309349 15.0823556, 76.5307326 15.0831377)</data>
     </edge>
-    <edge source="9001130" target="9001129" id="0">
-      <data key="d5">800129</data>
+    <edge source="9001128" target="9001127" id="0">
+      <data key="d5">800127</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3444,8 +3404,8 @@
       <data key="d11">33.108</data>
       <data key="d12">LINESTRING (76.5307326 15.0831377, 76.5309349 15.0823556, 76.5310734 15.0816045, 76.5310521 15.0808580)</data>
     </edge>
-    <edge source="9001130" target="9001131" id="0">
-      <data key="d5">800130</data>
+    <edge source="9001128" target="9001129" id="0">
+      <data key="d5">800128</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3454,8 +3414,8 @@
       <data key="d11">35.025</data>
       <data key="d12">LINESTRING (76.5307326 15.0831377, 76.5306049 15.0839480, 76.5306645 15.0847572, 76.5309342 15.0855337)</data>
     </edge>
-    <edge source="9001131" target="9001130" id="0">
-      <data key="d5">800130</data>
+    <edge source="9001129" target="9001128" id="0">
+      <data key="d5">800128</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3464,68 +3424,88 @@
       <data key="d11">35.025</data>
       <data key="d12">LINESTRING (76.5309342 15.0855337, 76.5306645 15.0847572, 76.5306049 15.0839480, 76.5307326 15.0831377)</data>
     </edge>
+    <edge source="9001129" target="9001130" id="0">
+      <data key="d5">800129</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">187.5</data>
+      <data key="d10">28.0</data>
+      <data key="d11">24.107</data>
+      <data key="d12">LINESTRING (76.5309342 15.0855337, 76.5313475 15.0862710, 76.5318160 15.0869881)</data>
+    </edge>
+    <edge source="9001130" target="9001129" id="0">
+      <data key="d5">800129</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">187.5</data>
+      <data key="d10">28.0</data>
+      <data key="d11">24.107</data>
+      <data key="d12">LINESTRING (76.5318160 15.0869881, 76.5313475 15.0862710, 76.5309342 15.0855337)</data>
+    </edge>
+    <edge source="9001130" target="9001131" id="0">
+      <data key="d5">800130</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">191.93</data>
+      <data key="d10">28.0</data>
+      <data key="d11">24.676</data>
+      <data key="d12">LINESTRING (76.5318160 15.0869881, 76.5323002 15.0877038, 76.5328366 15.0884043)</data>
+    </edge>
+    <edge source="9001131" target="9001130" id="0">
+      <data key="d5">800130</data>
+      <data key="d6">Bench B1 Ring</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">191.93</data>
+      <data key="d10">28.0</data>
+      <data key="d11">24.676</data>
+      <data key="d12">LINESTRING (76.5328366 15.0884043, 76.5323002 15.0877038, 76.5318160 15.0869881)</data>
+    </edge>
     <edge source="9001131" target="9001132" id="0">
       <data key="d5">800131</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">282.56</data>
+      <data key="d9">323.76</data>
       <data key="d10">28.0</data>
-      <data key="d11">36.329</data>
-      <data key="d12">LINESTRING (76.5309342 15.0855337, 76.5313475 15.0862710, 76.5318160 15.0869881, 76.5323002 15.0877038)</data>
+      <data key="d11">41.626</data>
+      <data key="d12">LINESTRING (76.5328366 15.0884043, 76.5335098 15.0890283, 76.5343836 15.0894931, 76.5354335 15.0897566)</data>
     </edge>
     <edge source="9001132" target="9001131" id="0">
       <data key="d5">800131</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">282.56</data>
+      <data key="d9">323.76</data>
       <data key="d10">28.0</data>
-      <data key="d11">36.329</data>
-      <data key="d12">LINESTRING (76.5323002 15.0877038, 76.5318160 15.0869881, 76.5313475 15.0862710, 76.5309342 15.0855337)</data>
+      <data key="d11">41.626</data>
+      <data key="d12">LINESTRING (76.5354335 15.0897566, 76.5343836 15.0894931, 76.5335098 15.0890283, 76.5328366 15.0884043)</data>
     </edge>
     <edge source="9001132" target="9001133" id="0">
       <data key="d5">800132</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">304.17</data>
+      <data key="d9">120.47</data>
       <data key="d10">28.0</data>
-      <data key="d11">39.107</data>
-      <data key="d12">LINESTRING (76.5323002 15.0877038, 76.5328366 15.0884043, 76.5335098 15.0890283, 76.5343836 15.0894931)</data>
+      <data key="d11">15.488</data>
+      <data key="d12">LINESTRING (76.5354335 15.0897566, 76.5365502 15.0898624)</data>
     </edge>
     <edge source="9001133" target="9001132" id="0">
       <data key="d5">800132</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">304.17</data>
+      <data key="d9">120.47</data>
       <data key="d10">28.0</data>
-      <data key="d11">39.107</data>
-      <data key="d12">LINESTRING (76.5343836 15.0894931, 76.5335098 15.0890283, 76.5328366 15.0884043, 76.5323002 15.0877038)</data>
+      <data key="d11">15.488</data>
+      <data key="d12">LINESTRING (76.5365502 15.0898624, 76.5354335 15.0897566)</data>
     </edge>
-    <edge source="9001133" target="9001134" id="0">
+    <edge source="9001133" target="9001007" id="0">
       <data key="d5">800133</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">236.93</data>
-      <data key="d10">28.0</data>
-      <data key="d11">30.462</data>
-      <data key="d12">LINESTRING (76.5343836 15.0894931, 76.5354335 15.0897566, 76.5365502 15.0898624)</data>
-    </edge>
-    <edge source="9001134" target="9001133" id="0">
-      <data key="d5">800133</data>
-      <data key="d6">Bench B1 Ring</data>
-      <data key="d7">unclassified</data>
-      <data key="d8">False</data>
-      <data key="d9">236.93</data>
-      <data key="d10">28.0</data>
-      <data key="d11">30.462</data>
-      <data key="d12">LINESTRING (76.5365502 15.0898624, 76.5354335 15.0897566, 76.5343836 15.0894931)</data>
-    </edge>
-    <edge source="9001134" target="9001007" id="0">
-      <data key="d5">800134</data>
       <data key="d6">Bench B1 Ring</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3534,7 +3514,7 @@
       <data key="d11">27.882</data>
       <data key="d12">LINESTRING (76.5365502 15.0898624, 76.5376135 15.0899186, 76.5385602 15.0900399)</data>
     </edge>
-    <edge source="9001135" target="9001144" id="0">
+    <edge source="9001134" target="9001144" id="0">
       <data key="d5">800144</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
@@ -3544,18 +3524,18 @@
       <data key="d11">26.866</data>
       <data key="d12">LINESTRING (76.5428427 15.0730875, 76.5437247 15.0728790, 76.5446215 15.0729414)</data>
     </edge>
-    <edge source="9001135" target="9001145" id="0">
+    <edge source="9001134" target="9001145" id="0">
       <data key="d5">800145</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">306.9</data>
+      <data key="d9">234.8</data>
       <data key="d10">26.0</data>
-      <data key="d11">42.493</data>
-      <data key="d12">LINESTRING (76.5428427 15.0730875, 76.5421449 15.0733776, 76.5414907 15.0736925, 76.5408640 15.0739851, 76.5402505 15.0742487)</data>
+      <data key="d11">32.51</data>
+      <data key="d12">LINESTRING (76.5428427 15.0730875, 76.5421449 15.0733776, 76.5414907 15.0736925, 76.5408640 15.0739851)</data>
     </edge>
-    <edge source="9001136" target="9001016" id="0">
-      <data key="d5">800135</data>
+    <edge source="9001135" target="9001016" id="0">
+      <data key="d5">800134</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3564,145 +3544,165 @@
       <data key="d11">36.054</data>
       <data key="d12">LINESTRING (76.5537143 15.0831264, 76.5540801 15.0838541, 76.5543117 15.0846229, 76.5542020 15.0853474)</data>
     </edge>
+    <edge source="9001135" target="9001136" id="0">
+      <data key="d5">800135</data>
+      <data key="d6">Bench B2 Haul Loop</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">149.26</data>
+      <data key="d10">26.0</data>
+      <data key="d11">20.666</data>
+      <data key="d12">LINESTRING (76.5537143 15.0831264, 76.5534096 15.0824693, 76.5532637 15.0818631)</data>
+    </edge>
+    <edge source="9001136" target="9001135" id="0">
+      <data key="d5">800135</data>
+      <data key="d6">Bench B2 Haul Loop</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">149.26</data>
+      <data key="d10">26.0</data>
+      <data key="d11">20.666</data>
+      <data key="d12">LINESTRING (76.5532637 15.0818631, 76.5534096 15.0824693, 76.5537143 15.0831264)</data>
+    </edge>
     <edge source="9001136" target="9001137" id="0">
       <data key="d5">800136</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">215.22</data>
+      <data key="d9">204.76</data>
       <data key="d10">26.0</data>
-      <data key="d11">29.8</data>
-      <data key="d12">LINESTRING (76.5537143 15.0831264, 76.5534096 15.0824693, 76.5532637 15.0818631, 76.5532749 15.0812700)</data>
+      <data key="d11">28.351</data>
+      <data key="d12">LINESTRING (76.5532637 15.0818631, 76.5532749 15.0812700, 76.5533686 15.0806612, 76.5534350 15.0800317)</data>
     </edge>
     <edge source="9001137" target="9001136" id="0">
       <data key="d5">800136</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">215.22</data>
+      <data key="d9">204.76</data>
       <data key="d10">26.0</data>
-      <data key="d11">29.8</data>
-      <data key="d12">LINESTRING (76.5532749 15.0812700, 76.5532637 15.0818631, 76.5534096 15.0824693, 76.5537143 15.0831264)</data>
+      <data key="d11">28.351</data>
+      <data key="d12">LINESTRING (76.5534350 15.0800317, 76.5533686 15.0806612, 76.5532749 15.0812700, 76.5532637 15.0818631)</data>
     </edge>
     <edge source="9001137" target="9001138" id="0">
       <data key="d5">800137</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">209.37</data>
+      <data key="d9">214.74</data>
       <data key="d10">26.0</data>
-      <data key="d11">28.99</data>
-      <data key="d12">LINESTRING (76.5532749 15.0812700, 76.5533686 15.0806612, 76.5534350 15.0800317, 76.5533858 15.0793988)</data>
+      <data key="d11">29.733</data>
+      <data key="d12">LINESTRING (76.5534350 15.0800317, 76.5533858 15.0793988, 76.5532048 15.0787811, 76.5529440 15.0781769)</data>
     </edge>
     <edge source="9001138" target="9001137" id="0">
       <data key="d5">800137</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">209.37</data>
+      <data key="d9">214.74</data>
       <data key="d10">26.0</data>
-      <data key="d11">28.99</data>
-      <data key="d12">LINESTRING (76.5533858 15.0793988, 76.5534350 15.0800317, 76.5533686 15.0806612, 76.5532749 15.0812700)</data>
+      <data key="d11">29.733</data>
+      <data key="d12">LINESTRING (76.5529440 15.0781769, 76.5532048 15.0787811, 76.5533858 15.0793988, 76.5534350 15.0800317)</data>
     </edge>
     <edge source="9001138" target="9001139" id="0">
       <data key="d5">800138</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">218.44</data>
+      <data key="d9">151.0</data>
       <data key="d10">26.0</data>
-      <data key="d11">30.246</data>
-      <data key="d12">LINESTRING (76.5533858 15.0793988, 76.5532048 15.0787811, 76.5529440 15.0781769, 76.5526659 15.0775653)</data>
+      <data key="d11">20.908</data>
+      <data key="d12">LINESTRING (76.5529440 15.0781769, 76.5526659 15.0775653, 76.5523843 15.0769311)</data>
     </edge>
     <edge source="9001139" target="9001138" id="0">
       <data key="d5">800138</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">218.44</data>
+      <data key="d9">151.0</data>
       <data key="d10">26.0</data>
-      <data key="d11">30.246</data>
-      <data key="d12">LINESTRING (76.5526659 15.0775653, 76.5529440 15.0781769, 76.5532048 15.0787811, 76.5533858 15.0793988)</data>
+      <data key="d11">20.908</data>
+      <data key="d12">LINESTRING (76.5523843 15.0769311, 76.5526659 15.0775653, 76.5529440 15.0781769)</data>
     </edge>
     <edge source="9001139" target="9001140" id="0">
       <data key="d5">800139</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">238.22</data>
+      <data key="d9">248.98</data>
       <data key="d10">26.0</data>
-      <data key="d11">32.984</data>
-      <data key="d12">LINESTRING (76.5526659 15.0775653, 76.5523843 15.0769311, 76.5520446 15.0762960, 76.5515553 15.0757297)</data>
+      <data key="d11">34.475</data>
+      <data key="d12">LINESTRING (76.5523843 15.0769311, 76.5520446 15.0762960, 76.5515553 15.0757297, 76.5508625 15.0753154)</data>
     </edge>
     <edge source="9001140" target="9001139" id="0">
       <data key="d5">800139</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">238.22</data>
+      <data key="d9">248.98</data>
       <data key="d10">26.0</data>
-      <data key="d11">32.984</data>
-      <data key="d12">LINESTRING (76.5515553 15.0757297, 76.5520446 15.0762960, 76.5523843 15.0769311, 76.5526659 15.0775653)</data>
+      <data key="d11">34.475</data>
+      <data key="d12">LINESTRING (76.5508625 15.0753154, 76.5515553 15.0757297, 76.5520446 15.0762960, 76.5523843 15.0769311)</data>
     </edge>
     <edge source="9001140" target="9001141" id="0">
       <data key="d5">800140</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">182.6</data>
+      <data key="d9">191.99</data>
       <data key="d10">26.0</data>
-      <data key="d11">25.283</data>
-      <data key="d12">LINESTRING (76.5515553 15.0757297, 76.5508625 15.0753154, 76.5500111 15.0750794)</data>
+      <data key="d11">26.583</data>
+      <data key="d12">LINESTRING (76.5508625 15.0753154, 76.5500111 15.0750794, 76.5491176 15.0749576)</data>
     </edge>
     <edge source="9001141" target="9001140" id="0">
       <data key="d5">800140</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">182.6</data>
+      <data key="d9">191.99</data>
       <data key="d10">26.0</data>
-      <data key="d11">25.283</data>
-      <data key="d12">LINESTRING (76.5500111 15.0750794, 76.5508625 15.0753154, 76.5515553 15.0757297)</data>
+      <data key="d11">26.583</data>
+      <data key="d12">LINESTRING (76.5491176 15.0749576, 76.5500111 15.0750794, 76.5508625 15.0753154)</data>
     </edge>
     <edge source="9001141" target="9001142" id="0">
       <data key="d5">800141</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">187.36</data>
+      <data key="d9">173.37</data>
       <data key="d10">26.0</data>
-      <data key="d11">25.943</data>
-      <data key="d12">LINESTRING (76.5500111 15.0750794, 76.5491176 15.0749576, 76.5482842 15.0748371)</data>
+      <data key="d11">24.005</data>
+      <data key="d12">LINESTRING (76.5491176 15.0749576, 76.5482842 15.0748371, 76.5475458 15.0746194)</data>
     </edge>
     <edge source="9001142" target="9001141" id="0">
       <data key="d5">800141</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">187.36</data>
+      <data key="d9">173.37</data>
       <data key="d10">26.0</data>
-      <data key="d11">25.943</data>
-      <data key="d12">LINESTRING (76.5482842 15.0748371, 76.5491176 15.0749576, 76.5500111 15.0750794)</data>
+      <data key="d11">24.005</data>
+      <data key="d12">LINESTRING (76.5475458 15.0746194, 76.5482842 15.0748371, 76.5491176 15.0749576)</data>
     </edge>
     <edge source="9001142" target="9001143" id="0">
       <data key="d5">800142</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">255.44</data>
+      <data key="d9">172.55</data>
       <data key="d10">26.0</data>
-      <data key="d11">35.369</data>
-      <data key="d12">LINESTRING (76.5482842 15.0748371, 76.5475458 15.0746194, 76.5468732 15.0742579, 76.5462004 15.0737767)</data>
+      <data key="d11">23.891</data>
+      <data key="d12">LINESTRING (76.5475458 15.0746194, 76.5468732 15.0742579, 76.5462004 15.0737767)</data>
     </edge>
     <edge source="9001143" target="9001142" id="0">
       <data key="d5">800142</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">255.44</data>
+      <data key="d9">172.55</data>
       <data key="d10">26.0</data>
-      <data key="d11">35.369</data>
-      <data key="d12">LINESTRING (76.5462004 15.0737767, 76.5468732 15.0742579, 76.5475458 15.0746194, 76.5482842 15.0748371)</data>
+      <data key="d11">23.891</data>
+      <data key="d12">LINESTRING (76.5462004 15.0737767, 76.5468732 15.0742579, 76.5475458 15.0746194)</data>
     </edge>
     <edge source="9001143" target="9001144" id="0">
       <data key="d5">800143</data>
@@ -3724,7 +3724,7 @@
       <data key="d11">26.905</data>
       <data key="d12">LINESTRING (76.5446215 15.0729414, 76.5454593 15.0732830, 76.5462004 15.0737767)</data>
     </edge>
-    <edge source="9001144" target="9001135" id="0">
+    <edge source="9001144" target="9001134" id="0">
       <data key="d5">800144</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
@@ -3734,118 +3734,138 @@
       <data key="d11">26.866</data>
       <data key="d12">LINESTRING (76.5446215 15.0729414, 76.5437247 15.0728790, 76.5428427 15.0730875)</data>
     </edge>
-    <edge source="9001145" target="9001135" id="0">
+    <edge source="9001145" target="9001134" id="0">
       <data key="d5">800145</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">306.9</data>
+      <data key="d9">234.8</data>
       <data key="d10">26.0</data>
-      <data key="d11">42.493</data>
-      <data key="d12">LINESTRING (76.5402505 15.0742487, 76.5408640 15.0739851, 76.5414907 15.0736925, 76.5421449 15.0733776, 76.5428427 15.0730875)</data>
+      <data key="d11">32.51</data>
+      <data key="d12">LINESTRING (76.5408640 15.0739851, 76.5414907 15.0736925, 76.5421449 15.0733776, 76.5428427 15.0730875)</data>
     </edge>
     <edge source="9001145" target="9001146" id="0">
       <data key="d5">800146</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">207.53</data>
+      <data key="d9">211.96</data>
       <data key="d10">26.0</data>
-      <data key="d11">28.735</data>
-      <data key="d12">LINESTRING (76.5402505 15.0742487, 76.5396494 15.0745059, 76.5390743 15.0747883, 76.5385431 15.0751157)</data>
+      <data key="d11">29.349</data>
+      <data key="d12">LINESTRING (76.5408640 15.0739851, 76.5402505 15.0742487, 76.5396494 15.0745059, 76.5390743 15.0747883)</data>
     </edge>
     <edge source="9001146" target="9001145" id="0">
       <data key="d5">800146</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">207.53</data>
+      <data key="d9">211.96</data>
       <data key="d10">26.0</data>
-      <data key="d11">28.735</data>
-      <data key="d12">LINESTRING (76.5385431 15.0751157, 76.5390743 15.0747883, 76.5396494 15.0745059, 76.5402505 15.0742487)</data>
+      <data key="d11">29.349</data>
+      <data key="d12">LINESTRING (76.5390743 15.0747883, 76.5396494 15.0745059, 76.5402505 15.0742487, 76.5408640 15.0739851)</data>
     </edge>
     <edge source="9001146" target="9001147" id="0">
       <data key="d5">800147</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">258.47</data>
+      <data key="d9">197.74</data>
       <data key="d10">26.0</data>
-      <data key="d11">35.788</data>
-      <data key="d12">LINESTRING (76.5385431 15.0751157, 76.5380614 15.0754829, 76.5376115 15.0758630, 76.5371549 15.0762231, 76.5366461 15.0765414)</data>
+      <data key="d11">27.38</data>
+      <data key="d12">LINESTRING (76.5390743 15.0747883, 76.5385431 15.0751157, 76.5380614 15.0754829, 76.5376115 15.0758630)</data>
     </edge>
     <edge source="9001147" target="9001146" id="0">
       <data key="d5">800147</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">258.47</data>
+      <data key="d9">197.74</data>
       <data key="d10">26.0</data>
-      <data key="d11">35.788</data>
-      <data key="d12">LINESTRING (76.5366461 15.0765414, 76.5371549 15.0762231, 76.5376115 15.0758630, 76.5380614 15.0754829, 76.5385431 15.0751157)</data>
+      <data key="d11">27.38</data>
+      <data key="d12">LINESTRING (76.5376115 15.0758630, 76.5380614 15.0754829, 76.5385431 15.0751157, 76.5390743 15.0747883)</data>
     </edge>
     <edge source="9001147" target="9001148" id="0">
       <data key="d5">800148</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">235.02</data>
+      <data key="d9">199.31</data>
       <data key="d10">26.0</data>
-      <data key="d11">32.542</data>
-      <data key="d12">LINESTRING (76.5366461 15.0765414, 76.5360503 15.0768168, 76.5353623 15.0770716, 76.5346244 15.0773482)</data>
+      <data key="d11">27.597</data>
+      <data key="d12">LINESTRING (76.5376115 15.0758630, 76.5371549 15.0762231, 76.5366461 15.0765414, 76.5360503 15.0768168)</data>
     </edge>
     <edge source="9001148" target="9001147" id="0">
       <data key="d5">800148</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">235.02</data>
+      <data key="d9">199.31</data>
       <data key="d10">26.0</data>
-      <data key="d11">32.542</data>
-      <data key="d12">LINESTRING (76.5346244 15.0773482, 76.5353623 15.0770716, 76.5360503 15.0768168, 76.5366461 15.0765414)</data>
+      <data key="d11">27.597</data>
+      <data key="d12">LINESTRING (76.5360503 15.0768168, 76.5366461 15.0765414, 76.5371549 15.0762231, 76.5376115 15.0758630)</data>
     </edge>
     <edge source="9001148" target="9001149" id="0">
       <data key="d5">800149</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">226.09</data>
+      <data key="d9">247.72</data>
       <data key="d10">26.0</data>
-      <data key="d11">31.305</data>
-      <data key="d12">LINESTRING (76.5346244 15.0773482, 76.5339343 15.0776967, 76.5334183 15.0781513, 76.5331655 15.0787069)</data>
+      <data key="d11">34.299</data>
+      <data key="d12">LINESTRING (76.5360503 15.0768168, 76.5353623 15.0770716, 76.5346244 15.0773482, 76.5339343 15.0776967)</data>
     </edge>
     <edge source="9001149" target="9001148" id="0">
       <data key="d5">800149</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">226.09</data>
+      <data key="d9">247.72</data>
       <data key="d10">26.0</data>
-      <data key="d11">31.305</data>
-      <data key="d12">LINESTRING (76.5331655 15.0787069, 76.5334183 15.0781513, 76.5339343 15.0776967, 76.5346244 15.0773482)</data>
+      <data key="d11">34.299</data>
+      <data key="d12">LINESTRING (76.5339343 15.0776967, 76.5346244 15.0773482, 76.5353623 15.0770716, 76.5360503 15.0768168)</data>
     </edge>
     <edge source="9001149" target="9001150" id="0">
       <data key="d5">800150</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">268.95</data>
+      <data key="d9">210.56</data>
       <data key="d10">26.0</data>
-      <data key="d11">37.239</data>
-      <data key="d12">LINESTRING (76.5331655 15.0787069, 76.5331674 15.0793192, 76.5333252 15.0799344, 76.5335119 15.0805188, 76.5336308 15.0810680)</data>
+      <data key="d11">29.155</data>
+      <data key="d12">LINESTRING (76.5339343 15.0776967, 76.5334183 15.0781513, 76.5331655 15.0787069, 76.5331674 15.0793192)</data>
     </edge>
     <edge source="9001150" target="9001149" id="0">
       <data key="d5">800150</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
-      <data key="d9">268.95</data>
+      <data key="d9">210.56</data>
       <data key="d10">26.0</data>
-      <data key="d11">37.239</data>
-      <data key="d12">LINESTRING (76.5336308 15.0810680, 76.5335119 15.0805188, 76.5333252 15.0799344, 76.5331674 15.0793192, 76.5331655 15.0787069)</data>
+      <data key="d11">29.155</data>
+      <data key="d12">LINESTRING (76.5331674 15.0793192, 76.5331655 15.0787069, 76.5334183 15.0781513, 76.5339343 15.0776967)</data>
     </edge>
-    <edge source="9001150" target="9001008" id="0">
+    <edge source="9001150" target="9001151" id="0">
       <data key="d5">800151</data>
+      <data key="d6">Bench B2 Haul Loop</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">200.87</data>
+      <data key="d10">26.0</data>
+      <data key="d11">27.812</data>
+      <data key="d12">LINESTRING (76.5331674 15.0793192, 76.5333252 15.0799344, 76.5335119 15.0805188, 76.5336308 15.0810680)</data>
+    </edge>
+    <edge source="9001151" target="9001150" id="0">
+      <data key="d5">800151</data>
+      <data key="d6">Bench B2 Haul Loop</data>
+      <data key="d7">unclassified</data>
+      <data key="d8">False</data>
+      <data key="d9">200.87</data>
+      <data key="d10">26.0</data>
+      <data key="d11">27.812</data>
+      <data key="d12">LINESTRING (76.5336308 15.0810680, 76.5335119 15.0805188, 76.5333252 15.0799344, 76.5331674 15.0793192)</data>
+    </edge>
+    <edge source="9001151" target="9001008" id="0">
+      <data key="d5">800152</data>
       <data key="d6">Bench B2 Haul Loop</data>
       <data key="d7">unclassified</data>
       <data key="d8">False</data>
@@ -3854,45 +3874,25 @@
       <data key="d11">25.283</data>
       <data key="d12">LINESTRING (76.5336308 15.0810680, 76.5336381 15.0815978, 76.5335417 15.0821303, 76.5333917 15.0826834)</data>
     </edge>
-    <edge source="9001151" target="9001020" id="0">
-      <data key="d5">800153</data>
-      <data key="d6">Pit Sump Loop</data>
-      <data key="d7">service</data>
-      <data key="d8">False</data>
-      <data key="d9">113.17</data>
-      <data key="d10">22.0</data>
-      <data key="d11">18.519</data>
-      <data key="d12">LINESTRING (76.5429175 15.0819548, 76.5427763 15.0819547, 76.5426380 15.0819423, 76.5425071 15.0819176, 76.5423856 15.0818814, 76.5422729 15.0818350, 76.5421646 15.0817796, 76.5420549 15.0817155, 76.5419371 15.0816422)</data>
-    </edge>
-    <edge source="9001151" target="9001013" id="0">
+    <edge source="9001152" target="9001020" id="0">
       <data key="d5">800154</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">91.97</data>
+      <data key="d9">106.79</data>
       <data key="d10">22.0</data>
-      <data key="d11">15.049</data>
-      <data key="d12">LINESTRING (76.5429175 15.0819548, 76.5430572 15.0819435, 76.5431922 15.0819215, 76.5433211 15.0818896, 76.5434436 15.0818477, 76.5435598 15.0817958, 76.5437200 15.0817000)</data>
+      <data key="d11">17.475</data>
+      <data key="d12">LINESTRING (76.5441233 15.0824737, 76.5442205 15.0825649, 76.5443270 15.0826511, 76.5444418 15.0827310, 76.5445635 15.0828034, 76.5446913 15.0828676, 76.5448242 15.0829233, 76.5449623 15.0829712)</data>
     </edge>
-    <edge source="9001152" target="9001020" id="0">
+    <edge source="9001152" target="9001013" id="0">
       <data key="d5">800155</data>
       <data key="d6">Pit Sump Loop</data>
       <data key="d7">service</data>
       <data key="d8">False</data>
-      <data key="d9">223.37</data>
-      <data key="d10">24.0</data>
-      <data key="d11">33.505</data>
-      <data key="d12">LINESTRING (76.5432226 15.0827977, 76.5430175 15.0827492, 76.5427561 15.0827469, 76.5424817 15.0827076, 76.5422781 15.0825821, 76.5421304 15.0824161, 76.5419946 15.0822413, 76.5419155 15.0820460, 76.5419258 15.0818401, 76.5419371 15.0816422)</data>
-    </edge>
-    <edge source="9001152" target="9001012" id="0">
-      <data key="d5">800156</data>
-      <data key="d6">Pit Sump Loop</data>
-      <data key="d7">service</data>
-      <data key="d8">False</data>
-      <data key="d9">205.1</data>
-      <data key="d10">24.0</data>
-      <data key="d11">30.765</data>
-      <data key="d12">LINESTRING (76.5432226 15.0827977, 76.5434096 15.0829060, 76.5436262 15.0829924, 76.5438590 15.0829717, 76.5440719 15.0828903, 76.5442714 15.0828148, 76.5444581 15.0827299, 76.5446083 15.0826091, 76.5447396 15.0824838, 76.5449025 15.0823814)</data>
+      <data key="d9">97.95</data>
+      <data key="d10">22.0</data>
+      <data key="d11">16.028</data>
+      <data key="d12">LINESTRING (76.5441233 15.0824737, 76.5440359 15.0823787, 76.5439589 15.0822809, 76.5438922 15.0821805, 76.5438357 15.0820777, 76.5437895 15.0819720, 76.5437535 15.0818631, 76.5437200 15.0817000)</data>
     </edge>
     <data key="d0">EPSG:4326</data>
     <data key="d1">True</data>

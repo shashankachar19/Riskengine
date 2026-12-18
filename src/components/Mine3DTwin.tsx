@@ -19,9 +19,11 @@ import {
   type WorldArcPath,
   buildDashedRouteRibbonMesh,
   buildDaylightSkyDome,
-  buildDrapedRouteArc,
+  buildExtrudedHaulRoadNetworkMesh,
   buildHaulRoadBermCurbsMesh,
   buildMedicalHqLandmark,
+  buildMineRoadBoundRouteArc,
+  buildMineRockScreeInstances,
   buildOreCrusherComplex,
   buildOverburdenWasteDumps,
   buildPitBenchEquipmentGroup,
@@ -36,7 +38,8 @@ import {
   disposeObjectTree,
   isRaycastClickWithinThreshold,
   loadMineAssetBundle,
-  sampleTerrainSlopePitch,
+  sampleMineRoadSlopePitch,
+  sampleMineRoadSurfaceY,
   sampleTerrainSurfaceY,
   sampleWorldArcAtDistance,
   subdivideWorldPolyline,
@@ -249,6 +252,7 @@ export default function Mine3DTwin() {
   const overlayGroupRef = useRef<THREE.Group | null>(null);
   const reticleMeshRef = useRef<THREE.Mesh | null>(null);
   const shadowRefreshAtRef = useRef<number>(0);
+  const maxAnisotropyRef = useRef<number>(8);
 
   const openImpactReportRef = useRef(openImpactReport);
   openImpactReportRef.current = openImpactReport;
@@ -438,15 +442,18 @@ export default function Mine3DTwin() {
     rimLight.position.set(pitCenterXZ.x + 2500, 1550, pitCenterXZ.z + 1900);
     scene.add(hemiLight, sunLight, sunLight.target, rimLight);
 
-    // Polar Concentric Open-Pit Quarry + Creased Rock Walls + Tiled Gravel Detail + Outer Context
+    // Polar Concentric Open-Pit Quarry + Creased Rock Walls + Tiled Gravel Detail + Instanced Scree
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    maxAnisotropyRef.current = maxAniso;
     const { terrainMesh, contourLines } = buildTerracedTerrainResources({
-      segments: 180,
+      segments: 200,
       anisotropy: maxAniso,
     });
+    contourLines.visible = false;
     const wasteDumps = buildOverburdenWasteDumps(MINE_3D_ANCHOR, maxAniso);
+    const rockScree = buildMineRockScreeInstances(MINE_3D_ANCHOR, maxAniso);
     const surveyGrid = buildSurveyGridOverlay(MINE_3D_ANCHOR);
-    scene.add(terrainMesh, contourLines, wasteDumps, surveyGrid);
+    scene.add(terrainMesh, contourLines, wasteDumps, rockScree, surveyGrid);
     terrainTargetsRef.current = [terrainMesh];
 
     let assetLoadCancelled = false;
@@ -628,7 +635,7 @@ export default function Mine3DTwin() {
           const dist = chevState.arc.totalLengthM * clamp(frac, 0.03, 0.97);
           const s = sampleWorldArcAtDistance(chevState.arc, dist);
           const mesh = chevState.meshes[i];
-          mesh.position.set(s.position.x, s.position.y + 18, s.position.z);
+          mesh.position.set(s.position.x, s.position.y + 2.4, s.position.z);
           mesh.rotation.y = s.yawRad;
         }
       }
@@ -656,11 +663,10 @@ export default function Mine3DTwin() {
         const sample = sampleWorldArcAtDistance(pAnim.arc, pAnim.distanceM);
         pAnim.rig.position.copy(sample.position);
         pAnim.rig.rotation.y = sample.yawRad;
-        pAnim.rig.rotation.x = sampleTerrainSlopePitch(
+        pAnim.rig.rotation.x = sampleMineRoadSlopePitch(
           sample.position.x,
           sample.position.z,
           sample.yawRad,
-          terrainTargetsRef.current,
           MINE_3D_ANCHOR
         );
         if (pAnim.stopRings) {
@@ -687,11 +693,10 @@ export default function Mine3DTwin() {
             bAnim.rig.rotation.y = sample.yawRad;
             bAnim.rig.rotation.x = bAnim.isAerial
               ? -0.06
-              : sampleTerrainSlopePitch(
+              : sampleMineRoadSlopePitch(
                   sample.position.x,
                   sample.position.z,
                   sample.yawRad,
-                  terrainTargetsRef.current,
                   MINE_3D_ANCHOR
                 );
 
@@ -721,11 +726,10 @@ export default function Mine3DTwin() {
             bAnim.rig.rotation.y = finalSample.yawRad;
             bAnim.rig.rotation.x = bAnim.isAerial
               ? -0.06
-              : sampleTerrainSlopePitch(
+              : sampleMineRoadSlopePitch(
                   finalSample.position.x,
                   finalSample.position.z,
                   finalSample.yawRad,
-                  terrainTargetsRef.current,
                   MINE_3D_ANCHOR
                 );
           }
@@ -868,6 +872,8 @@ export default function Mine3DTwin() {
     const terrainTargets = terrainTargetsRef.current;
     const surfaceY = (x: number, z: number) =>
       sampleTerrainSurfaceY(x, z, terrainTargets, MINE_3D_ANCHOR);
+    const roadDeckSurfaceY = (x: number, z: number) =>
+      sampleMineRoadSurfaceY(x, z, MINE_3D_ANCHOR);
     const bundle = assetBundleRef.current;
 
     while (overlayGroup.children.length > 0) {
@@ -915,46 +921,30 @@ export default function Mine3DTwin() {
     const normalRoadPolylines: THREE.Vector3[][] = [];
     const severedRoadPolylines: THREE.Vector3[][] = [];
     const roadCenterVerts: number[] = [];
-    const roadEdgeVerts: number[] = [];
     for (const edge of topology.edges) {
       const mid = edge.coords[Math.floor(edge.coords.length / 2)];
       const isSevered = activeBlockedZones.some(
         (z) => haversineApproxM(mid[0], mid[1], z.lng, z.lat) <= z.radiusM + 85
       );
       const pts = subdivideWorldPolyline(edge.coords, {
-        yOffset: isSevered ? 0.36 : 0.16,
+        yOffset: isSevered ? 0.55 : 0,
         maxSegmentStepM: 12,
         anchor: MINE_3D_ANCHOR,
-        sampleHeight: surfaceY,
+        sampleHeight: roadDeckSurfaceY,
       });
       if (isSevered) {
         severedRoadPolylines.push(pts);
       } else {
         normalRoadPolylines.push(pts);
         for (let i = 0; i < pts.length - 1; i += 1) {
-          const p0 = pts[i];
-          const p1 = pts[i + 1];
           if (i % 2 === 0) {
             roadCenterVerts.push(
-              p0.x,
-              p0.y + 0.04,
-              p0.z,
-              p1.x,
-              p1.y + 0.04,
-              p1.z
-            );
-          }
-          const dx = p1.x - p0.x;
-          const dz = p1.z - p0.z;
-          const len = Math.hypot(dx, dz);
-          if (len > 0.25) {
-            const nx = (-dz / len) * 16.0;
-            const nz = (dx / len) * 16.0;
-            roadEdgeVerts.push(
-              p0.x - nx, p0.y + 0.05, p0.z - nz,
-              p1.x - nx, p1.y + 0.05, p1.z - nz,
-              p0.x + nx, p0.y + 0.05, p0.z + nz,
-              p1.x + nx, p1.y + 0.05, p1.z + nz
+              pts[i].x,
+              pts[i].y + 0.50,
+              pts[i].z,
+              pts[i + 1].x,
+              pts[i + 1].y + 0.50,
+              pts[i + 1].z
             );
           }
         }
@@ -964,49 +954,39 @@ export default function Mine3DTwin() {
     // Extended perimeter valley access highway & crusher waste spur
     const externalCorridors = buildMineExternalAccessCorridors(MINE_3D_ANCHOR);
     const externalPolylines = externalCorridors.map((ext) =>
-      ext.points.map(([wx, , wz]) => new THREE.Vector3(wx, surfaceY(wx, wz) + 0.18, wz))
+      ext.points.map(([wx, , wz]) => new THREE.Vector3(wx, roadDeckSurfaceY(wx, wz), wz))
     );
     if (externalPolylines.length > 0) {
       overlayGroup.add(
-        buildRoadRibbonMesh(externalPolylines, {
-          halfWidthM: 19.5,
-          color: MINE_3D_COLORS.haulRoadCompacted,
-          opacity: 0.94,
+        buildExtrudedHaulRoadNetworkMesh(externalPolylines, {
+          deckHalfWidthM: 14.5,
+          skirtHalfWidthM: 28.0,
+          deckYOffset: 0.35,
+          anisotropy: maxAnisotropyRef.current,
+          anchor: MINE_3D_ANCHOR,
         })
       );
     }
 
     if (normalRoadPolylines.length > 0) {
       overlayGroup.add(
-        buildRoadRibbonMesh(normalRoadPolylines, {
-          halfWidthM: 17.5,
-          color: MINE_3D_COLORS.haulRoadCompacted,
-          opacity: 0.97,
+        buildExtrudedHaulRoadNetworkMesh(normalRoadPolylines, {
+          deckHalfWidthM: 13.5,
+          skirtHalfWidthM: 27.5,
+          deckYOffset: 0.35,
+          anisotropy: maxAnisotropyRef.current,
+          anchor: MINE_3D_ANCHOR,
         })
       );
       overlayGroup.add(
         buildHaulRoadBermCurbsMesh(normalRoadPolylines, {
-          roadHalfWidthM: 17.8,
+          roadHalfWidthM: 13.5,
           bermWidthM: 5.5,
-          bermHeightM: 3.4,
+          bermHeightM: 3.6,
           color: MINE_3D_COLORS.haulRoadShoulder,
           anchor: MINE_3D_ANCHOR,
         })
       );
-    }
-
-    if (roadEdgeVerts.length > 0) {
-      const edgeGeo = new THREE.BufferGeometry();
-      edgeGeo.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(roadEdgeVerts, 3)
-      );
-      const edgeMat = new THREE.LineBasicMaterial({
-        color: MINE_3D_COLORS.bistre,
-        transparent: true,
-        opacity: 0.48,
-      });
-      overlayGroup.add(new THREE.LineSegments(edgeGeo, edgeMat));
     }
 
     if (roadCenterVerts.length > 0) {
@@ -1016,9 +996,9 @@ export default function Mine3DTwin() {
         new THREE.Float32BufferAttribute(roadCenterVerts, 3)
       );
       const centerMat = new THREE.LineBasicMaterial({
-        color: MINE_3D_COLORS.bistre,
+        color: MINE_3D_COLORS.dun,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.30,
       });
       overlayGroup.add(new THREE.LineSegments(centerGeo, centerMat));
     }
@@ -1026,7 +1006,7 @@ export default function Mine3DTwin() {
     if (severedRoadPolylines.length > 0) {
       overlayGroup.add(
         buildRoadRibbonMesh(severedRoadPolylines, {
-          halfWidthM: 18.2,
+          halfWidthM: 13.8,
           color: MINE_3D_COLORS.sealBrown,
           opacity: 0.95,
           emissive: MINE_3D_COLORS.sealBrown,
@@ -1035,55 +1015,29 @@ export default function Mine3DTwin() {
       );
     }
 
-    // Junction nodes from real topology draped flush onto active 3D surface
-    if (topology.nodes.length > 0) {
-      const nodeVerts = new Float32Array(topology.nodes.length * 3);
-      for (let i = 0; i < topology.nodes.length; i += 1) {
-        const w = lonLatToWorld3(
-          topology.nodes[i].lon,
-          topology.nodes[i].lat,
-          0,
-          MINE_3D_ANCHOR
-        );
-        nodeVerts[i * 3] = w.x;
-        nodeVerts[i * 3 + 1] = surfaceY(w.x, w.z) + 1.2;
-        nodeVerts[i * 3 + 2] = w.z;
-      }
-      const nodeGeo = new THREE.BufferGeometry();
-      nodeGeo.setAttribute('position', new THREE.BufferAttribute(nodeVerts, 3));
-      const nodeMat = new THREE.PointsMaterial({
-        color: MINE_3D_COLORS.bistre,
-        size: 11,
-        sizeAttenuation: true,
-        transparent: true,
-        opacity: 0.42,
-      });
-      overlayGroup.add(new THREE.Points(nodeGeo, nodeMat));
-    }
-
-    // 2. Primary Rescue Corridor Flush Surface-Hugging Ribbon (West Spiral Haul Ramp)
+    // 2. Primary Rescue Corridor Flush Road-Bound Ribbon (West Spiral Haul Ramp)
     const densePrimaryLatLngs = densifyLatLngPath(primaryPath, 9);
-    const primaryArc = buildDrapedRouteArc(densePrimaryLatLngs, {
-      yOffset: 0.28,
-      sampleHeight: surfaceY,
+    const primaryArc = buildMineRoadBoundRouteArc(densePrimaryLatLngs, {
+      yOffset: 0.80,
+      anchor: MINE_3D_ANCHOR,
     });
     const isPrimaryBlocked = state.step >= 2;
     if (primaryArc.points.length >= 2) {
       if (isPrimaryBlocked) {
         overlayGroup.add(
           buildDashedRouteRibbonMesh(primaryArc.points, {
-            halfWidthM: 8.6,
+            halfWidthM: 6.2,
             dashLengthM: 38,
             gapLengthM: 26,
             color: MINE_3D_COLORS.sealBrown,
-            opacity: 0.90,
+            opacity: 0.92,
           })
         );
       } else {
         overlayGroup.add(
           buildTacticalRouteRibbonMesh(primaryArc.points, {
-            halfWidthM: 9.0,
-            borderWidthM: 1.5,
+            halfWidthM: 6.2,
+            borderWidthM: 1.4,
             color: MINE_3D_COLORS.gold,
             borderColor: MINE_3D_COLORS.bistre,
             opacity: 0.96,
@@ -1107,23 +1061,23 @@ export default function Mine3DTwin() {
       }
     }
 
-    // 3. Alternate Rescue Corridor Flush Ribbon (East Switchback Emergency Ramp) + Flat Flow Chevrons
+    // 3. Alternate Rescue Corridor Flush Road-Bound Ribbon (East Switchback Emergency Ramp) + Flat Flow Chevrons
     const isAerialRoute =
       isLive &&
       (liveSession.liveRouteMode === 'aerial' ||
         liveSession.liveContingencyType === 'aerial_fallback');
     const denseAltLatLngs = densifyLatLngPath(alternatePath, 9);
-    const alternateArc = buildDrapedRouteArc(denseAltLatLngs, {
-      yOffset: 0.28,
+    const alternateArc = buildMineRoadBoundRouteArc(denseAltLatLngs, {
+      yOffset: 0.80,
       aerial: isAerialRoute,
-      sampleHeight: surfaceY,
+      anchor: MINE_3D_ANCHOR,
     });
     if (showAlternateRoute && alternateArc.points.length >= 2) {
       const altColor = isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.gold;
       overlayGroup.add(
         buildTacticalRouteRibbonMesh(alternateArc.points, {
-          halfWidthM: isAerialRoute ? 8.8 : 9.0,
-          borderWidthM: 1.5,
+          halfWidthM: isAerialRoute ? 6.6 : 6.2,
+          borderWidthM: 1.4,
           color: altColor,
           borderColor: MINE_3D_COLORS.bistre,
           opacity: isAerialRoute ? 0.90 : 0.97,
@@ -1300,7 +1254,7 @@ export default function Mine3DTwin() {
       ];
       renderHazards.forEach((haz, hIdx) => {
         const hwXZ = lonLatToWorld3(haz.position[1], haz.position[0], 0, MINE_3D_ANCHOR);
-        const hwY = surfaceY(hwXZ.x, hwXZ.z);
+        const hwY = Math.max(surfaceY(hwXZ.x, hwXZ.z), roadDeckSurfaceY(hwXZ.x, hwXZ.z) + 0.35);
         const { cluster, hazardRing } = buildRockfallHazardCluster(haz.radiusM);
         cluster.position.set(hwXZ.x, hwY, hwXZ.z);
         hazardRing.position.set(hwXZ.x, hwY + 2.5, hwXZ.z);
@@ -1643,11 +1597,10 @@ export default function Mine3DTwin() {
     const initPSample = sampleWorldArcAtDistance(primaryArc, startDist);
     primaryRig.group.position.copy(initPSample.position);
     primaryRig.group.rotation.y = initPSample.yawRad;
-    primaryRig.group.rotation.x = sampleTerrainSlopePitch(
+    primaryRig.group.rotation.x = sampleMineRoadSlopePitch(
       initPSample.position.x,
       initPSample.position.z,
       initPSample.yawRad,
-      terrainTargets,
       MINE_3D_ANCHOR
     );
     stopRingsGroup.position.set(
@@ -1712,11 +1665,10 @@ export default function Mine3DTwin() {
       backupRig.group.rotation.y = initB.yawRad;
       backupRig.group.rotation.x = isAerialRoute
         ? -0.06
-        : sampleTerrainSlopePitch(
+        : sampleMineRoadSlopePitch(
             initB.position.x,
             initB.position.z,
             initB.yawRad,
-            terrainTargets,
             MINE_3D_ANCHOR
           );
       backupAnimRef.current = {

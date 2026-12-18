@@ -49,6 +49,23 @@ export interface WorldPoint3D {
   z: number;
 }
 
+export interface MineRoadDeckSample {
+  /** True when `(x, z)` lies within the carved quarry road corridor envelope. */
+  onRoad: boolean;
+  /** Exact continuous monotonic roadbed height (m) with zero stair-step jumps. */
+  roadY: number;
+  /** Closest centerline lateral distance (m). */
+  distM: number;
+  /** Carved shoulder half-width (m) for the matched corridor segment. */
+  halfWidthM: number;
+  /** Unit sign indicating the downhill/pitward drop side relative to segment normal. */
+  downhillSign: 1 | -1;
+  /** Segment unit normal X component. */
+  nx: number;
+  /** Segment unit normal Z component. */
+  nz: number;
+}
+
 export interface MineRoadCarveSample {
   /** Final physical elevation (m) combining pit bench height, flat road cut, and downhill safety berm. */
   elevationM: number;
@@ -307,7 +324,7 @@ interface SpatialCarveIndex {
 }
 
 let cachedCarveIndex: SpatialCarveIndex | null = null;
-const CARVE_INFLUENCE_PAD_M = 52;
+const CARVE_INFLUENCE_PAD_M = 66;
 
 function getRoadCarveIndex(anchor: GeoJsonLngLat): SpatialCarveIndex {
   const anchorKey = `${anchor[0].toFixed(5)},${anchor[1].toFixed(5)}`;
@@ -382,9 +399,9 @@ function getRoadCarveIndex(anchor: GeoJsonLngLat): SpatialCarveIndex {
   const crusherXZ = lonLatToWorldXZ(MINE_CRUSHER_LNGLAT[0], MINE_CRUSHER_LNGLAT[1], anchor);
   const sector1XZ = lonLatToWorldXZ(MINE_SECTOR1_LNGLAT[0], MINE_SECTOR1_LNGLAT[1], anchor);
   const pads: CarvedPad[] = [
-    { x: depotXZ.x, y: toVisualQuarryY(88), z: depotXZ.z, radiusM: 76, blendM: 42 },
+    { x: depotXZ.x, y: toVisualQuarryY(88), z: depotXZ.z, radiusM: 105, blendM: 55 },
     { x: crusherXZ.x, y: toVisualQuarryY(88), z: crusherXZ.z, radiusM: 92, blendM: 48 },
-    { x: sector1XZ.x, y: toVisualQuarryY(32), z: sector1XZ.z, radiusM: 50, blendM: 34 },
+    { x: sector1XZ.x, y: toVisualQuarryY(42), z: sector1XZ.z, radiusM: 56, blendM: 36 },
     { x: pitCenterXZ.x, y: toVisualQuarryY(-78), z: pitCenterXZ.z, radiusM: 88, blendM: 42 },
   ];
 
@@ -414,14 +431,23 @@ function getRoadCarveIndex(anchor: GeoJsonLngLat): SpatialCarveIndex {
 /**
  * Evaluate full coupled quarry terrain + carved haul-road ledge + flattened site pads + DGMS safety berm height.
  */
-export function sampleMineRoadCarveField(
+interface InternalMatchedSeg {
+  seg: CarvedSegment;
+  t: number;
+  dSq: number;
+  segY: number;
+}
+
+function queryRoadCorridorProximity(
   x: number,
   z: number,
-  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
-): MineRoadCarveSample {
-  const baseElevationM = sampleBaseQuarryElevation(x, z, anchor);
-  const index = getRoadCarveIndex(anchor);
-
+  index: SpatialCarveIndex
+): {
+  best: InternalMatchedSeg | null;
+  bestDistM: number;
+  roadY: number;
+  halfWidth: number;
+} {
   const cellX = Math.floor((x - index.minX) / index.cellSize);
   const cellZ = Math.floor((z - index.minZ) / index.cellSize);
   const candidates =
@@ -429,15 +455,9 @@ export function sampleMineRoadCarveField(
       ? index.buckets[cellZ * index.cols + cellX]
       : [];
 
-  let bestSeg: CarvedSegment | null = null;
-  let bestT = 0;
-  let bestDistSq = Infinity;
+  let best: InternalMatchedSeg | null = null;
   let bestNormDist = Infinity;
-
-  let weightSum = 0;
-  let weightedRoadY = 0;
-  let weightedHalfW = 0;
-  let weightHalfWSum = 0;
+  const matched: InternalMatchedSeg[] = [];
 
   for (let i = 0; i < candidates.length; i += 1) {
     const seg = index.segments[candidates[i]];
@@ -451,31 +471,135 @@ export function sampleMineRoadCarveField(
     if (dSq > influenceMax * influenceMax) {
       continue;
     }
-
     const segY = seg.ay + (seg.by - seg.ay) * t;
-    const w = 1 / (dSq + 36);
-    weightSum += w;
-    weightedRoadY += segY * w;
-    weightedHalfW += seg.halfWidthM * w;
-    weightHalfWSum += w;
+    const item: InternalMatchedSeg = { seg, t, dSq, segY };
+    matched.push(item);
 
     const normDist = Math.sqrt(dSq) / seg.halfWidthM;
-    if (normDist < bestNormDist || (normDist === bestNormDist && dSq < bestDistSq)) {
+    if (normDist < bestNormDist || (normDist === bestNormDist && dSq < (best?.dSq ?? Infinity))) {
       bestNormDist = normDist;
-      bestDistSq = dSq;
-      bestSeg = seg;
-      bestT = t;
+      best = item;
     }
   }
+
+  if (!best) {
+    return { best: null, bestDistM: Infinity, roadY: 0, halfWidth: 19 };
+  }
+
+  const bestDistM = Math.sqrt(best.dSq);
+  // Smooth C1 decay across intersecting corridor branches so exiting another road's radius never causes step kinks
+  const blendWindowM = 12.0;
+  let weightSum = 0;
+  let weightedRoadY = 0;
+  let weightedHalfW = 0;
+
+  for (let i = 0; i < matched.length; i += 1) {
+    const m = matched[i];
+    const dist = Math.sqrt(m.dSq);
+    const deltaD = dist - bestDistM;
+    if (deltaD >= blendWindowM) continue;
+    const fade = smoothstep01(1 - deltaD / blendWindowM);
+    const w = (fade * fade) / (m.dSq + 16);
+    weightSum += w;
+    weightedRoadY += m.segY * w;
+    weightedHalfW += m.seg.halfWidthM * w;
+  }
+
+  return {
+    best,
+    bestDistM,
+    roadY: weightSum > 0 ? weightedRoadY / weightSum : best.segY,
+    halfWidth: weightSum > 0 ? weightedHalfW / weightSum : best.seg.halfWidthM,
+  };
+}
+
+/**
+ * Sample continuous monotonic haul-road deck elevation directly from engineered road splines
+ * without raycasting coarse stepped pit bench triangles.
+ */
+export function sampleMineRoadDeckElevation(
+  x: number,
+  z: number,
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): MineRoadDeckSample {
+  assertFiniteCoords(x, z, 'WorldXZ');
+  const index = getRoadCarveIndex(anchor);
+  const { best, bestDistM, roadY, halfWidth } = queryRoadCorridorProximity(x, z, index);
+
+  if (best && bestDistM <= halfWidth + 24) {
+    return {
+      onRoad: true,
+      roadY,
+      distM: bestDistM,
+      halfWidthM: halfWidth,
+      downhillSign: best.seg.downhillSign,
+      nx: best.seg.nx,
+      nz: best.seg.nz,
+    };
+  }
+
+  return {
+    onRoad: false,
+    roadY: sampleBaseQuarryElevation(x, z, anchor),
+    distM: bestDistM,
+    halfWidthM: halfWidth,
+    downhillSign: best?.seg.downhillSign ?? 1,
+    nx: best?.seg.nx ?? 0,
+    nz: best?.seg.nz ?? 1,
+  };
+}
+
+/**
+ * Return exact continuous road-deck surface height inside haul corridors, falling back to quarry heightfield off-road.
+ */
+export function sampleMineRoadSurfaceY(
+  x: number,
+  z: number,
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): number {
+  const deck = sampleMineRoadDeckElevation(x, z, anchor);
+  if (deck.onRoad) {
+    return deck.roadY;
+  }
+  return sampleMineElevation(x, z, anchor);
+}
+
+/**
+ * Compute smooth signed pitch (`rotation.x`, YXZ order) along the continuous haul-roadbed centerline.
+ */
+export function sampleMineRoadSlopePitch(
+  x: number,
+  z: number,
+  yawRad: number,
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR,
+  stepM = 16
+): number {
+  const dx = Math.sin(yawRad) * stepM;
+  const dz = Math.cos(yawRad) * stepM;
+  const yAhead = sampleMineRoadSurfaceY(x + dx, z + dz, anchor);
+  const yBehind = sampleMineRoadSurfaceY(x - dx, z - dz, anchor);
+  return clamp(-Math.atan2(yAhead - yBehind, 2 * stepM), -0.45, 0.45);
+}
+
+/**
+ * Evaluate full coupled quarry terrain + carved haul-road ledge + flattened site pads + DGMS safety berm height.
+ */
+export function sampleMineRoadCarveField(
+  x: number,
+  z: number,
+  anchor: GeoJsonLngLat = MINE_3D_ANCHOR
+): MineRoadCarveSample {
+  const baseElevationM = sampleBaseQuarryElevation(x, z, anchor);
+  const index = getRoadCarveIndex(anchor);
+  const { best, bestDistM: distM, roadY, halfWidth } = queryRoadCorridorProximity(x, z, index);
 
   let elevationM = baseElevationM;
   let roadMask = 0;
   let bermMask = 0;
 
-  if (bestSeg && weightSum > 0) {
-    const distM = Math.sqrt(bestDistSq);
-    const halfWidth = weightHalfWSum > 0 ? weightedHalfW / weightHalfWSum : bestSeg.halfWidthM;
-    const roadY = weightedRoadY / weightSum;
+  if (best) {
+    const bestSeg = best.seg;
+    const bestT = best.t;
 
     roadMask =
       distM <= halfWidth
@@ -502,12 +626,20 @@ export function sampleMineRoadCarveField(
       }
     }
 
+    // Hold terrain depressed (-0.85m clearance) beneath the extruded roadbed & extra uphill cut shoulder so rocks never poke through
+    const isUphillRockCut = !isDownhillSide && baseElevationM > roadY - 0.5;
+    const effectiveFlatHalfW = isUphillRockCut ? halfWidth + 10 : halfWidth;
+    const carveTargetY = isDownhillSide ? roadY - 0.75 : roadY - 0.85;
     const outerFalloff =
-      distM <= halfWidth
+      distM <= effectiveFlatHalfW
         ? 1.0
-        : 1.0 - smoothstep01((distM - halfWidth) / CARVE_INFLUENCE_PAD_M);
+        : 1.0 -
+          smoothstep01(
+            (distM - effectiveFlatHalfW) /
+              Math.max(12, CARVE_INFLUENCE_PAD_M - (isUphillRockCut ? 10 : 0))
+          );
 
-    elevationM = baseElevationM + (roadY - baseElevationM) * outerFalloff + bermLiftM;
+    elevationM = baseElevationM + (carveTargetY - baseElevationM) * outerFalloff + bermLiftM;
   }
 
   // Blend crisp flat bench pads for HQ, Crusher Complex, Sector 1, and Sector 4 Sump
@@ -517,7 +649,9 @@ export function sampleMineRoadCarveField(
     if (dPad < pad.radiusM + pad.blendM) {
       const padT =
         dPad <= pad.radiusM ? 1 : 1 - smoothstep01((dPad - pad.radiusM) / pad.blendM);
-      elevationM = elevationM + (pad.y - elevationM) * padT;
+      const targetPadY =
+        roadMask > 0.2 ? Math.min(pad.y - 0.85 * roadMask, elevationM) : pad.y;
+      elevationM = elevationM + (targetPadY - elevationM) * padT;
       if (dPad <= pad.radiusM * 0.85) {
         bermMask *= 1 - padT;
       }
