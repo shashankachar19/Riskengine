@@ -304,6 +304,7 @@ export function createUnit3DModel(
     ];
     const rotorHubGroup = new THREE.Group();
     rotorHubGroup.position.set(0, 52, 0);
+    rotorHubGroup.userData.isQuadRotorGroup = true;
 
     for (const [ax, az] of armPositions) {
       const len = Math.hypot(ax, az);
@@ -312,11 +313,15 @@ export function createUnit3DModel(
       arm.rotation.y = Math.atan2(ax, az);
       const motor = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 14, 10), sealMat);
       motor.position.set(ax, 46, az);
-      group.add(arm, motor);
+      // Compact carbon-style landing skid leg under each corner motor
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4, 34, 6), trimMat);
+      leg.position.set(ax * 0.9, 17, az * 0.9);
+      group.add(arm, motor, leg);
 
-      // Spinning translucent rotor disc + blades around local motor hub
+      // Spinning corner propeller rotating locally around its own motor shaft
       const prop = new THREE.Group();
       prop.position.set(ax, 4, az);
+      prop.userData.isCornerProp = true;
       const blade = new THREE.Mesh(new THREE.BoxGeometry(72, 2.5, 7), dunMat);
       const cross = new THREE.Mesh(new THREE.BoxGeometry(7, 2.5, 72), dunMat);
       const disc = new THREE.Mesh(
@@ -344,47 +349,57 @@ export function createUnit3DModel(
   }
 
   if (archetype === 'heavy_recovery') {
-    // Tracked recovery crane / excavator rig with angled lattice boom & winch cable
-    if (bundle?.excavatorTemplate) {
-      cloneGlbWithTag(bundle.excavatorTemplate, group);
-      const beacon = addBaseHaloAndBeacon(group, {
-        accentHex: MINE_3D_COLORS.gold,
-        beaconY: 112,
-        beaconZ: 0,
-        haloRadiusInner: 96,
-        haloRadiusOuter: 118,
-        showHalo,
-      });
-      return finalize(group, beacon, null);
-    }
-    const trackL = new THREE.Mesh(new THREE.BoxGeometry(24, 24, 138), trimMat);
-    trackL.position.set(-34, 12, 0);
-    const trackR = trackL.clone();
-    trackR.position.set(34, 12, 0);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(74, 14, 108), trimMat);
-    deck.position.set(0, 30, -4);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(66, 36, 78), bodyMat);
-    cab.position.set(0, 54, -14);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(32, 22, 10), glassMat);
-    glass.position.set(16, 56, 26);
-    const boom = new THREE.Mesh(new THREE.BoxGeometry(16, 18, 152), bodyMat);
-    boom.position.set(-10, 86, 52);
-    boom.rotation.x = -0.45;
-    const jib = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 86), trimMat);
-    jib.position.set(-10, 108, 118);
-    jib.rotation.x = 0.25;
-    const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(14, 18, 14), sealMat);
-    hookBlock.position.set(-10, 74, 152);
-    const cable = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 34, 6), trimMat);
-    cable.position.set(-10, 92, 152);
-    group.add(trackL, trackR, deck, cab, glass, boom, jib, hookBlock, cable);
+    // Road-scaled 6-wheel Heavy Utility / Rescue Recovery Truck (NEVER clones stationary mining excavator)
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(66, 16, 160), trimMat);
+    chassis.position.set(0, 22, -2);
+    const flatbed = new THREE.Mesh(new THREE.BoxGeometry(70, 8, 96), bodyMat);
+    flatbed.position.set(0, 32, -32);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(72, 6, 158), accentMat);
+    stripe.position.set(0, 27, -2);
+    // Forward armored cab oriented nose-first toward +Z
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(66, 46, 52), bodyMat);
+    cab.position.set(0, 44, 52);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(58, 18, 5), glassMat);
+    windshield.position.set(0, 50, 78);
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(72, 12, 10), trimMat);
+    bumper.position.set(0, 20, 82);
+    const winchDrum = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 30, 10), sealMat);
+    winchDrum.rotation.z = Math.PI / 2;
+    winchDrum.position.set(0, 22, 87);
+    // Rear toolboxes + compact folded hydraulic recovery crane boom stowed behind cab
+    const lockerL = new THREE.Mesh(new THREE.BoxGeometry(16, 18, 52), sealMat);
+    lockerL.position.set(-26, 44, -14);
+    const lockerR = lockerL.clone();
+    lockerR.position.set(26, 44, -14);
+    const craneBase = new THREE.Mesh(new THREE.CylinderGeometry(12, 15, 22, 10), trimMat);
+    craneBase.position.set(0, 47, 14);
+    const foldedBoom = new THREE.Mesh(new THREE.BoxGeometry(14, 13, 86), accentMat);
+    foldedBoom.position.set(0, 62, -26);
+    foldedBoom.rotation.x = 0.08;
+    const hookBar = new THREE.Mesh(new THREE.BoxGeometry(42, 8, 10), trimMat);
+    hookBar.position.set(0, 24, -80);
+    group.add(
+      chassis,
+      flatbed,
+      stripe,
+      cab,
+      windshield,
+      bumper,
+      winchDrum,
+      lockerL,
+      lockerR,
+      craneBase,
+      foldedBoom,
+      hookBar
+    );
+    attachWheels(group, [54, -20, -56], 36, trimMat, 15, 13);
     enableShadows(group);
     const beacon = addBaseHaloAndBeacon(group, {
       accentHex: MINE_3D_COLORS.gold,
-      beaconY: 80,
-      beaconZ: -20,
-      haloRadiusInner: 92,
-      haloRadiusOuter: 112,
+      beaconY: 73,
+      beaconZ: 52,
+      haloRadiusInner: 82,
+      haloRadiusOuter: 102,
       showHalo,
     });
     return finalize(group, beacon, null);
@@ -473,18 +488,30 @@ export function buildMedicalHqStandbyFleet(
     dz: number;
     yaw: number;
     scale: number;
+    hoverY?: number;
+    title?: string;
+    subtitle?: string;
   }> = [
     { archetype: 'fire_truck', dx: -175, dz: 135, yaw: 0.45, scale: 0.72 },
     { archetype: 'extraction_bus', dx: -255, dz: 95, yaw: 0.45, scale: 0.68 },
     { archetype: 'utility_pump', dx: -120, dz: 215, yaw: 0.45, scale: 0.7 },
-    { archetype: 'helicopter', dx: 215, dz: 145, yaw: -0.6, scale: 0.78 },
+    {
+      archetype: 'drone',
+      dx: 195,
+      dz: 130,
+      yaw: -0.6,
+      scale: 0.72,
+      hoverY: 28,
+      title: 'Recon Drone 1',
+      subtitle: 'Standby quadcopter UAV at Medical HQ drone pad',
+    },
   ];
 
-  // Painted helipad ring beneath standby helicopter
-  const padX = originX + 215;
-  const padZ = originZ + 145;
+  // Compact drone launch pad ring beneath standby quadcopter UAV
+  const padX = originX + 195;
+  const padZ = originZ + 130;
   const padY = sampleY(padX, padZ);
-  const helipadGeo = new THREE.RingGeometry(74, 90, 28);
+  const helipadGeo = new THREE.RingGeometry(48, 62, 24);
   helipadGeo.rotateX(-Math.PI / 2);
   const helipad = new THREE.Mesh(
     helipadGeo,
@@ -501,16 +528,19 @@ export function buildMedicalHqStandbyFleet(
   for (const slot of slots) {
     const px = originX + slot.dx;
     const pz = originZ + slot.dz;
-    const py = sampleY(px, pz);
+    const py = sampleY(px, pz) + (slot.hoverY ?? 0);
     const rig = createUnit3DModel(slot.archetype, bundle, {
       showHalo: false,
       scale: slot.scale,
     });
     rig.group.position.set(px, py, pz);
     rig.group.rotation.y = slot.yaw;
+    if (rig.rotorMesh) {
+      rig.group.userData.rotorMesh = rig.rotorMesh;
+    }
     rig.group.userData.hoverTooltip = {
-      title: getArchetypeMeta(slot.archetype).label,
-      subtitle: 'Standby at Medical HQ staging apron',
+      title: slot.title ?? getArchetypeMeta(slot.archetype).label,
+      subtitle: slot.subtitle ?? 'Standby at Medical HQ staging apron',
       badge: 'Standby',
     };
     apronGroup.add(rig.group);

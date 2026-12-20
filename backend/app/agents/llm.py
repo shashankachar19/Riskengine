@@ -276,15 +276,288 @@ _NUMBER_WORDS = {
 def _infer_added_category(text: str) -> tuple[FleetCategory, str, int]:
     """Infer fleet category, mode capability, and crew capacity from natural language."""
     lower = text.lower()
-    if any(k in lower for k in ("helicopter", "chopper", "air ", "medevac air", "uav", "drone")):
+    if any(k in lower for k in ("drone", "uav", "quadcopter")):
+        return "aerial", "aerial", 1
+    if any(k in lower for k in ("helicopter", "chopper", "air ", "medevac air")):
         return "aerial", "aerial", 8
     if any(k in lower for k in ("ambulance", "medical", "trauma", "paramedic")):
         return "medical", "ground", 4
-    if any(k in lower for k in ("crane", "excavator", "heavy", "pump", "utility", "fire engine", "engine")):
-        return "heavy", "staging", 6
+    if any(
+        k in lower
+        for k in (
+            "fire engine",
+            "fire truck",
+            "fire tender",
+            "fire extinguisher",
+            "fire suppression",
+            "fire response",
+            "fire unit",
+            "firefighter",
+            "fire brigade",
+            "hazmat",
+            "rescue boat",
+            "inflatable boat",
+            "zodiac",
+            "raft",
+            "watercraft",
+        )
+    ):
+        return "rescue", "ground", 6
+    if any(
+        k in lower
+        for k in ("crane", "excavator", "heavy", "pump", "dewater", "utility", "tanker", "tow truck", "recovery")
+    ):
+        return "heavy", "ground", 6
     if "bus" in lower:
         return "rescue", "ground", 18
     return "rescue", "ground", 6
+
+
+_FIREFIGHTING_AVOID_EXACT = frozenset({
+    "fire",
+    "fires",
+    "the fire",
+    "flame",
+    "flames",
+    "blaze",
+    "smoke",
+    "extinguisher",
+    "extinguishers",
+    "fire extinguisher",
+    "fire extinguishers",
+    "the fire extinguisher",
+    "the fire extinguishers",
+    "fire engine",
+    "fire engines",
+    "fire truck",
+    "fire trucks",
+    "fire tender",
+    "fire tenders",
+    "fire suppression",
+    "firefighter",
+    "firefighters",
+    "fire brigade",
+    "active fire",
+    "fire hazard",
+    "firefighting",
+})
+
+_FIREFIGHTING_AVOID_SUFFIXES = frozenset({
+    "engine",
+    "engines",
+    "truck",
+    "trucks",
+    "tender",
+    "tenders",
+    "extinguisher",
+    "extinguishers",
+    "suppression",
+    "hose",
+    "hydrant",
+    "unit",
+    "team",
+    "brigade",
+    "crew",
+    "response",
+})
+
+
+def is_non_road_avoid_keyword(keyword: str, commander_note: str = "") -> bool:
+    """Return True if keyword is a firefighting/equipment phrase rather than a road/corridor to avoid."""
+    tokens = re.findall(r"[a-z0-9]+", (keyword or "").lower())
+    if not tokens:
+        return True
+    cleaned = " ".join(tokens)
+    if len(cleaned) < 3:
+        return True
+    # Drop leading articles when testing exact firefighting phrases
+    stripped_art = re.sub(r"^(?:the|a|an)\s+", "", cleaned).strip()
+    if cleaned in _FIREFIGHTING_AVOID_EXACT or stripped_art in _FIREFIGHTING_AVOID_EXACT:
+        return True
+    if stripped_art.startswith("fire ") and stripped_art.split()[-1] in _FIREFIGHTING_AVOID_SUFFIXES:
+        return True
+    if "extinguish" in cleaned or "put out" in cleaned:
+        return True
+    # Guard bare 'fire' substrings inside badges/clauses when directive is clearly firefighting
+    if stripped_art == "fire" or (
+        "fire" in tokens
+        and len(tokens) <= 3
+        and not any(r in tokens for r in ("road", "rd", "highway", "hwy", "street", "bridge", "ramp", "spiral", "flyover", "corridor", "lane", "exit"))
+    ):
+        return True
+    note_low = (commander_note or "").lower()
+    if stripped_art in {"fire", "flames", "blaze"} and any(
+        term in note_low for term in ("fire engine", "fire truck", "fire extinguisher", "put out", "fire suppression")
+    ):
+        return True
+    return False
+
+
+_EXPLICIT_REQUEST_VERBS = re.compile(
+    r"\b(?:deploy(?:ing)?|send(?:ing)?|dispatch(?:ing)?|use|using|bring(?:\s+in)?|"
+    r"add|call\s+in|request(?:ing)?|allocate|mobilize|mobilise|get|need|deploy\s+first|with)\b",
+    flags=re.IGNORECASE,
+)
+
+_LOCAL_NEGATION_BEFORE = re.compile(
+    r"\b(?:no|not|without|avoid(?:ing)?|exclude|skip|never|don'?t|do\s+not|can'?t|cannot|ban|forbid)\b",
+    flags=re.IGNORECASE,
+)
+
+_LOCAL_UNAVAILABLE_AFTER = re.compile(
+    r"^\s*(?:is|are|was|were)?\s*(?:not\s+available|unavailable|busy|stuck|broken|offline|down|delayed|grounded|out\s+of\s+service)\b",
+    flags=re.IGNORECASE,
+)
+
+_CLAUSE_BREAK_RE = re.compile(r"[,;.]|\b(?:but|instead|however|so\s+that|and\s+then|next|then)\b", flags=re.IGNORECASE)
+
+_EXPLICIT_SERVICE_CATALOG: tuple[tuple[re.Pattern[str], str, FleetCategory, str, int, str, tuple[str, ...]], ...] = (
+    (
+        re.compile(r"\b(?:fire\s*(?:engines?|trucks?|tenders?|brigades?|fighters?|appliances?|response\s*units?|suppression(?:\s*(?:units?|engines?|teams?|trucks?))?)|fire\s*extinguishers?|extinguishers?)\b", re.IGNORECASE),
+        "Fire Engine 1",
+        "rescue",
+        "ground",
+        6,
+        "Commander requested fire suppression & extinguisher unit",
+        ("fire engine", "fire truck", "fire tender"),
+    ),
+    (
+        re.compile(r"\b(?:rescue\s*boats?|inflatable\s*boats?|zodiacs?|watercrafts?|swift[\-\s]*water\s*boats?|rubber\s*boats?)\b", re.IGNORECASE),
+        "Rescue Boat 1",
+        "rescue",
+        "ground",
+        8,
+        "Commander requested water rescue boat unit",
+        ("boat", "raft", "rib", "watercraft"),
+    ),
+    (
+        re.compile(r"\b(?:mobile\s*(?:dewatering\s*)?pumps?|dewatering\s*pumps?|pump\s*trucks?|water\s*tankers?)\b", re.IGNORECASE),
+        "Mobile Dewatering Pump 1",
+        "heavy",
+        "ground",
+        6,
+        "Commander requested mobile dewatering pump unit",
+        ("pump", "tanker", "dewater"),
+    ),
+    (
+        re.compile(r"\b(?:recon\s*drones?|supply\s*drones?|drones?|uavs?|quadcopters?)\b", re.IGNORECASE),
+        "Recon Drone 1",
+        "aerial",
+        "aerial",
+        1,
+        "Commander requested aerial recon quadcopter drone",
+        ("drone", "uav", "quadcopter"),
+    ),
+    (
+        re.compile(r"\b(?:heavy\s*cranes?|recovery\s*cranes?|tow\s*trucks?|cranes?)\b", re.IGNORECASE),
+        "Heavy Recovery Crane 1",
+        "heavy",
+        "ground",
+        6,
+        "Commander requested heavy recovery crane truck",
+        ("crane", "winch crane"),
+    ),
+    (
+        re.compile(r"\b(?:extraction\s*bus(?:es)?|crew\s*bus(?:es)?|evacuation\s*bus(?:es)?|shuttle\s*bus(?:es)?|rta\s*bus(?:es)?)\b", re.IGNORECASE),
+        "Extraction Bus 1",
+        "rescue",
+        "ground",
+        24,
+        "Commander requested crew extraction bus",
+        ("bus",),
+    ),
+)
+
+
+def _has_local_negation(note: str, start: int, end: int) -> bool:
+    prefix_raw = note[max(0, start - 36) : start]
+    # Keep only text after the nearest clause break before the service mention
+    parts = _CLAUSE_BREAK_RE.split(prefix_raw)
+    prefix = parts[-1] if parts else prefix_raw
+    if _LOCAL_NEGATION_BEFORE.search(prefix):
+        return True
+    suffix = note[end : min(len(note), end + 34)]
+    if _LOCAL_UNAVAILABLE_AFTER.search(suffix):
+        return True
+    return False
+
+
+def _site_has_service_tokens(site_id: str | None, match_tokens: tuple[str, ...]) -> bool:
+    if not site_id:
+        return False
+    from backend.app.agents.tools import SITE_FLEET_MANIFEST
+
+    for asset in SITE_FLEET_MANIFEST.get(site_id, []):
+        blob = " ".join(
+            [
+                str(asset.get("name", "")),
+                str(asset.get("unit_id", "")),
+                " ".join(str(e) for e in (asset.get("equipment") or [])),
+            ]
+        ).lower()
+        if any(tok in blob for tok in match_tokens):
+            return True
+    return False
+
+
+def extract_explicit_requested_services(
+    commander_note: str,
+    site_id: str | None = None,
+) -> list[AddedResourceSpec]:
+    """Extract explicitly requested external emergency vehicle/service types not in the site roster."""
+    clean_note = commander_note.strip()
+    if not clean_note or is_generic_replan_note(clean_note):
+        return []
+    if not _EXPLICIT_REQUEST_VERBS.search(clean_note):
+        return []
+
+    specs: list[AddedResourceSpec] = []
+    seen: set[str] = set()
+    # Order matches by position in directive so "deploy fire engines first and next ambulance"
+    # always places Fire Engine 1 first.
+    candidates: list[tuple[int, AddedResourceSpec]] = []
+    for pattern, canonical_name, category, mode_cap, cap, note_txt, roster_tokens in _EXPLICIT_SERVICE_CATALOG:
+        for m in pattern.finditer(clean_note):
+            if _has_local_negation(clean_note, m.start(), m.end()):
+                continue
+            # Ensure action verb appears before this mention in the directive
+            if not _EXPLICIT_REQUEST_VERBS.search(clean_note[: m.start()]):
+                continue
+            if _site_has_service_tokens(site_id, roster_tokens):
+                continue
+            key = canonical_name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.append(
+                (
+                    m.start(),
+                    AddedResourceSpec(
+                        name=canonical_name,
+                        category=category,
+                        mode_capability=mode_cap,  # type: ignore[arg-type]
+                        capacity=cap,
+                        note=note_txt,
+                    ),
+                )
+            )
+            break
+
+    candidates.sort(key=lambda item: item[0])
+    specs.extend(spec for _, spec in candidates)
+    return specs
+
+
+def _mentions_sequenced_ambulance_followup(commander_note: str) -> bool:
+    low = (commander_note or "").lower()
+    if "ambulance" not in low:
+        return False
+    return bool(
+        re.search(
+            r"\b(?:first|next|then|after|before|follow[\-\s]*up|secondary)\b",
+            low,
+        )
+    ) and not bool(extract_unavailable_categories(commander_note))
 
 
 _GENERIC_FILLER_TOKENS = {
@@ -452,11 +725,18 @@ def sanitize_added_resources(specs: list[AddedResourceSpec]) -> list[AddedResour
     return [spec for spec in specs if not is_generic_resource_phrase(spec.name)]
 
 
-def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
+def extract_added_resources(
+    commander_note: str,
+    site_id: str | None = None,
+) -> list[AddedResourceSpec]:
     """Deterministically parse plain-language concrete resource additions (never vague phrases)."""
     clean_note = commander_note.strip()
     if not clean_note or is_generic_replan_note(clean_note):
         return []
+
+    explicit_services = extract_explicit_requested_services(clean_note, site_id=site_id)
+    results: list[AddedResourceSpec] = list(explicit_services)
+    seen_names: set[str] = {spec.name.lower() for spec in explicit_services}
 
     full_pattern = re.compile(
         r"\b(?:deploy|add|send|call\s+in|request|allocate|bring\s+in|mobilize)\s+"
@@ -465,8 +745,6 @@ def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
         r"(?P<phrase>[a-zA-Z0-9][a-zA-Z0-9\s\-]{2,48})",
         flags=re.IGNORECASE,
     )
-    results: list[AddedResourceSpec] = []
-    seen_names: set[str] = set()
     for match in full_pattern.finditer(clean_note):
         qty_raw = (match.group("qty") or "1").lower().strip()
         qty = (
@@ -477,7 +755,9 @@ def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
         qty = max(1, min(4, qty))
 
         phrase = re.split(
-            r"\b(?:and\s+(?:mark|avoid|exclude|skip|block)|and\b|avoid\b|mark\b|stuck\b|because\b)\b|[,.;!?]",
+            r"\b(?:and\s+(?:mark|avoid|exclude|skip|block|next|then)|and\b|first\b|next\b|then\b|"
+            r"before\b|after\b|so\s+that\b|to\s+the\b|at\s+the\b|into\s+the\b|onto\s+the\b|"
+            r"avoid\b|mark\b|stuck\b|because\b|immediately\b|asap\b)\b|[,.;!?]",
             match.group("phrase"),
             maxsplit=1,
             flags=re.IGNORECASE,
@@ -485,6 +765,15 @@ def extract_added_resources(commander_note: str) -> list[AddedResourceSpec]:
         if not phrase or len(phrase) < 3:
             continue
         if is_generic_resource_phrase(phrase) or _UNIT_SWAP_PHRASE_PATTERN.fullmatch(phrase):
+            continue
+        # Skip duplicates already captured cleanly by canonical explicit service matching
+        if explicit_services and any(
+            pat.search(phrase) for pat, *_ in _EXPLICIT_SERVICE_CATALOG
+        ):
+            continue
+        if _site_has_service_tokens(site_id, (phrase.lower(),)):
+            continue
+        if is_existing_roster_unit(phrase):
             continue
 
         category, mode_cap, default_cap = _infer_added_category(phrase)
@@ -664,6 +953,7 @@ def extract_deterministic_constraints(
         if (
             len(lowered) >= 3
             and lowered not in seen_kw
+            and not is_non_road_avoid_keyword(lowered, clean_note)
             and not _POSITIVE_AERIAL_PATTERN.search(lowered)
             and not _UNIT_MENTION_PATTERN.search(lowered)
             and not _UNIT_SWAP_PHRASE_PATTERN.search(lowered)
@@ -834,10 +1124,16 @@ def build_hardened_system_prompt(schema: type[BaseModel], base_prompt: str) -> s
         schema_hint = (
             '\nSchema rules for `added_resources`: use object items shaped like '
             '`[{"name": "...", "type": "..."}]`. '
-            "Leave `added_resources` as an empty array `[]` unless the commander explicitly names "
-            "a NEW external resource not already in the fleet roster. Phrases like "
-            "'deploy some other available resources' mean pick another available unit from the "
-            "existing roster with `added_resources: []`.\n"
+            "When the commander explicitly names a specific vehicle/service type NOT present in the fleet roster "
+            "(e.g., 'fire engine', 'fire truck', 'fire extinguisher', 'rescue boat', 'mobile pump', 'recon drone'), "
+            "add that concrete unit to `added_resources` (e.g., `{\"name\": \"Fire Engine 1\", \"type\": \"Fire Suppression Engine\"}`) "
+            "and select it as `selected_unit_id` instead of falling back to an unrelated fleet unit. "
+            "For sequenced requests like 'deploy fire engines first and next ambulance', do NOT exclude the ambulance — "
+            "dispatch the first requested unit as primary and note the follow-up unit as staged secondary support in `tactical_summary`. "
+            "Leave `added_resources` as an empty array `[]` for vague phrases like "
+            "'deploy some other available resources' and pick another available unit from the existing roster.\n"
+            "NEVER place 'fire' or firefighting equipment terms ('fire engine', 'fire truck', 'fire extinguisher', 'fire suppression') "
+            "inside `avoid_keywords` or `avoided_corridors`.\n"
             "Aviation & badge rules: keep `allow_aerial=true` and `allow_staging_contingency=false` "
             "by default; set `allow_aerial=false` ONLY when the commander explicitly forbids "
             "aircraft/helicopters or rejects an active aerial route without requesting aviation. "
@@ -1008,6 +1304,14 @@ def clean_and_dedupe_constraint_badges(
 
         is_avoid_phrase = "avoid" in low or low.startswith("blocked ")
         if is_avoid_phrase:
+            stripped_avoid_target = re.sub(
+                r"^(?:avoid(?:ed|ing)?|blocked)\s*[:\-]?\s*",
+                "",
+                badge,
+                flags=re.IGNORECASE,
+            ).strip()
+            if is_non_road_avoid_keyword(stripped_avoid_target):
+                continue
             sig = _canonical_road_tokens(badge)
             if sig:
                 matches_kw = any(
@@ -1075,9 +1379,64 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
             *[str(x).strip() for x in raw_excluded if str(x).strip()],
             *result.newly_excluded_unit_ids,
         ]
+        # Enrich explicitly requested external vehicle/service types (e.g. Fire Engine 1)
+        # if the live LLM dropped them and substituted an unrelated fleet unit.
+        explicit_services = extract_explicit_requested_services(
+            commander_note,
+            site_id=site_id or None,
+        )
+        merged_added_specs: list[AddedResourceSpec] = list(result.added_resources)
+        seen_added_low = {spec.name.lower() for spec in merged_added_specs}
+        for svc in explicit_services:
+            if svc.name.lower() not in seen_added_low:
+                merged_added_specs.append(svc)
+                seen_added_low.add(svc.name.lower())
+
+        clean_avoid_keywords = [
+            kw for kw in result.avoid_keywords if not is_non_road_avoid_keyword(kw, commander_note)
+        ]
+        clean_avoided_corridors = [
+            kw for kw in result.avoided_corridors if not is_non_road_avoid_keyword(kw, commander_note)
+        ]
+
         safe_unit_id = result.selected_unit_id
+        tactical_summary_raw = result.tactical_summary
+        raw_clean_badges = [
+            _clean_output_text(str(b), "Safe Dispatch")
+            for b in result.applied_constraint_badges
+            if str(b).strip()
+        ]
         if site_id in SITE_FLEET_MANIFEST:
-            added_dicts = [r.model_dump() for r in result.added_resources]
+            added_dicts = [r.model_dump() for r in merged_added_specs]
+            if explicit_services:
+                primary_svc = explicit_services[0]
+                if primary_svc.mode_capability == "aerial" and safe_allow_aerial:
+                    safe_force_aerial = True
+                preferred_added = find_fleet_asset(
+                    site_id, primary_svc.name, added_resources=added_dicts
+                )
+                chosen_existing = find_fleet_asset(
+                    site_id, safe_unit_id, added_resources=added_dicts
+                )
+                already_added_selected = bool(
+                    chosen_existing and chosen_existing.get("added_by_commander")
+                )
+                if (
+                    preferred_added is not None
+                    and not is_asset_excluded(preferred_added, combined_excluded)
+                    and not already_added_selected
+                ):
+                    safe_unit_id = str(preferred_added["unit_id"])
+                    tactical_summary_raw = (
+                        f"Dispatching commander-requested {preferred_added['name']} "
+                        f"({preferred_added['unit_id']}) along computed bypass corridor."
+                    )
+                    if _mentions_sequenced_ambulance_followup(commander_note):
+                        tactical_summary_raw += (
+                            " Ambulance unit remains staged as secondary follow-up support."
+                        )
+                    raw_clean_badges.insert(0, f"+{len(explicit_services)} Added: {primary_svc.name}")
+
             chosen = find_fleet_asset(site_id, safe_unit_id, added_resources=added_dicts)
             if chosen is None or is_asset_excluded(chosen, combined_excluded):
                 manifest = get_site_fleet_manifest(site_id, added_resources=added_dicts)
@@ -1108,11 +1467,6 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
             else:
                 safe_unit_id = str(chosen["unit_id"])
 
-        raw_clean_badges = [
-            _clean_output_text(str(b), "Safe Dispatch")
-            for b in result.applied_constraint_badges
-            if str(b).strip()
-        ]
         if safe_allow_aerial and not safe_allow_staging:
             raw_clean_badges = [
                 b
@@ -1121,17 +1475,20 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
             ]
         deduped_badges = clean_and_dedupe_constraint_badges(
             raw_clean_badges,
-            avoid_keywords=[*result.avoid_keywords, *det_constraints.avoid_keywords],
+            avoid_keywords=[*clean_avoid_keywords, *det_constraints.avoid_keywords],
         )
         return result.model_copy(
             update={
                 "selected_unit_id": safe_unit_id,
+                "added_resources": merged_added_specs,
+                "avoid_keywords": clean_avoid_keywords,
+                "avoided_corridors": clean_avoided_corridors,
                 "allow_aerial": safe_allow_aerial,
                 "force_aerial": safe_force_aerial,
                 "allow_staging_contingency": safe_allow_staging,
                 "applied_constraint_badges": deduped_badges[:6],
                 "tactical_summary": _clean_output_text(
-                    result.tactical_summary, fallback.tactical_summary
+                    tactical_summary_raw, fallback.tactical_summary
                 ),
                 "safety_rationale": _clean_output_text(
                     result.safety_rationale, fallback.safety_rationale
@@ -1202,7 +1559,9 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     constraints = extract_deterministic_constraints(
         commander_note, current_unit_label=prior_unit_label or None
     )
-    added_specs = sanitize_added_resources(extract_added_resources(commander_note))
+    added_specs = sanitize_added_resources(
+        extract_added_resources(commander_note, site_id=site_id)
+    )
     if added_specs:
         manifest = get_site_fleet_manifest(
             site_id, added_resources=[spec.model_dump() for spec in added_specs]
@@ -1210,7 +1569,9 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
 
     # Prior aerial route rejected without forcing aerial pivots to non-aerial staging
     allow_aerial = constraints.allow_aerial
-    force_aerial = constraints.force_aerial
+    force_aerial = constraints.force_aerial or any(
+        spec.mode_capability == "aerial" for spec in added_specs
+    )
     if (
         replan_count > 0
         and prior_route_mode == "aerial"
@@ -1356,6 +1717,10 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     if constraints.avoid_keywords:
         tactical_summary = (
             f"{tactical_summary} Avoid {', '.join(constraints.avoid_keywords)}."
+        )
+    if added_specs and _mentions_sequenced_ambulance_followup(commander_note):
+        tactical_summary = (
+            f"{tactical_summary} Ambulance remains staged as secondary follow-up support."
         )
 
     if citizen_context and citizen_context.lower() != "none":

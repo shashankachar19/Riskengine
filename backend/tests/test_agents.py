@@ -2113,6 +2113,131 @@ def test_generic_phrase_never_creates_fake_unit_and_excludes_unavailable_ambulan
                 assert chosen_id == "MRS-ALPHA"
 
 
+def test_explicit_fire_engine_and_extinguisher_dispatch_without_avoid_fire(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify explicit fire/service requests add & select Fire Engine 1 with zero Avoid: fire tags."""
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.llm import (
+        TacticalPlanDecision,
+        clean_and_dedupe_constraint_badges,
+        extract_added_resources,
+        is_non_road_avoid_keyword,
+        validate_and_sanitize_llm_output,
+    )
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+
+    # 1. Non-road firefighting filter checks
+    assert is_non_road_avoid_keyword("fire") is True
+    assert is_non_road_avoid_keyword("fire extinguisher") is True
+    assert is_non_road_avoid_keyword("fire engines") is True
+    assert is_non_road_avoid_keyword("sheikh zayed road") is False
+    assert is_non_road_avoid_keyword("blocked flyover") is False
+    assert (
+        clean_and_dedupe_constraint_badges(
+            ["Avoid: fire", "Avoid: fire extinguisher", "Avoid: East Switchback"]
+        )
+        == ["Avoid: East Switchback"]
+    )
+
+    # 2. Fake-unit guard still returns [] for vague phrasing
+    assert (
+        extract_added_resources(
+            "ambulances unavailable so deploy some other available resources",
+            site_id="mine-crisis",
+        )
+        == []
+    )
+
+    # 3. Layer 3 validator rescues LLM substituting HUR-3 and emitting Avoid: fire
+    prompt = (
+        "site=mine-crisis\n"
+        "prior_unit_id=AMB-1\n"
+        "prior_unit_label=Ambulance 1 - Backup Trauma\n"
+        "prior_route_mode=ground\n"
+        "replan_count=1\n"
+        "excluded_unit_ids=[]\n"
+        "commander_note=deploy fire engines first and next ambulance to the accident zone\n"
+    )
+    bad_llm_plan = TacticalPlanDecision(
+        selected_unit_id="HUR-3",
+        newly_excluded_unit_ids=[],
+        added_resources=[],
+        avoided_corridors=["fire"],
+        avoid_keywords=["fire", "fire engines"],
+        applied_constraint_badges=["Avoid: fire", "Heavy Recovery"],
+        tactical_summary="No fire engines available; using Heavy Utility Recovery Unit 3.",
+        safety_rationale="Safe perimeter.",
+    )
+    fixed = validate_and_sanitize_llm_output(bad_llm_plan, prompt)
+    assert any(spec.name == "Fire Engine 1" for spec in fixed.added_resources)
+    assert fixed.selected_unit_id == "CMD-ADD-1"
+    assert fixed.avoid_keywords == []
+    assert fixed.avoided_corridors == []
+    assert not any("avoid: fire" in b.lower() for b in fixed.applied_constraint_badges)
+    assert "ambulance" in fixed.tactical_summary.lower()
+    assert "staged" in fixed.tactical_summary.lower()
+
+    # 4. End-to-end API replan on mine-crisis (both fire engine sequencing & extinguishers)
+    db_url = f"sqlite:///{(tmp_path / 'fire_dispatch.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    directives = [
+        "deploy fire engines first and next ambulance to the accident zone",
+        "use the fire extinguishers to the incident so that they can put out the fire before the ambulance",
+    ]
+    with TestClient(app) as client:
+        for idx, note in enumerate(directives, start=1):
+            token = client.post(
+                "/api/auth/demo-token",
+                json={
+                    "role": "COMMANDER",
+                    "tenant_id": f"tenant-fire-{idx}",
+                    "username": "cmd-fire",
+                },
+            ).json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            inc_id = f"inc-fire-{idx}"
+            assert (
+                client.post(
+                    "/api/incidents",
+                    json={"site_id": "mine-crisis", "incident_id": inc_id},
+                    headers=headers,
+                ).status_code
+                == 201
+            )
+            assert (
+                client.post(f"/api/incidents/{inc_id}/trigger", json={}, headers=headers).status_code
+                == 200
+            )
+            resp = client.post(
+                f"/api/incidents/{inc_id}/hitl",
+                json={"decision": "reject_replan", "commander_note": note},
+                headers=headers,
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert any(r["name"] == "Fire Engine 1" for r in data["added_resources"])
+            assert data["proposal"]["responder_unit_label"] == "Fire Engine 1"
+            assert data["proposal"]["responder_unit_id"] == "CMD-ADD-1"
+            assert data["proposal"]["responder_unit_id"] != "HUR-3"
+            assert not any("fire" in str(c).lower() for c in data["avoided_corridors"])
+            badges = data["proposal"]["applied_constraint_badges"]
+            assert not any("avoid: fire" in str(b).lower() for b in badges)
+            # Sequencing must NOT falsely mark existing ambulances STUCK
+            stuck_ids = [u["unit_id"] for u in data["fleet_manifest"] if u["status"] == "STUCK"]
+            assert "AMB-1" not in stuck_ids
+            assert "AMB-2" not in stuck_ids
+
+
+
 
 
 

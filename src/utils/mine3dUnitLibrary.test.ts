@@ -26,7 +26,38 @@ describe('mine3dUnitLibrary & corner-fillet smoothing', () => {
     }
   });
 
-  it('builds a tidy standby fleet beside Medical HQ with helipad and hover metadata', () => {
+  it('renders a quadcopter drone (never helicopter GLB) and road-scaled recovery truck (never excavator GLB)', () => {
+    const sentinelExcavator = new THREE.Group();
+    sentinelExcavator.name = 'SENTINEL_MINING_EXCAVATOR';
+    const sentinelHeli = new THREE.Group();
+    sentinelHeli.name = 'SENTINEL_RESCUE_HELI';
+    const fakeBundle = {
+      terrainGroup: null,
+      rescueVehicleTemplate: null,
+      rescueHelicopterTemplate: sentinelHeli,
+      haulTruckTemplate: null,
+      excavatorTemplate: sentinelExcavator,
+      conveyorTemplate: null,
+      disposeAll: () => undefined,
+    };
+
+    const droneRig = createUnit3DModel('drone', fakeBundle);
+    expect(droneRig.isAerial).toBe(true);
+    expect(droneRig.rotorMesh?.userData.isQuadRotorGroup).toBe(true);
+    expect(droneRig.rotorMesh?.children).toHaveLength(4);
+    expect(droneRig.group.getObjectByName('SENTINEL_RESCUE_HELI')).toBeUndefined();
+
+    const recoveryRig = createUnit3DModel('heavy_recovery', fakeBundle);
+    expect(recoveryRig.isAerial).toBe(false);
+    expect(recoveryRig.group.getObjectByName('SENTINEL_MINING_EXCAVATOR')).toBeUndefined();
+    expect(recoveryRig.group.children.length).toBeGreaterThan(8);
+
+    const standbyFleet = buildMedicalHqStandbyFleet(fakeBundle, () => 42, 0, 0);
+    expect(standbyFleet.getObjectByName('mine-unit-drone')).toBeDefined();
+    expect(standbyFleet.getObjectByName('mine-unit-helicopter')).toBeUndefined();
+  });
+
+  it('builds a tidy standby fleet beside Medical HQ with drone pad and hover metadata', () => {
     const fleet = buildMedicalHqStandbyFleet(null, () => 42, 100, -50);
     expect(fleet.name).toBe('mine-hq-standby-fleet');
     const unitGroups = fleet.children.filter((c) => c instanceof THREE.Group);

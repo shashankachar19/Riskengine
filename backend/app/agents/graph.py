@@ -22,9 +22,11 @@ from backend.app.agents.llm import (
     TacticalPlanDecision,
     clean_and_dedupe_constraint_badges,
     did_last_llm_use_fallback,
+    extract_explicit_requested_services,
     extract_unavailable_categories,
     invoke_structured_assessment,
     is_generic_resource_phrase,
+    is_non_road_avoid_keyword,
 )
 from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
@@ -678,9 +680,12 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
                 "You are RiskEngine RouteNavigator, a tactical emergency planner. "
                 "Pick a valid non-excluded selected_unit_id from available_fleet matching ground/staging/aerial mode. "
                 "Add unavailable/blocked/stuck units named or implied by commander_note into newly_excluded_unit_ids. "
-                "If commander_note explicitly names a NEW external resource not already in available_fleet "
-                "(e.g. '2 extra DCD rescue vans'), add object items shaped like [{\"name\": \"...\", \"type\": \"...\"}] to added_resources; "
+                "If commander_note explicitly names a NEW external resource or service type not already in available_fleet "
+                "(e.g. 'fire engine', 'fire truck', 'fire extinguisher', 'rescue boat', 'mobile pump', 'recon drone', '2 extra DCD rescue vans'), "
+                "add object items shaped like [{\"name\": \"...\", \"type\": \"...\"}] to added_resources and select it as selected_unit_id; "
+                "for sequencing like 'deploy fire engines first and next ambulance', do NOT exclude the ambulance — dispatch the first requested unit and note the follow-up unit as staged secondary support; "
                 "leave added_resources=[] for vague requests like 'deploy some other available resources' and switch among existing fleet instead. "
+                "NEVER put 'fire' or firefighting equipment terms in avoid_keywords/avoided_corridors. "
                 "Keep allow_aerial=true and allow_staging_contingency=false by default; only set allow_aerial=false and "
                 "allow_staging_contingency=true if aviation/helicopters are explicitly forbidden or an aerial route was rejected. "
                 "Honor citizen_reports_context, road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
@@ -704,7 +709,15 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     # Accumulate exclusions while resolving unit names to canonical manifest unit_ids
     merged_added: list[dict[str, Any]] = []
     seen_added_names: set[str] = set()
-    for raw_add in [*prior_added, *[r.model_dump() for r in plan.added_resources]]:
+    explicit_requested = (
+        [
+            spec.model_dump()
+            for spec in extract_explicit_requested_services(clean_note, site_id=site_id)
+        ]
+        if directive_guardrail.allowed
+        else []
+    )
+    for raw_add in [*prior_added, *[r.model_dump() for r in plan.added_resources], *explicit_requested]:
         add_name = " ".join(str(raw_add.get("name", "")).split()).strip()
         if not add_name or is_generic_resource_phrase(add_name):
             continue
@@ -741,6 +754,8 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     seen_avoided: set[str] = set()
     for raw_cor in [*prior_avoided, *plan.avoid_keywords, *plan.avoided_corridors]:
         cor_clean = " ".join(str(raw_cor).split()).strip()
+        if is_non_road_avoid_keyword(cor_clean, clean_note):
+            continue
         cor_key = cor_clean.lower()
         if cor_clean and cor_key not in seen_avoided:
             seen_avoided.add(cor_key)

@@ -653,7 +653,13 @@ export default function Mine3DTwin() {
         } else if (item.kind === 'beacon') {
           item.obj.rotation.y += dtSec * 3.6;
         } else if (item.kind === 'rotor' && !paused) {
-          item.obj.rotation.y += dtSec * 14 * speed;
+          if (item.obj.userData?.isQuadRotorGroup) {
+            for (const prop of item.obj.children) {
+              prop.rotation.y += dtSec * 22 * speed;
+            }
+          } else {
+            item.obj.rotation.y += dtSec * 14 * speed;
+          }
         }
       }
 
@@ -1362,6 +1368,13 @@ export default function Mine3DTwin() {
     for (const child of standbyFleet.children) {
       if (child.userData?.hoverTooltip) {
         hoverTargetsRef.current.push(child);
+      }
+      if (child.userData?.rotorMesh) {
+        pulseTargetsRef.current.push({
+          obj: child.userData.rotorMesh as THREE.Object3D,
+          kind: 'rotor',
+          phase: 0.2,
+        });
       }
     }
 
