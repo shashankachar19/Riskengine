@@ -47,6 +47,8 @@ export function SlopeDisplacementPanel({
     engineMode === 'live' ? liveSession.liveTelemetryReading : null;
 
   const title = panel?.title || 'Slope Displacement';
+  const compactChipTitle =
+    title === 'Slope Displacement' ? 'Slope Shift' : title;
   const sensorId = liveTelemetry
     ? `${liveTelemetry.sensorId} — Live`
     : panel?.sensorId || 'Pit Sensor';
@@ -124,14 +126,10 @@ export function SlopeDisplacementPanel({
         >
           <div className="flex items-center gap-1.5">
             <Radio className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
-            <span className="text-[10px] font-black tracking-wider text-[var(--re-danger-text)] uppercase truncate max-w-[100px]">
-              {title}
+            <span className="text-[10px] font-sans font-bold text-[var(--re-danger-text)] whitespace-nowrap">
+              {compactChipTitle} • {latestReading}
             </span>
-            <span className="w-1.5 h-1.5 bg-[var(--re-danger)] rounded-full animate-pulse" />
-          </div>
-
-          <div className="flex items-center bg-[var(--re-danger-soft)] px-1.5 py-0.5 rounded border border-[var(--re-danger-border)] text-[10px] font-mono font-black text-[var(--re-danger-text)]">
-            <span>{latestReading}</span>
+            <span className="w-1.5 h-1.5 bg-[var(--re-danger)] rounded-full animate-pulse shrink-0" />
           </div>
 
           <button
@@ -480,7 +478,7 @@ export default function MapHudOverlays({
     setCitizenContactInput('');
   };
 
-  const showInjectButton = isLive && missionStarted && state.step < 4;
+  const showInjectButton = isLive && missionStarted;
 
   return (
     <>

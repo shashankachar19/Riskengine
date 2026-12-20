@@ -101,6 +101,19 @@ export function sanitizePlainEnglishDisplayText(raw: string): string {
     .replace(/\bOBD-SENSOR HT1\b/gi, 'Haul Truck 1 Sensor')
     .replace(/\b(?:PRIMARY RESCUE CORRIDOR|PRIMARY RESCUE ROUTE)\b/g, 'main rescue route')
     .replace(/\b(?:ALTERNATE RESCUE CORRIDOR|ALTERNATE RESCUE ROUTE)\b/g, 'alternate rescue route')
+    .replace(/\((\d+)\s*EDGES?\s*AVOIDED\)/gi, (_m, n) => {
+      const count = Number(n);
+      return `(avoiding ${count} blocked road ${count === 1 ? 'segment' : 'segments'})`;
+    })
+    .replace(/\(\s*(\d+)\s*blocked edge\(s\) avoided\s*\)/gi, (_m, n) => {
+      const count = Number(n);
+      return `(avoiding ${count} blocked road ${count === 1 ? 'segment' : 'segments'})`;
+    })
+    .replace(/\b(\d+)\s*edge\(s\)\s*avoided\b/gi, (_m, n) => {
+      const count = Number(n);
+      return `avoiding ${count} blocked road ${count === 1 ? 'segment' : 'segments'}`;
+    })
+    .replace(/\((\d+)\s*PENALIZED\)/gi, '(avoiding previous route)')
     .replace(/\bSALINE INGRESS BREACH\b/gi, 'Tunnel Flood Detected')
     .replace(/\bSaline Ingress Breach\b/g, 'Tunnel Flood Detected')
     .replace(/\bsaline ingress\b/gi, 'tunnel flooding')

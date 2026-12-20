@@ -77,6 +77,7 @@ class InjectBlockageRequest(BaseModel):
     lat: float = Field(..., ge=-90.0, le=90.0)
     radius_m: float = Field(default=100.0, gt=0.0, le=5000.0)
     label: str = Field(default="Live Map Hazard Blockage", min_length=1)
+    blocked_points: list[BlockedPointRequest] | None = None
 
 
 class HitlDecisionRequest(BaseModel):

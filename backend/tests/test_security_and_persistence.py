@@ -1114,4 +1114,89 @@ def test_citizen_report_endpoint_enforces_rbac_pii_shield_and_clearance_audit(
         assert "98112 23344" not in audit.text
 
 
+def test_inject_blockage_supports_cumulative_points_and_reopens_resolved_incident(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify inject-blockage accepts cumulative blocked_points and reopens RESOLVED incidents cleanly."""
+    db_url = f"sqlite:///{(tmp_path / 'reopen_blockage.db').as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.agents.service import reset_incident_orchestrator
+    from backend.app.db.session import reset_db_engine
+    from backend.app.main import create_app
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+    app = create_app()
+
+    with TestClient(app) as client:
+        tok_resp = client.post(
+            "/api/auth/demo-token",
+            json={
+                "role": "COMMANDER",
+                "tenant_id": "tenant-reopen",
+                "username": "cmd-reopen",
+            },
+        )
+        assert tok_resp.status_code == 200
+        headers = {"Authorization": f"Bearer {tok_resp.json()['access_token']}"}
+
+        created = client.post(
+            "/api/incidents",
+            json={"site_id": "dubai-metro-blue", "incident_id": "inc-reopen-01"},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        primary_coords = created.json()["primary_route"]["coordinates"]
+        p_lng, p_lat = primary_coords[len(primary_coords) // 2]
+
+        trig = client.post(
+            "/api/incidents/inc-reopen-01/trigger",
+            json={"blocked_points": [{"lng": p_lng, "lat": p_lat, "radius_m": 120.0}]},
+            headers=headers,
+        )
+        assert trig.status_code == 200
+        assert trig.json()["status"] == "AWAITING_APPROVAL"
+        alt_1 = trig.json()["alternate_route"]["coordinates"]
+        blocked_1 = trig.json()["alternate_route"]["blocked_edges_count"]
+        assert "edges avoided" not in trig.json()["alternate_route"]["route_label"].lower()
+
+        # Approve to reach RESOLVED (Mission Complete)
+        approved = client.post(
+            "/api/incidents/inc-reopen-01/hitl",
+            json={"decision": "approve", "commander_note": "Initial dispatch approved."},
+            headers=headers,
+        )
+        assert approved.status_code == 200
+        assert approved.json()["status"] == "RESOLVED"
+
+        # Inject a second live blockage WITH cumulative blocked_points after Mission Complete
+        alt_mid_lng, alt_mid_lat = alt_1[len(alt_1) // 2]
+        reopened = client.post(
+            "/api/incidents/inc-reopen-01/inject-blockage",
+            json={
+                "lng": alt_mid_lng,
+                "lat": alt_mid_lat,
+                "radius_m": 150.0,
+                "label": "Post-dispatch obstruction",
+                "blocked_points": [
+                    {"lng": p_lng, "lat": p_lat, "radius_m": 120.0},
+                    {"lng": alt_mid_lng, "lat": alt_mid_lat, "radius_m": 150.0},
+                ],
+            },
+            headers=headers,
+        )
+        assert reopened.status_code == 200
+        reopen_data = reopened.json()
+        assert reopen_data["status"] == "AWAITING_APPROVAL"
+        alt_2 = reopen_data["alternate_route"]["coordinates"]
+        assert alt_2 != alt_1
+        assert reopen_data["alternate_route"]["blocked_edges_count"] >= blocked_1
+        assert "edges avoided" not in reopen_data["alternate_route"]["route_label"].lower()
+
+
+
 

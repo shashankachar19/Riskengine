@@ -356,6 +356,8 @@ export interface InjectBlockageRequest {
   lat: number;
   radius_m?: number;
   label?: string;
+  /** Full cumulative active hazards so NetworkX avoids old + newly dropped blockages. */
+  blocked_points?: Array<{ lng: number; lat: number; radius_m?: number }>;
 }
 
 export interface TelemetryIngestionRequest {

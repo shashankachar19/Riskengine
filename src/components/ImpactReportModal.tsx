@@ -918,7 +918,7 @@ export default function ImpactReportModal() {
                 </div>
                 <div className="px-5 py-2.5 flex items-center justify-between gap-4">
                   <span className="font-bold text-[var(--re-ink-muted)]">
-                    Route Delta / Edges Avoided
+                    Route Delta / Blocked Segments
                   </span>
                   <span className="font-black text-[var(--re-info-text)]">
                     {liveSession.liveAlternateDistanceKm !== null
@@ -928,7 +928,8 @@ export default function ImpactReportModal() {
                     {liveSession.liveAlternateEtaSeconds !== null
                       ? `${formatExecutiveDuration(liveSession.liveAlternateEtaSeconds)} ETA`
                       : 'Active'}{' '}
-                    · {liveSession.blockedEdgesCount} edge(s) avoided
+                    · avoiding {liveSession.blockedEdgesCount} blocked road{' '}
+                    {liveSession.blockedEdgesCount === 1 ? 'segment' : 'segments'}
                   </span>
                 </div>
               </div>

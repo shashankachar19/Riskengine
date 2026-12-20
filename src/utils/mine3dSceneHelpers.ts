@@ -245,6 +245,77 @@ export function buildDrapedRouteArc(
 }
 
 /**
+ * Clean duplicate/backtracking vertices and gently round tight hairpin kinks along
+ * the rendered 3D tactical ribbon (staying well inside the 27m roadbed without altering
+ * the finalized quarry terrain mesh or carved spiral roads).
+ */
+export function smoothMineRouteCornerFillets(
+  points: ReadonlyArray<THREE.Vector3>,
+  options: {
+    minSpacingM?: number;
+    angleThresholdDeg?: number;
+    filletRadiusM?: number;
+  } = {}
+): THREE.Vector3[] {
+  const {
+    minSpacingM = 6,
+    angleThresholdDeg = 100,
+    filletRadiusM = 9,
+  } = options;
+  if (points.length < 3) return points.map((p) => p.clone());
+
+  // 1. Strip near-duplicate vertices that cause normal flips / tiny loops
+  const deduped: THREE.Vector3[] = [points[0].clone()];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    if (points[i].distanceTo(deduped[deduped.length - 1]) >= minSpacingM) {
+      deduped.push(points[i].clone());
+    }
+  }
+  deduped.push(points[points.length - 1].clone());
+  if (deduped.length < 3) return deduped;
+
+  // 2. Round sharp hairpins cleanly inside roadbed bounds via quadratic corner fillet
+  const out: THREE.Vector3[] = [deduped[0].clone()];
+  for (let i = 1; i < deduped.length - 1; i += 1) {
+    const prev = deduped[i - 1];
+    const curr = deduped[i];
+    const next = deduped[i + 1];
+    const inVec = curr.clone().sub(prev);
+    const outVec = next.clone().sub(curr);
+    const inLen = inVec.length();
+    const outLen = outVec.length();
+    if (inLen < 1e-3 || outLen < 1e-3) continue;
+
+    const dot = clamp(
+      inVec.clone().divideScalar(inLen).dot(outVec.clone().divideScalar(outLen)),
+      -1,
+      1
+    );
+    const bendDeg = (Math.acos(dot) * 180) / Math.PI;
+    if (bendDeg >= angleThresholdDeg) {
+      const pullIn = Math.min(filletRadiusM, inLen * 0.42);
+      const pullOut = Math.min(filletRadiusM, outLen * 0.42);
+      const pStart = curr.clone().addScaledVector(inVec, -pullIn / inLen);
+      const pEnd = curr.clone().addScaledVector(outVec, pullOut / outLen);
+      for (const t of [0.0, 0.33, 0.67, 1.0]) {
+        const omt = 1 - t;
+        out.push(
+          new THREE.Vector3(
+            omt * omt * pStart.x + 2 * omt * t * curr.x + t * t * pEnd.x,
+            omt * omt * pStart.y + 2 * omt * t * curr.y + t * t * pEnd.y,
+            omt * omt * pStart.z + 2 * omt * t * curr.z + t * t * pEnd.z
+          )
+        );
+      }
+    } else {
+      out.push(curr.clone());
+    }
+  }
+  out.push(deduped[deduped.length - 1].clone());
+  return out;
+}
+
+/**
  * Construct a densely sampled 3D rescue corridor arc locked strictly to the continuous
  * monotonic roadbed centerline elevation (eliminating bench-cliff jumps along every slope).
  */

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   closestPointIndexOnPolyline,
+  coordsSignature,
+  distancePointToPolylineMeters,
   geoJsonPolylineToLeaflet,
   geoJsonToLeaflet,
+  isPointNearPolyline,
   leafletPolylineToGeoJson,
   leafletToGeoJson,
   polylineMidpoint,
@@ -81,5 +84,26 @@ describe('geo coordinate utilities', () => {
     ];
     expect(closestPointIndexOnPolyline(route, [15.0898, 76.5502])).toBe(2);
     expect(closestPointIndexOnPolyline([], [15.09, 76.55])).toBe(-1);
+  });
+
+  it('detects dynamic route coordinate changes and blockage proximity accurately', () => {
+    const routeA: LeafletLatLng[] = [
+      [15.1, 76.56],
+      [15.095, 76.555],
+      [15.09, 76.55],
+    ];
+    const routeB: LeafletLatLng[] = [
+      [15.1, 76.56],
+      [15.094, 76.558],
+      [15.09, 76.55],
+    ];
+    expect(coordsSignature(routeA)).toBe(coordsSignature([...routeA]));
+    expect(coordsSignature(routeA)).not.toBe(coordsSignature(routeB));
+    expect(coordsSignature(null)).toBe('none');
+
+    const nearDist = distancePointToPolylineMeters([15.095, 76.5551], routeA);
+    expect(nearDist).toBeLessThan(20);
+    expect(isPointNearPolyline([15.095, 76.5551], routeA, 120)).toBe(true);
+    expect(isPointNearPolyline([15.2, 76.8], routeA, 120)).toBe(false);
   });
 });

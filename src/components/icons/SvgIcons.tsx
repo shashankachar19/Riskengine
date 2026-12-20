@@ -2,6 +2,8 @@
 export type MarkerIconType =
   | 'hospital'
   | 'ambulance'
+  | 'fire_truck'
+  | 'bus'
   | 'helicopter'
   | 'truck'
   | 'excavator'
@@ -145,11 +147,83 @@ function sanitizeSvgColor(color: string, fallback = 'var(--re-accent)'): string 
 }
 
 function buildDirectionalVehicleSvg(
-  type: 'ambulance' | 'helicopter' | 'boat' | 'truck',
+  type: 'ambulance' | 'fire_truck' | 'bus' | 'helicopter' | 'drone' | 'excavator' | 'pump' | 'boat' | 'truck',
   color: string,
   size: number
 ): string {
   switch (type) {
+    case 'fire_truck':
+      // Top-down civil defence fire engine facing North (0 deg)
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+          <path d="M13 3.4 L16 1 L19 3.4" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <rect x="9.5" y="4.5" width="13" height="23.5" rx="2.2" fill="#6B2717" stroke="${color}" stroke-width="2" />
+          <path d="M11 6.5 H21 L20.5 9.5 H11.5 Z" fill="#8B9EA5" fill-opacity="0.85" />
+          <rect x="11.2" y="10.2" width="4.4" height="2.1" rx="0.8" fill="#CC9E4C" style="animation:siren-blue 0.5s ease-in-out infinite" />
+          <rect x="16.4" y="10.2" width="4.4" height="2.1" rx="0.8" fill="#F6EFE2" style="animation:siren-red 0.5s ease-in-out infinite" />
+          <line x1="13.2" y1="13.5" x2="13.2" y2="25.5" stroke="#F6EFE2" stroke-width="1.5" />
+          <line x1="18.8" y1="13.5" x2="18.8" y2="25.5" stroke="#F6EFE2" stroke-width="1.5" />
+          <path d="M13.2 16 H18.8 M13.2 19 H18.8 M13.2 22 H18.8 M13.2 25 H18.8" stroke="#CC9E4C" stroke-width="1.3" />
+        </svg>
+      `;
+
+    case 'bus':
+      // Top-down extraction / crew coach bus facing North (0 deg)
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+          <path d="M13 3.2 L16 1 L19 3.2" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <rect x="9.6" y="4" width="12.8" height="25" rx="2.8" fill="#E0D0B6" stroke="${color}" stroke-width="2" />
+          <rect x="11.2" y="5.5" width="9.6" height="3" rx="0.8" fill="#8B9EA5" fill-opacity="0.85" />
+          <rect x="12.2" y="11" width="7.6" height="4.5" rx="1" fill="#442C1B" fill-opacity="0.85" />
+          <rect x="12.2" y="18.5" width="7.6" height="4.5" rx="1" fill="#442C1B" fill-opacity="0.85" />
+          <line x1="9.6" y1="9.8" x2="22.4" y2="9.8" stroke="#6B2717" stroke-width="1.6" />
+          <circle cx="16" cy="25.8" r="1.3" fill="#CC9E4C" />
+        </svg>
+      `;
+
+    case 'drone':
+      // Top-down quadcopter UAV facing North (0 deg)
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+          <line x1="12" y1="12" x2="6.5" y2="6.5" stroke="#442C1B" stroke-width="2.1" stroke-linecap="round" />
+          <line x1="20" y1="12" x2="25.5" y2="6.5" stroke="#442C1B" stroke-width="2.1" stroke-linecap="round" />
+          <line x1="12" y1="20" x2="6.5" y2="25.5" stroke="#442C1B" stroke-width="2.1" stroke-linecap="round" />
+          <line x1="20" y1="20" x2="25.5" y2="25.5" stroke="#442C1B" stroke-width="2.1" stroke-linecap="round" />
+          <circle cx="6.5" cy="6.5" r="4.6" fill="#8B9EA5" fill-opacity="0.28" stroke="${color}" stroke-width="1.2" />
+          <circle cx="25.5" cy="6.5" r="4.6" fill="#8B9EA5" fill-opacity="0.28" stroke="${color}" stroke-width="1.2" />
+          <circle cx="6.5" cy="25.5" r="4.6" fill="#8B9EA5" fill-opacity="0.28" stroke="${color}" stroke-width="1.2" />
+          <circle cx="25.5" cy="25.5" r="4.6" fill="#8B9EA5" fill-opacity="0.28" stroke="${color}" stroke-width="1.2" />
+          <rect x="11.5" y="11" width="9" height="10" rx="2.5" fill="#442C1B" stroke="${color}" stroke-width="1.8" />
+          <circle cx="16" cy="14" r="1.5" fill="#CC9E4C" style="animation:beacon-flash 0.8s ease-in-out infinite" />
+        </svg>
+      `;
+
+    case 'excavator':
+      // Top-down heavy recovery crane/excavator facing North (0 deg)
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+          <rect x="7.5" y="10" width="4" height="17" rx="1.6" fill="#442C1B" />
+          <rect x="20.5" y="10" width="4" height="17" rx="1.6" fill="#442C1B" />
+          <rect x="10.5" y="12" width="11" height="12" rx="1.8" fill="#CC9E4C" stroke="#442C1B" stroke-width="1.8" />
+          <line x1="16" y1="14" x2="16" y2="3.2" stroke="#442C1B" stroke-width="3" stroke-linecap="round" />
+          <rect x="12.8" y="1.8" width="6.4" height="3.2" rx="0.8" fill="#6B2717" />
+          <circle cx="16" cy="17.5" r="2" fill="#F6EFE2" stroke="#442C1B" stroke-width="1" />
+        </svg>
+      `;
+
+    case 'pump':
+      // Top-down mobile dewatering pump / utility tanker facing North (0 deg)
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+          <path d="M13 3.5 L16 1.2 L19 3.5" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          <rect x="10" y="5" width="12" height="6.8" rx="1.8" fill="#8B9EA5" stroke="#442C1B" stroke-width="1.8" />
+          <rect x="9.5" y="12.5" width="13" height="13.5" rx="4.5" fill="#F6EFE2" stroke="${color}" stroke-width="2" />
+          <line x1="9.8" y1="17" x2="22.2" y2="17" stroke="#6B2717" stroke-width="1.6" />
+          <line x1="9.8" y1="21.5" x2="22.2" y2="21.5" stroke="#6B2717" stroke-width="1.6" />
+          <rect x="12" y="26.2" width="8" height="3" rx="0.8" fill="#CC9E4C" stroke="#442C1B" stroke-width="1" />
+        </svg>
+      `;
+
     case 'helicopter':
       // Top-down rotorcraft facing North (0 deg) so heading rotation never flips upside-down
       return `
@@ -253,12 +327,51 @@ export function getMarkerSvgHtml(
 
   if (
     options?.directional &&
-    (type === 'ambulance' || type === 'helicopter' || type === 'boat' || type === 'truck')
+    (type === 'ambulance' ||
+      type === 'fire_truck' ||
+      type === 'bus' ||
+      type === 'helicopter' ||
+      type === 'drone' ||
+      type === 'excavator' ||
+      type === 'pump' ||
+      type === 'boat' ||
+      type === 'truck')
   ) {
     return buildDirectionalVehicleSvg(type, safeColor, safeSize);
   }
 
   switch (type) {
+    case 'fire_truck':
+      return `
+        <div style="display:inline-flex;align-items:center;justify-content:center">
+          <svg width="${safeSize}" height="${safeSize}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+            <rect x="9.5" y="6" width="4" height="3" rx="1" fill="#CC9E4C" style="animation:siren-blue 0.5s ease-in-out infinite" />
+            <path d="M3.5 11 H19.5 V13 H26.5 L28.5 18 V23 H3.5 V11 Z" fill="#6B2717" stroke="${safeColor}" stroke-width="2" stroke-linejoin="round" />
+            <path d="M20.8 14 H24.8 L26.3 17.5 H20.8 Z" fill="#8B9EA5" fill-opacity="0.85" />
+            <line x1="4" y1="8.8" x2="21.5" y2="8.8" stroke="#F6EFE2" stroke-width="1.8" stroke-linecap="round" />
+            <path d="M6.5 8.8 V11 M11.5 8.8 V11 M16.5 8.8 V11" stroke="#CC9E4C" stroke-width="1.3" />
+            <circle cx="9.2" cy="23.2" r="3.1" fill="#442C1B" stroke="#E0D0B6" stroke-width="1.4" />
+            <circle cx="22.8" cy="23.2" r="3.1" fill="#442C1B" stroke="#E0D0B6" stroke-width="1.4" />
+          </svg>
+        </div>
+      `;
+
+    case 'bus':
+      return `
+        <div style="display:inline-flex;align-items:center;justify-content:center">
+          <svg width="${safeSize}" height="${safeSize}" viewBox="0 0 32 32" fill="none" style="overflow:visible">
+            <rect x="2.8" y="9.5" width="26.4" height="13.5" rx="2.4" fill="#E0D0B6" stroke="${safeColor}" stroke-width="2" />
+            <rect x="5" y="12" width="4.4" height="4.2" rx="0.6" fill="#8B9EA5" fill-opacity="0.85" />
+            <rect x="10.8" y="12" width="4.4" height="4.2" rx="0.6" fill="#8B9EA5" fill-opacity="0.85" />
+            <rect x="16.6" y="12" width="4.4" height="4.2" rx="0.6" fill="#8B9EA5" fill-opacity="0.85" />
+            <rect x="22.4" y="12" width="4.8" height="4.2" rx="0.6" fill="#8B9EA5" fill-opacity="0.85" />
+            <line x1="3" y1="18.6" x2="29" y2="18.6" stroke="#6B2717" stroke-width="1.8" />
+            <circle cx="8.8" cy="23.6" r="3" fill="#442C1B" stroke="#E0D0B6" stroke-width="1.4" />
+            <circle cx="23.2" cy="23.6" r="3" fill="#442C1B" stroke="#E0D0B6" stroke-width="1.4" />
+          </svg>
+        </div>
+      `;
+
     case 'helicopter':
       return `
         <div style="display:inline-flex;align-items:center;justify-content:center;animation:heli-hover 2.4s ease-in-out infinite">
@@ -533,6 +646,8 @@ export function TacticalMarkerIcon({
   const defaultColor: Record<MarkerIconType, string> = {
     helicopter: 'var(--re-accent-text)',
     ambulance: 'var(--re-accent-text)',
+    fire_truck: 'var(--re-danger-text)',
+    bus: 'var(--re-accent-text)',
     boat: 'var(--re-info-text)',
     excavator: 'var(--re-warn-text)',
     drone: 'var(--re-ink-strong)',

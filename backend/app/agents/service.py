@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ from langgraph.types import Command
 
 from backend.app.agents.graph import (
     IncidentStatus,
+    _normalize_blocked_points,
     build_incident_graph,
     build_initial_incident_state,
     get_checkpointer,
@@ -792,6 +794,63 @@ class IncidentOrchestrator:
 
             return self._to_response(record)
 
+    async def _reopen_resolved_for_replan(
+        self,
+        record: IncidentRecord,
+        *,
+        note: str,
+        extra_blocked_points: list[dict[str, Any]],
+        extra_citizen_report: dict[str, Any] | None = None,
+        extra_tool_traces: list[dict[str, Any]] | None = None,
+        extra_redactions: int = 0,
+    ) -> IncidentStateResponse:
+        """Re-open a RESOLVED LangGraph thread when a new blockage hits post-dispatch."""
+        graph = self._active_graph()
+        config = {"configurable": {"thread_id": record.incident_id}}
+        snapshot = await graph.aget_state(config)
+        values = dict(snapshot.values or {})
+
+        merged_blocks = _normalize_blocked_points(
+            [*values.get("blocked_points", []), *extra_blocked_points]
+        )
+        prior_edges = values.get("alternate_route_edge_keys") or []
+        updated_rejected = list(values.get("rejected_routes_edges") or [])
+        if prior_edges:
+            updated_rejected.append([list(edge) for edge in prior_edges])
+
+        updated_reports = [dict(r) for r in (values.get("citizen_reports") or record.citizen_reports)]
+        if extra_citizen_report is not None:
+            rep_id = str(extra_citizen_report.get("report_id", ""))
+            if not rep_id or not any(str(r.get("report_id", "")) == rep_id for r in updated_reports):
+                updated_reports.append(dict(extra_citizen_report))
+
+        next_replan_count = int(values.get("replan_count", record.replan_count)) + 1
+        state_update: dict[str, Any] = {
+            "hitl_decision": "reject_replan",
+            "commander_note": note,
+            "blocked_points": merged_blocks,
+            "citizen_reports": updated_reports,
+            "rejected_routes_edges": updated_rejected,
+            "replan_count": next_replan_count,
+            "replan_started_at": time.perf_counter(),
+            "status": "REPLANNING",
+            "audit_id": None,
+            "resolution": None,
+        }
+        if extra_tool_traces:
+            state_update["tool_traces"] = list(extra_tool_traces)
+
+        await graph.aupdate_state(config, state_update, as_node="hitl_gate")
+        record.status = "REPLANNING"
+        record.audit_id = None
+        record.resolution = None
+        return await self._run_graph_stream(
+            record,
+            None,
+            record_breach_telemetry=False,
+            extra_redactions=extra_redactions,
+        )
+
     async def inject_blockage(
         self,
         incident_id: str,
@@ -799,10 +858,10 @@ class IncidentOrchestrator:
         *,
         tenant_id: str,
     ) -> IncidentStateResponse:
-        """Persist clicked hazard coordinate, recompute graph bypass, pause at HITL-409."""
+        """Persist clicked hazard coordinate, recompute cumulative graph bypass, pause at HITL-409."""
         record = self._load_or_require_record(incident_id, tenant_id)
         async with record.lock:
-            if record.status in ("RESOLVED", "FAILED"):
+            if record.status == "FAILED":
                 raise IncidentConflictError(
                     f"Cannot inject hazard on incident in '{record.status}' state."
                 )
@@ -824,6 +883,12 @@ class IncidentOrchestrator:
                 "lat": payload.lat,
                 "radius_m": payload.radius_m,
             }
+            cumulative_points = _normalize_blocked_points(
+                [
+                    *(pt.model_dump() for pt in (payload.blocked_points or [])),
+                    injected_point,
+                ]
+            )
 
             if record.status == "OPERATIONAL":
                 from backend.app.schemas.routing import BlockedPointRequest
@@ -833,10 +898,11 @@ class IncidentOrchestrator:
                     TriggerIncidentRequest(
                         blocked_points=[
                             BlockedPointRequest(
-                                lng=payload.lng,
-                                lat=payload.lat,
-                                radius_m=payload.radius_m,
+                                lng=pt["lng"],
+                                lat=pt["lat"],
+                                radius_m=pt["radius_m"],
                             )
+                            for pt in cumulative_points
                         ]
                     ),
                     extra_redactions=label_san.redactions_count,
@@ -846,13 +912,21 @@ class IncidentOrchestrator:
                 f"Live hazard injected at [{payload.lng:.5f}, {payload.lat:.5f}]: "
                 f"{label_san.text}."
             )
+            if record.status == "RESOLVED":
+                return await self._reopen_resolved_for_replan(
+                    record,
+                    note=note,
+                    extra_blocked_points=cumulative_points,
+                    extra_redactions=label_san.redactions_count,
+                )
+
             return await self._run_graph_stream(
                 record,
                 Command(
                     resume={
                         "decision": "reject_replan",
                         "commander_note": note,
-                        "extra_blocked_points": [injected_point],
+                        "extra_blocked_points": cumulative_points,
                     }
                 ),
                 extra_redactions=label_san.redactions_count,
@@ -881,7 +955,7 @@ class IncidentOrchestrator:
         """Sanitize citizen/operator report FIRST, check corridor impact, trigger replan only if hit."""
         record = self._load_or_require_record(incident_id, tenant_id)
         async with record.lock:
-            if record.status in ("RESOLVED", "FAILED"):
+            if record.status == "FAILED":
                 raise IncidentConflictError(
                     f"Cannot ingest citizen report on incident in '{record.status}' state."
                 )
@@ -1088,6 +1162,15 @@ class IncidentOrchestrator:
                 f"{final_report['channel_source']} field report{road_hint}: "
                 f"{final_report['sanitized_report']}"
             )
+            if record.status == "RESOLVED":
+                return await self._reopen_resolved_for_replan(
+                    record,
+                    note=citizen_note,
+                    extra_blocked_points=[injected_point],
+                    extra_citizen_report=final_report,
+                    extra_tool_traces=[ingest_trace.to_dict(), impact_trace.to_dict()],
+                )
+
             return await self._run_graph_stream(
                 record,
                 Command(

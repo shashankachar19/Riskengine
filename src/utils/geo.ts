@@ -113,3 +113,94 @@ export function closestPointIndexOnPolyline(
   }
   return bestIdx;
 }
+
+/**
+ * Compute great-circle Haversine distance in meters between two `[lat, lng]` points.
+ */
+export function haversineMetersLatLng(
+  a: LeafletLatLng,
+  b: LeafletLatLng
+): number {
+  const R = 6371000;
+  const toRad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * toRad;
+  const dLng = (b[1] - a[1]) * toRad;
+  const lat1 = a[0] * toRad;
+  const lat2 = b[0] * toRad;
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h =
+    sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+}
+
+/**
+ * Minimum distance in meters from `target` to any segment of `polyline` (`[lat, lng][]`).
+ */
+export function distancePointToPolylineMeters(
+  target: LeafletLatLng,
+  polyline: ReadonlyArray<LeafletLatLng>
+): number {
+  if (polyline.length === 0) return Number.POSITIVE_INFINITY;
+  if (polyline.length === 1) return haversineMetersLatLng(target, polyline[0]);
+
+  const [tLat, tLng] = target;
+  const cosLat = Math.cos((tLat * Math.PI) / 180);
+  const mPerDegLat = 111320;
+  const mPerDegLng = 111320 * cosLat;
+
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < polyline.length - 1; i += 1) {
+    const [aLat, aLng] = polyline[i];
+    const [bLat, bLng] = polyline[i + 1];
+    const ax = (aLng - tLng) * mPerDegLng;
+    const ay = (aLat - tLat) * mPerDegLat;
+    const bx = (bLng - tLng) * mPerDegLng;
+    const by = (bLat - tLat) * mPerDegLat;
+    const abx = bx - ax;
+    const aby = by - ay;
+    const abLenSq = abx * abx + aby * aby;
+    const t =
+      abLenSq > 1e-9
+        ? Math.max(0, Math.min(1, -(ax * abx + ay * aby) / abLenSq))
+        : 0;
+    const dx = ax + abx * t;
+    const dy = ay + aby * t;
+    const d = Math.hypot(dx, dy);
+    if (d < best) {
+      best = d;
+    }
+  }
+  return best;
+}
+
+/** Return true when `point` falls within `thresholdM` of any active segment on `polyline`. */
+export function isPointNearPolyline(
+  point: LeafletLatLng,
+  polyline: ReadonlyArray<LeafletLatLng>,
+  thresholdM: number
+): boolean {
+  return distancePointToPolylineMeters(point, polyline) <= thresholdM;
+}
+
+/** Fast deterministic coordinate fingerprint for detecting route geometry changes cleanly. */
+export function coordsSignature(
+  coords: ReadonlyArray<LeafletLatLng> | null | undefined
+): string {
+  if (!coords || coords.length === 0) return 'none';
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let checksum = 0;
+  for (let i = 0; i < coords.length; i += 1) {
+    const [lat, lng] = coords[i];
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    checksum += (lat * 1000 + lng * 1000) * ((i % 7) + 1);
+  }
+  const mid = coords[Math.floor(coords.length / 2)];
+  return `${coords.length}:${coords[0][0].toFixed(5)},${coords[0][1].toFixed(5)}|${mid[0].toFixed(5)},${mid[1].toFixed(5)}|${coords[coords.length - 1][0].toFixed(5)},${coords[coords.length - 1][1].toFixed(5)}|${minLat.toFixed(4)},${minLng.toFixed(4)}-${maxLat.toFixed(4)},${maxLng.toFixed(4)}|${checksum.toFixed(1)}`;
+}

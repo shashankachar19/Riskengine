@@ -1125,15 +1125,14 @@ def compute_route(
         else "ground-primary"
     )
     if blocked_keys:
+        seg_noun = "segment" if len(blocked_keys) == 1 else "segments"
         label = (
-            f"ALTERNATE RESCUE CORRIDOR ({len(blocked_keys)} EDGES AVOIDED)"
+            f"Alternate rescue route (avoiding {len(blocked_keys)} blocked road {seg_noun})"
         )
     elif penalized_set:
-        label = (
-            f"ALTERNATE RESCUE CORRIDOR ({len(penalized_set)} PENALIZED)"
-        )
+        label = "Alternate rescue route (avoiding previous corridor)"
     else:
-        label = "PRIMARY RESCUE CORRIDOR"
+        label = "Main rescue route"
 
     return _reconstruct_route_from_nodes(
         index,

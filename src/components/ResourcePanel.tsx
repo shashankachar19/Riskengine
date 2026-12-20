@@ -1,5 +1,6 @@
 import { useSimulation } from '../store/SimContext';
 import { computeResourceCategoryState } from '../utils/fleetSync';
+import { getArchetypeMeta, resolveUnitArchetype } from '../utils/unitArchetypes';
 import {
   MarkerIconType,
   TacticalMarkerIcon,
@@ -100,39 +101,53 @@ export default function ResourcePanel() {
                   stuckUnits.length > 0 ||
                   dispatchedUnits.length > 0) && (
                   <div className="pt-2 border-t border-[var(--re-border-subtle)] space-y-1.5 font-mono text-[10px]">
-                    {newlyDeployedUnits.map((unit) => (
-                      <div
-                        key={unit.unit_id}
-                        className="px-2 py-1 rounded-lg bg-[var(--re-accent-soft)] border border-[var(--re-accent-border)] flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-black text-[#442C1B] truncate">
-                            {unit.name}
-                          </div>
-                          {unit.reason && (
-                            <div className="text-[9px] text-[#5C422E] truncate">
-                              {unit.reason}
+                    {newlyDeployedUnits.map((unit) => {
+                      const archIcon = getArchetypeMeta(
+                        resolveUnitArchetype(unit.name, unit.category, unit.unit_id)
+                      ).markerIcon;
+                      return (
+                        <div
+                          key={unit.unit_id}
+                          className="px-2 py-1 rounded-lg bg-[var(--re-accent-soft)] border border-[var(--re-accent-border)] flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <ResourceIcon type={archIcon} size={16} className="shrink-0" />
+                            <div className="min-w-0">
+                              <div className="font-black text-[#442C1B] truncate">
+                                {unit.name}
+                              </div>
+                              {unit.reason && (
+                                <div className="text-[9px] text-[#5C422E] truncate">
+                                  {unit.reason}
+                                </div>
+                              )}
                             </div>
-                          )}
+                          </div>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#CC9E4C] text-[#442C1B] font-black text-[8px] uppercase">
+                            Backup Added
+                          </span>
                         </div>
-                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#CC9E4C] text-[#442C1B] font-black text-[8px] uppercase">
-                          Backup Added
-                        </span>
-                      </div>
-                    ))}
-                    {dispatchedUnits.map((unit) => (
-                      <div
-                        key={unit.unit_id}
-                        className="px-2 py-1 rounded-lg bg-[var(--re-surface-alt)] border border-[var(--re-border)] flex items-center justify-between gap-2"
-                      >
-                        <span className="font-bold text-[#442C1B] truncate">
-                          {unit.name}
-                        </span>
-                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#442C1B] text-[#CC9E4C] font-black text-[8px] uppercase">
-                          Assigned
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
+                    {dispatchedUnits.map((unit) => {
+                      const archIcon = getArchetypeMeta(
+                        resolveUnitArchetype(unit.name, unit.category, unit.unit_id)
+                      ).markerIcon;
+                      return (
+                        <div
+                          key={unit.unit_id}
+                          className="px-2 py-1 rounded-lg bg-[var(--re-surface-alt)] border border-[var(--re-border)] flex items-center justify-between gap-2"
+                        >
+                          <span className="flex items-center gap-1.5 font-bold text-[#442C1B] truncate">
+                            <ResourceIcon type={archIcon} size={15} className="shrink-0" />
+                            <span className="truncate">{unit.name}</span>
+                          </span>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#442C1B] text-[#CC9E4C] font-black text-[8px] uppercase">
+                            Assigned
+                          </span>
+                        </div>
+                      );
+                    })}
                     {stuckUnits.map((unit) => (
                       <div
                         key={unit.unit_id}

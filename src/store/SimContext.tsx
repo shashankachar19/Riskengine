@@ -47,7 +47,9 @@ import {
   shouldAutoFeedFire,
 } from '../utils/citizenFeedAdapter';
 import {
+  coordsSignature,
   geoJsonPolylineToLeaflet,
+  isPointNearPolyline,
   leafletToGeoJson,
   polylineMidpoint,
 } from '../utils/geo';
@@ -173,6 +175,8 @@ function createInitialLiveSession(siteId: string): LiveSessionState {
     liveAlternateRouteLabel: null,
     liveAlternateDistanceKm: null,
     liveAlternateEtaSeconds: null,
+    activeRouteCoordinates: null,
+    routeRevision: 0,
     liveRouteMode: null,
     liveContingencyType: null,
     liveResponderUnitLabel: null,
@@ -508,6 +512,8 @@ export function SimProvider({ children }: { children: ReactNode }) {
             liveAlternateRouteLabel: event.route_label,
             liveAlternateDistanceKm: event.distance_km,
             liveAlternateEtaSeconds: event.eta_seconds,
+            activeRouteCoordinates: leafletPath,
+            routeRevision: prev.routeRevision + 1,
             liveRouteMode: event.mode,
             liveContingencyType: event.contingency_type ?? 'none',
             blockedEdgesCount: event.blocked_edges_count,
@@ -521,7 +527,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
             timestamp: timeStr,
             level: 'routing',
             source: `ROUTE_COMPUTED // ${event.mode.toUpperCase()}`,
-            message: `${sanitizePlainEnglishDisplayText(event.route_label)}: ${event.distance_km.toFixed(2)} km, ETA ${event.eta_seconds.toFixed(1)}s (${event.blocked_edges_count} blocked edge(s) avoided).`,
+            message: `${sanitizePlainEnglishDisplayText(event.route_label)}: ${event.distance_km.toFixed(2)} km, ETA ${event.eta_seconds.toFixed(1)}s (avoiding ${event.blocked_edges_count} blocked road ${event.blocked_edges_count === 1 ? 'segment' : 'segments'}).`,
             step: stateRef.current.step,
             kind: 'system',
             agentName: 'RouteNavigator',
@@ -863,68 +869,83 @@ export function SimProvider({ children }: { children: ReactNode }) {
       }
 
       const parsedProposal = extractProposalFromResponse(response.proposal);
-      setLiveSession((prev) => ({
-        ...prev,
-        incidentId: response.incident_id,
-        tenantId: response.tenant_id,
-        siteId: response.site_id,
-        backendStatus: response.status,
-        livePrimaryRoute: response.primary_route
+      setLiveSession((prev) => {
+        const nextPrimary = response.primary_route
           ? geoJsonPolylineToLeaflet(response.primary_route.coordinates)
-          : prev.livePrimaryRoute,
-        livePrimaryRouteLabel:
-          response.primary_route?.route_label ?? prev.livePrimaryRouteLabel,
-        livePrimaryDistanceKm:
-          response.primary_route?.distance_km ?? prev.livePrimaryDistanceKm,
-        livePrimaryEtaSeconds:
-          response.primary_route?.eta_seconds ?? prev.livePrimaryEtaSeconds,
-        liveAlternateRoute: response.alternate_route
+          : prev.livePrimaryRoute;
+        const nextAlternate = response.alternate_route
           ? geoJsonPolylineToLeaflet(response.alternate_route.coordinates)
-          : prev.liveAlternateRoute,
-        liveAlternateRouteLabel:
-          response.alternate_route?.route_label ?? prev.liveAlternateRouteLabel,
-        liveAlternateDistanceKm:
-          response.alternate_route?.distance_km ?? prev.liveAlternateDistanceKm,
-        liveAlternateEtaSeconds:
-          response.alternate_route?.eta_seconds ?? prev.liveAlternateEtaSeconds,
-        liveRouteMode: response.alternate_route?.mode ?? prev.liveRouteMode,
-        liveContingencyType:
-          response.alternate_route?.contingency_type ??
-          parsedProposal?.contingency_type ??
-          prev.liveContingencyType,
-        liveResponderUnitLabel:
-          parsedProposal?.responder_unit_label ??
-          parsedProposal?.primary_vs_alternate_delta?.responder_unit_label ??
-          prev.liveResponderUnitLabel,
-        blockedEdgesCount:
-          response.alternate_route?.blocked_edges_count ?? prev.blockedEdgesCount,
-        fleetManifest:
-          response.fleet_manifest && response.fleet_manifest.length > 0
-            ? response.fleet_manifest
-            : prev.fleetManifest,
-        addedResources: response.added_resources ?? prev.addedResources,
-        excludedUnits: response.excluded_units ?? prev.excludedUnits,
-        avoidedCorridors: response.avoided_corridors ?? prev.avoidedCorridors,
-        operationalTimeline:
-          response.operational_timeline &&
-          response.operational_timeline.length > 0
-            ? response.operational_timeline
-            : prev.operationalTimeline,
-        citizenReports:
-          response.citizen_reports && response.citizen_reports.length > 0
-            ? response.citizen_reports
-            : prev.citizenReports,
-        corridorClearance: response.corridor_clearance ?? prev.corridorClearance,
-        liveProposal: parsedProposal ?? prev.liveProposal,
-        replanCount: response.replan_count,
-        piiRedactionsCount: Math.max(
-          prev.piiRedactionsCount,
-          response.pii_redactions_count
-        ),
-        toolCallsCount: Math.max(prev.toolCallsCount, response.tool_traces.length),
-        auditId: response.audit_id ?? prev.auditId,
-        lastDecisionNote: response.commander_note || prev.lastDecisionNote,
-      }));
+          : prev.liveAlternateRoute;
+        const nextActiveCoords =
+          nextAlternate && nextAlternate.length >= 2
+            ? nextAlternate
+            : nextPrimary && nextPrimary.length >= 2
+              ? nextPrimary
+              : prev.activeRouteCoordinates;
+        const routeChanged =
+          coordsSignature(nextActiveCoords) !== coordsSignature(prev.activeRouteCoordinates) ||
+          coordsSignature(nextPrimary) !== coordsSignature(prev.livePrimaryRoute);
+        return {
+          ...prev,
+          incidentId: response.incident_id,
+          tenantId: response.tenant_id,
+          siteId: response.site_id,
+          backendStatus: response.status,
+          livePrimaryRoute: nextPrimary,
+          livePrimaryRouteLabel:
+            response.primary_route?.route_label ?? prev.livePrimaryRouteLabel,
+          livePrimaryDistanceKm:
+            response.primary_route?.distance_km ?? prev.livePrimaryDistanceKm,
+          livePrimaryEtaSeconds:
+            response.primary_route?.eta_seconds ?? prev.livePrimaryEtaSeconds,
+          liveAlternateRoute: nextAlternate,
+          liveAlternateRouteLabel:
+            response.alternate_route?.route_label ?? prev.liveAlternateRouteLabel,
+          liveAlternateDistanceKm:
+            response.alternate_route?.distance_km ?? prev.liveAlternateDistanceKm,
+          liveAlternateEtaSeconds:
+            response.alternate_route?.eta_seconds ?? prev.liveAlternateEtaSeconds,
+          activeRouteCoordinates: nextActiveCoords,
+          routeRevision: routeChanged ? prev.routeRevision + 1 : prev.routeRevision,
+          liveRouteMode: response.alternate_route?.mode ?? prev.liveRouteMode,
+          liveContingencyType:
+            response.alternate_route?.contingency_type ??
+            parsedProposal?.contingency_type ??
+            prev.liveContingencyType,
+          liveResponderUnitLabel:
+            parsedProposal?.responder_unit_label ??
+            parsedProposal?.primary_vs_alternate_delta?.responder_unit_label ??
+            prev.liveResponderUnitLabel,
+          blockedEdgesCount:
+            response.alternate_route?.blocked_edges_count ?? prev.blockedEdgesCount,
+          fleetManifest:
+            response.fleet_manifest && response.fleet_manifest.length > 0
+              ? response.fleet_manifest
+              : prev.fleetManifest,
+          addedResources: response.added_resources ?? prev.addedResources,
+          excludedUnits: response.excluded_units ?? prev.excludedUnits,
+          avoidedCorridors: response.avoided_corridors ?? prev.avoidedCorridors,
+          operationalTimeline:
+            response.operational_timeline &&
+            response.operational_timeline.length > 0
+              ? response.operational_timeline
+              : prev.operationalTimeline,
+          citizenReports:
+            response.citizen_reports && response.citizen_reports.length > 0
+              ? response.citizen_reports
+              : prev.citizenReports,
+          corridorClearance: response.corridor_clearance ?? prev.corridorClearance,
+          liveProposal: parsedProposal ?? prev.liveProposal,
+          replanCount: response.replan_count,
+          piiRedactionsCount: Math.max(
+            prev.piiRedactionsCount,
+            response.pii_redactions_count
+          ),
+          toolCallsCount: Math.max(prev.toolCallsCount, response.tool_traces.length),
+          auditId: response.audit_id ?? prev.auditId,
+          lastDecisionNote: response.commander_note || prev.lastDecisionNote,
+        };
+      });
     },
     [applyProtocolEvent]
   );
@@ -1437,6 +1458,24 @@ export function SimProvider({ children }: { children: ReactNode }) {
       const [geoLng, geoLat] = leafletToGeoJson([lat, lng]);
 
       const previousPhase = workflowPhaseRef.current;
+      const existingActiveCoords =
+        liveSessionRef.current.activeRouteCoordinates ||
+        liveSessionRef.current.liveAlternateRoute ||
+        liveSessionRef.current.livePrimaryRoute ||
+        scenario.map.primaryRoute.path;
+      const hitActiveRoute = isPointNearPolyline(
+        [lat, lng],
+        existingActiveCoords,
+        effectiveRadius + 75
+      );
+      const cumulativeBlockedPoints = [
+        ...liveSessionRef.current.injectedHazards.map((h) => {
+          const [hLng, hLat] = leafletToGeoJson(h.position);
+          return { lng: hLng, lat: hLat, radius_m: h.radiusM };
+        }),
+        { lng: geoLng, lat: geoLat, radius_m: effectiveRadius },
+      ];
+
       workflowPhaseRef.current = 'hazard_active';
       setRbacBanner(null);
       setLiveSession((prev) => ({
@@ -1446,7 +1485,9 @@ export function SimProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev,
         isProcessing: true,
-        processingMessage: 'Calculating a safe alternate route around the blockage...',
+        processingMessage: hitActiveRoute
+          ? 'Active route obstructed — computing safe bypass around all blockages...'
+          : 'Calculating a safe alternate route around all active blockages...',
         showApprovalModal: false,
       }));
 
@@ -1456,6 +1497,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
           lat: geoLat,
           radius_m: effectiveRadius,
           label: effectiveLabel,
+          blocked_points: cumulativeBlockedPoints,
         });
 
         const newHazard: LiveHazardMarker = {
@@ -1466,11 +1508,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
           timestamp: formatClockTime(),
         };
 
-        syncFromIncidentResponse(res);
         setLiveSession((prev) => ({
           ...prev,
           injectedHazards: [...prev.injectedHazards, newHazard],
+          routeRevision: prev.routeRevision + 1,
         }));
+        syncFromIncidentResponse(res);
 
         const primaryId = scenario.resources[0]?.id;
         const obstacleId = scenario.resources[3]?.id;
@@ -1482,6 +1525,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
           siteStatus: 'AWAITING_APPROVAL',
           statusLabel: scenario.steps[3].statusLabel,
           showApprovalModal: true,
+          showImpactReport: false,
           resources: prev.resources.map((r) =>
             r.id === primaryId || r.id === obstacleId
               ? {

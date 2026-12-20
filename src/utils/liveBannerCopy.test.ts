@@ -21,6 +21,8 @@ function makeLiveSession(siteId: string, overrides: Partial<LiveSessionState> = 
     liveAlternateRouteLabel: null,
     liveAlternateDistanceKm: null,
     liveAlternateEtaSeconds: null,
+    activeRouteCoordinates: null,
+    routeRevision: 0,
     liveRouteMode: 'ground',
     liveContingencyType: 'none',
     liveResponderUnitLabel: null,

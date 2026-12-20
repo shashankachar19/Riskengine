@@ -296,6 +296,8 @@ export interface LiveSessionState {
   liveAlternateRouteLabel: string | null;
   liveAlternateDistanceKm: number | null;
   liveAlternateEtaSeconds: number | null;
+  activeRouteCoordinates: [number, number][] | null;
+  routeRevision: number;
   liveRouteMode: RouteMode | null;
   liveContingencyType: import('../types/protocol').ContingencyType | null;
   liveResponderUnitLabel: string | null;

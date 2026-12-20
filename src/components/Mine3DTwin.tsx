@@ -27,7 +27,6 @@ import {
   buildOreCrusherComplex,
   buildOverburdenWasteDumps,
   buildPitBenchEquipmentGroup,
-  buildProceduralResponderRig,
   buildRoadRibbonMesh,
   buildRockfallHazardCluster,
   buildRouteFlowChevrons,
@@ -42,19 +41,41 @@ import {
   sampleMineRoadSurfaceY,
   sampleTerrainSurfaceY,
   sampleWorldArcAtDistance,
+  smoothMineRouteCornerFillets,
   subdivideWorldPolyline,
 } from '../utils/mine3dSceneHelpers';
+import {
+  buildMedicalHqStandbyFleet,
+  createUnit3DModel,
+} from '../utils/mine3dUnitLibrary';
+import {
+  getArchetypeMeta,
+  resolveUnitArchetype,
+} from '../utils/unitArchetypes';
 import {
   formatCorridorDisplayLabel,
   resolveLiveResponderState,
 } from '../utils/liveBannerCopy';
 import {
   formatCleanRouteTitle,
+  formatDurationHuman,
   formatPublicAlertZoneLabel,
+  sanitizePlainEnglishDisplayText,
 } from '../utils/plainEnglish';
 import MapHudOverlays, { type PlaybackSpeed } from './MapHudOverlays';
 
 type CameraViewMode = 'isometric' | 'lowangle' | 'topdown';
+
+interface HoverTooltipInfo {
+  title: string;
+  subtitle: string;
+  badge?: string;
+}
+
+interface ActiveHoverTooltip extends HoverTooltipInfo {
+  x: number;
+  y: number;
+}
 
 interface ProjectedLabelSpec {
   id: string;
@@ -63,6 +84,16 @@ interface ProjectedLabelSpec {
   subtext?: string;
   variant: 'depot' | 'sector' | 'hazard' | 'gold' | 'stopped' | 'lac' | 'route' | 'rl';
   worldPos: THREE.Vector3;
+}
+
+function rebuildWorldArcFromPoints(points: THREE.Vector3[]): WorldArcPath {
+  const cumDistM: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += points[i].distanceTo(points[i - 1]);
+    cumDistM.push(total);
+  }
+  return { points, cumDistM, totalLengthM: total };
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -150,69 +181,6 @@ function createSolidLabelBadgeClass(variant: ProjectedLabelSpec['variant']): str
   }
 }
 
-function createGlbOrProceduralResponder(
-  bundle: MineGlbAssetBundle | null,
-  options: {
-    isAerial: boolean;
-    bodyHex: string;
-    accentHex: string;
-  }
-): {
-  group: THREE.Group;
-  beaconMesh: THREE.Mesh;
-  rotorMesh: THREE.Group | null;
-} {
-  const { isAerial, bodyHex, accentHex } = options;
-  const tpl = isAerial ? bundle?.rescueHelicopterTemplate : bundle?.rescueVehicleTemplate;
-  if (!tpl) {
-    const proc = buildProceduralResponderRig({ isAerial, bodyHex, accentHex });
-    proc.group.rotation.order = 'YXZ';
-    return proc;
-  }
-
-  const group = new THREE.Group();
-  group.rotation.order = 'YXZ';
-
-  const glbClone = tpl.clone();
-  glbClone.traverse((child) => {
-    child.userData.sharedGlbClone = true;
-    if (child instanceof THREE.Mesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
-    }
-  });
-  group.add(glbClone);
-
-  const beaconMat = new THREE.MeshStandardMaterial({
-    color: accentHex,
-    emissive: accentHex,
-    emissiveIntensity: 0.65,
-    roughness: 0.25,
-  });
-  const beaconMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(12, 14, 14, 12),
-    beaconMat
-  );
-  beaconMesh.position.set(0, isAerial ? 66 : 64, 0);
-  group.add(beaconMesh);
-
-  const haloGeo = new THREE.RingGeometry(82, 102, 28);
-  haloGeo.rotateX(-Math.PI / 2);
-  const haloMesh = new THREE.Mesh(
-    haloGeo,
-    new THREE.MeshBasicMaterial({
-      color: accentHex,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.72,
-    })
-  );
-  haloMesh.position.set(0, 4, 0);
-  group.add(haloMesh);
-
-  return { group, beaconMesh, rotorMesh: null };
-}
-
 function attachSharedGlbClone(template: THREE.Group, target: THREE.Group): THREE.Group {
   const clone = template.clone();
   clone.traverse((child) => {
@@ -277,6 +245,10 @@ export default function Mine3DTwin() {
 
   const [isCitizenPopoverOpen, setIsCitizenPopoverOpen] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [hoverTooltip, setHoverTooltip] = useState<ActiveHoverTooltip | null>(null);
+  const hoverTargetsRef = useRef<THREE.Object3D[]>([]);
+  const lastHoverSigRef = useRef<string>('');
+  const lastRouteRevisionRef = useRef<number>(0);
 
   // Refs shared with the rAF loop so animations & projected badges stay smooth without stale closures
   const pulseTargetsRef = useRef<
@@ -552,16 +524,71 @@ export default function Mine3DTwin() {
 
     const handlePointerMove = (ev: PointerEvent) => {
       const mode = pickModeRef.current;
-      if (!mode.isLive || (!mode.isHazardInject && !mode.isCitizenPick)) {
-        reticleMesh.visible = false;
+      if (mode.isLive && (mode.isHazardInject || mode.isCitizenPick)) {
+        if (lastHoverSigRef.current !== '') {
+          lastHoverSigRef.current = '';
+          setHoverTooltip(null);
+        }
+        const hit = projectPointerToTerrain(ev.clientX, ev.clientY);
+        if (hit) {
+          reticleMesh.position.set(hit.point.x, hit.point.y + 4.5, hit.point.z);
+          reticleMesh.visible = true;
+        } else {
+          reticleMesh.visible = false;
+        }
         return;
       }
-      const hit = projectPointerToTerrain(ev.clientX, ev.clientY);
-      if (hit) {
-        reticleMesh.position.set(hit.point.x, hit.point.y + 4.5, hit.point.z);
-        reticleMesh.visible = true;
-      } else {
-        reticleMesh.visible = false;
+
+      reticleMesh.visible = false;
+      if (pointerDownActive || hoverTargetsRef.current.length === 0) {
+        if (lastHoverSigRef.current !== '') {
+          lastHoverSigRef.current = '';
+          setHoverTooltip(null);
+        }
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(hoverTargetsRef.current, true);
+      let foundInfo: HoverTooltipInfo | null = null;
+      for (const h of hits) {
+        let cur: THREE.Object3D | null = h.object;
+        while (cur) {
+          if (cur.userData?.hoverTooltip) {
+            foundInfo = cur.userData.hoverTooltip as HoverTooltipInfo;
+            break;
+          }
+          cur = cur.parent;
+        }
+        if (foundInfo) break;
+      }
+
+      if (!foundInfo) {
+        if (lastHoverSigRef.current !== '') {
+          lastHoverSigRef.current = '';
+          setHoverTooltip(null);
+        }
+        return;
+      }
+
+      const px = clamp(ev.clientX - rect.left + 14, 12, Math.max(12, rect.width - 250));
+      const py = clamp(ev.clientY - rect.top - 12, 12, Math.max(12, rect.height - 96));
+      const sig = `${foundInfo.title}|${foundInfo.subtitle}|${Math.round(px / 4)},${Math.round(py / 4)}`;
+      if (sig !== lastHoverSigRef.current) {
+        lastHoverSigRef.current = sig;
+        setHoverTooltip({ ...foundInfo, x: px, y: py });
+      }
+    };
+
+    const handlePointerLeave = () => {
+      reticleMesh.visible = false;
+      if (lastHoverSigRef.current !== '') {
+        lastHoverSigRef.current = '';
+        setHoverTooltip(null);
       }
     };
 
@@ -598,6 +625,7 @@ export default function Mine3DTwin() {
     }
 
     canvas.addEventListener('pointermove', handlePointerMove);
+    canvas.addEventListener('pointerleave', handlePointerLeave);
     canvas.addEventListener('pointerdown', handlePointerDown);
     canvas.addEventListener('pointerup', handlePointerUp);
 
@@ -816,6 +844,7 @@ export default function Mine3DTwin() {
       window.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('pointerleave', handlePointerLeave);
       canvas.removeEventListener('pointerdown', handlePointerDown);
       canvas.removeEventListener('pointerup', handlePointerUp);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
@@ -858,11 +887,18 @@ export default function Mine3DTwin() {
     liveSession.liveAlternateRoute &&
     liveSession.liveAlternateRoute.length >= 2
       ? liveSession.liveAlternateRoute
-      : activeScenario.map.alternateRoute.path;
+      : isLive &&
+          liveSession.activeRouteCoordinates &&
+          liveSession.activeRouteCoordinates.length >= 2 &&
+          state.step >= 3
+        ? liveSession.activeRouteCoordinates
+        : activeScenario.map.alternateRoute.path;
 
   const showAlternateRoute =
     state.step >= 4 ||
-    (isLive && state.step >= 3 && Boolean(liveSession.liveAlternateRoute));
+    (isLive &&
+      state.step >= 3 &&
+      Boolean(liveSession.liveAlternateRoute || liveSession.activeRouteCoordinates));
 
   const hazardsToRender =
     isLive && liveSession.injectedHazards.length > 0
@@ -871,10 +907,14 @@ export default function Mine3DTwin() {
 
   const activeRoutePath =
     isLive &&
-    liveSession.liveAlternateRoute &&
-    liveSession.liveAlternateRoute.length >= 2
-      ? liveSession.liveAlternateRoute
-      : primaryPath;
+    liveSession.activeRouteCoordinates &&
+    liveSession.activeRouteCoordinates.length >= 2
+      ? liveSession.activeRouteCoordinates
+      : isLive &&
+          liveSession.liveAlternateRoute &&
+          liveSession.liveAlternateRoute.length >= 2
+        ? liveSession.liveAlternateRoute
+        : primaryPath;
 
   // Rebuild dynamic 3D overlays (real .graphml roads, corridor tubes, vehicles, beacons, fleet, LAC clearance)
   const labelSpecs = useMemo(() => {
@@ -897,9 +937,46 @@ export default function Mine3DTwin() {
     }
     pulseTargetsRef.current = [];
     flowChevronsRef.current = null;
+    hoverTargetsRef.current = [];
+
+    if (liveSession.routeRevision !== lastRouteRevisionRef.current) {
+      lastRouteRevisionRef.current = liveSession.routeRevision;
+      backupCompletedKeyRef.current = null;
+      autoOpenedKeyRef.current = null;
+    }
+
+    const registerHoverTarget = (obj: THREE.Object3D, info: HoverTooltipInfo) => {
+      obj.userData.hoverTooltip = info;
+      hoverTargetsRef.current.push(obj);
+    };
 
     const labels: ProjectedLabelSpec[] = [];
     const { map } = activeScenario;
+
+    // Resolve live fleet responder & archetype before building routes so aerial rigs fly smoothly
+    const responderState = resolveLiveResponderState(activeScenario, liveSession);
+    const activeUnitIdNorm = (responderState.activeUnitId ?? '').trim().toLowerCase();
+    const activeUnitNameNorm = responderState.activeResponderLabel.trim().toLowerCase();
+    const activeFleetUnit = liveSession.fleetManifest.find(
+      (u) =>
+        (activeUnitIdNorm && u.unit_id.trim().toLowerCase() === activeUnitIdNorm) ||
+        u.name.trim().toLowerCase() === activeUnitNameNorm
+    );
+    const isAerialRouteFlag =
+      isLive &&
+      (liveSession.liveRouteMode === 'aerial' ||
+        liveSession.liveContingencyType === 'aerial_fallback');
+    const primaryArchetype = resolveUnitArchetype(
+      map.primaryResponder.label,
+      map.primaryResponder.iconType
+    );
+    const backupArchetype = resolveUnitArchetype(
+      activeFleetUnit?.name ?? responderState.activeResponderLabel,
+      activeFleetUnit?.category ?? (isAerialRouteFlag ? 'helicopter' : undefined),
+      activeFleetUnit?.unit_id ?? responderState.activeUnitId
+    );
+    const backupIsAerial =
+      isAerialRouteFlag || getArchetypeMeta(backupArchetype).isAerial;
 
     // 1. Real .graphml road network + highlighted severed segments
     const activeBlockedZones: Array<{ lng: number; lat: number; radiusM: number }> = [];
@@ -1036,88 +1113,114 @@ export default function Mine3DTwin() {
       anchor: MINE_3D_ANCHOR,
     });
     const isPrimaryBlocked = state.step >= 2;
+    const primaryTag = cleanMineRouteLabel(
+      isLive && liveSession.livePrimaryRouteLabel
+        ? liveSession.livePrimaryRouteLabel
+        : map.primaryRoute.label,
+      false
+    );
     if (primaryArc.points.length >= 2) {
       if (isPrimaryBlocked) {
-        overlayGroup.add(
-          buildDashedRouteRibbonMesh(primaryArc.points, {
-            halfWidthM: 6.2,
-            dashLengthM: 38,
-            gapLengthM: 26,
-            color: MINE_3D_COLORS.sealBrown,
-            opacity: 0.92,
-          })
-        );
+        const blockedRibbon = buildDashedRouteRibbonMesh(primaryArc.points, {
+          halfWidthM: 6.2,
+          dashLengthM: 38,
+          gapLengthM: 26,
+          color: MINE_3D_COLORS.sealBrown,
+          opacity: 0.92,
+        });
+        overlayGroup.add(blockedRibbon);
+        registerHoverTarget(blockedRibbon, {
+          title: sanitizePlainEnglishDisplayText(primaryTag),
+          subtitle: 'Blocked by active rockfall / road closure — avoided by bypass route.',
+          badge: 'Blocked',
+        });
       } else {
-        overlayGroup.add(
-          buildTacticalRouteRibbonMesh(primaryArc.points, {
-            halfWidthM: 6.2,
-            borderWidthM: 1.4,
-            color: MINE_3D_COLORS.gold,
-            borderColor: MINE_3D_COLORS.bistre,
-            opacity: 0.96,
-            emissiveIntensity: 0.36,
-          })
-        );
-
-        const midSample = sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.45);
-        const primaryTag = cleanMineRouteLabel(
-          isLive && liveSession.livePrimaryRouteLabel
-            ? liveSession.livePrimaryRouteLabel
-            : map.primaryRoute.label,
-          false
-        );
-        labels.push({
-          id: 'route-primary',
-          text: primaryTag,
-          variant: 'route',
-          worldPos: midSample.position.clone().add(new THREE.Vector3(0, 62, 0)),
+        const primaryRibbon = buildTacticalRouteRibbonMesh(primaryArc.points, {
+          halfWidthM: 6.2,
+          borderWidthM: 1.4,
+          color: MINE_3D_COLORS.gold,
+          borderColor: MINE_3D_COLORS.bistre,
+          opacity: 0.96,
+          emissiveIntensity: 0.36,
+        });
+        overlayGroup.add(primaryRibbon);
+        registerHoverTarget(primaryRibbon, {
+          title: sanitizePlainEnglishDisplayText(primaryTag),
+          subtitle: 'Active clear haul ramp connecting Medical HQ to Sector 4.',
+          badge: 'Primary Route',
         });
       }
     }
 
-    // 3. Alternate Rescue Corridor Flush Road-Bound Ribbon (East Switchback Emergency Ramp) + Flat Flow Chevrons
-    const isAerialRoute =
-      isLive &&
-      (liveSession.liveRouteMode === 'aerial' ||
-        liveSession.liveContingencyType === 'aerial_fallback');
+    // 3. Alternate Rescue Corridor Flush Road-Bound Ribbon (corner-fillet smoothed) + Flat Flow Chevrons
+    const isAerialRoute = backupIsAerial;
     const denseAltLatLngs = densifyLatLngPath(alternatePath, 9);
-    const alternateArc = buildMineRoadBoundRouteArc(denseAltLatLngs, {
+    const rawAlternateArc = buildMineRoadBoundRouteArc(denseAltLatLngs, {
       yOffset: 0.80,
       aerial: isAerialRoute,
       anchor: MINE_3D_ANCHOR,
     });
+    const alternateArc =
+      !isAerialRoute && rawAlternateArc.points.length >= 3
+        ? rebuildWorldArcFromPoints(
+            smoothMineRouteCornerFillets(rawAlternateArc.points, {
+              minSpacingM: 6,
+              angleThresholdDeg: 100,
+              filletRadiusM: 9,
+            })
+          )
+        : rawAlternateArc;
     if (showAlternateRoute && alternateArc.points.length >= 2) {
       const altColor = isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.gold;
-      overlayGroup.add(
-        buildTacticalRouteRibbonMesh(alternateArc.points, {
-          halfWidthM: isAerialRoute ? 6.6 : 6.2,
-          borderWidthM: 1.4,
-          color: altColor,
-          borderColor: MINE_3D_COLORS.bistre,
-          opacity: isAerialRoute ? 0.90 : 0.97,
-          emissiveIntensity: isAerialRoute ? 0.30 : 0.40,
-        })
+      const altRibbon = buildTacticalRouteRibbonMesh(alternateArc.points, {
+        halfWidthM: isAerialRoute ? 6.6 : 6.2,
+        borderWidthM: 1.4,
+        color: altColor,
+        borderColor: MINE_3D_COLORS.bistre,
+        opacity: isAerialRoute ? 0.90 : 0.97,
+        emissiveIntensity: isAerialRoute ? 0.30 : 0.40,
+      });
+      overlayGroup.add(altRibbon);
+
+      const altTag = sanitizePlainEnglishDisplayText(
+        cleanMineRouteLabel(
+          isLive && liveSession.liveAlternateRouteLabel
+            ? liveSession.liveAlternateRouteLabel
+            : map.alternateRoute.label,
+          true
+        )
       );
+      const distNote =
+        isLive && liveSession.liveAlternateDistanceKm != null
+          ? `${liveSession.liveAlternateDistanceKm.toFixed(1)} km`
+          : null;
+      const etaNote =
+        isLive && liveSession.liveAlternateEtaSeconds != null
+          ? formatDurationHuman(liveSession.liveAlternateEtaSeconds)
+          : null;
+      const avoidedNote =
+        isLive && liveSession.blockedEdgesCount > 0
+          ? `avoiding ${liveSession.blockedEdgesCount} blocked road segment${
+              liveSession.blockedEdgesCount === 1 ? '' : 's'
+            }`
+          : 'clear detour corridor';
+      registerHoverTarget(altRibbon, {
+        title: altTag,
+        subtitle: [
+          `Assigned: ${responderState.activeResponderLabel}`,
+          distNote && etaNote ? `${distNote} (${etaNote})` : distNote || etaNote,
+          avoidedNote,
+        ]
+          .filter(Boolean)
+          .join(' • '),
+        badge: isAerialRoute ? 'Aerial Corridor' : 'Active Bypass',
+      });
 
       const chevrons = buildRouteFlowChevrons(8, MINE_3D_COLORS.dunLight);
       for (const ch of chevrons) {
         overlayGroup.add(ch);
       }
       flowChevronsRef.current = { arc: alternateArc, meshes: chevrons };
-
-      const altMid = sampleWorldArcAtDistance(alternateArc, alternateArc.totalLengthM * 0.54);
-      const altTag = cleanMineRouteLabel(
-        isLive && liveSession.liveAlternateRouteLabel
-          ? liveSession.liveAlternateRouteLabel
-          : map.alternateRoute.label,
-        true
-      );
-      labels.push({
-        id: 'route-alternate',
-        text: altTag,
-        variant: isAerialRoute ? 'lac' : 'gold',
-        worldPos: altMid.position.clone().add(new THREE.Vector3(0, 112, 0)),
-      });
     } else if (primaryArc.points.length >= 2 && state.step < 2) {
       const chevrons = buildRouteFlowChevrons(8, MINE_3D_COLORS.dunLight);
       for (const ch of chevrons) {
@@ -1182,13 +1285,23 @@ export default function Mine3DTwin() {
         pulseTargetsRef.current.push({ obj: ring, kind: 'ring', phase: 0.4 });
       }
 
-      labels.push({
-        id: `sector-${sec.label}`,
-        text: sec.label,
-        subtext: isCrit ? sec.hazardFooter : undefined,
-        variant: isCrit ? 'hazard' : 'sector',
-        worldPos: new THREE.Vector3(worldXZ.x, secY + 102, worldXZ.z),
-      });
+      const sectorHover: HoverTooltipInfo = {
+        title: sec.label,
+        subtitle: isCrit && sec.hazardFooter ? sec.hazardFooter : 'Open-cast bench sector',
+        badge: isCrit ? 'Incident Zone' : 'Active Bench',
+      };
+      registerHoverTarget(pad, sectorHover);
+      registerHoverTarget(benchEquip, sectorHover);
+
+      // Keep strictly Sector 4 as permanent pit floor landmark label
+      if (sectorVariant === 'sector4') {
+        labels.push({
+          id: `sector-${sec.label}`,
+          text: 'Sector 4',
+          variant: isCrit ? 'hazard' : 'sector',
+          worldPos: new THREE.Vector3(worldXZ.x, secY + 102, worldXZ.z),
+        });
+      }
     }
 
     // North Rim Ore Crusher Complex & Conveyor line seated flush onto Ore Crusher apron pad
@@ -1200,6 +1313,11 @@ export default function Mine3DTwin() {
     crusherComplex.position.set(crusherPadX, crusherY, crusherPadZ);
     crusherComplex.rotation.y = 0.35;
     overlayGroup.add(crusherComplex);
+    registerHoverTarget(crusherComplex, {
+      title: 'North Rim Crusher & Conveyor',
+      subtitle: 'Primary ore processing plant pad',
+      badge: 'Facility',
+    });
 
     if (bundle?.conveyorTemplate) {
       const convGroup = new THREE.Group();
@@ -1227,6 +1345,25 @@ export default function Mine3DTwin() {
     const medicalHq = buildMedicalHqLandmark();
     medicalHq.position.set(depotWorld.x, depotWorld.y, depotWorld.z);
     overlayGroup.add(medicalHq);
+    registerHoverTarget(medicalHq, {
+      title: map.depot.label,
+      subtitle: 'Primary emergency dispatch & trauma staging hub',
+      badge: 'Command Base',
+    });
+
+    // Standby core fleet rigs neatly parked beside Medical HQ staging apron
+    const standbyFleet = buildMedicalHqStandbyFleet(
+      bundle,
+      surfaceY,
+      depotWorld.x,
+      depotWorld.z
+    );
+    overlayGroup.add(standbyFleet);
+    for (const child of standbyFleet.children) {
+      if (child.userData?.hoverTooltip) {
+        hoverTargetsRef.current.push(child);
+      }
+    }
 
     labels.push({
       id: 'depot-hq',
@@ -1235,31 +1372,7 @@ export default function Mine3DTwin() {
       worldPos: new THREE.Vector3(depotWorld.x, depotWorld.y + 108, depotWorld.z),
     });
 
-    // RL Elevation Bench Survey Callouts (only shown in calm idle survey view so active crisis overlays stay uncluttered)
-    const isIdleSurvey =
-      state.step === 0 &&
-      (!isLive || !liveSession.backendStatus || liveSession.backendStatus === 'OPERATIONAL');
-    if (isIdleSurvey) {
-      const pitXZSurvey = getMinePitCenterXZ(MINE_3D_ANCHOR);
-      const rlMarkers: ReadonlyArray<{ id: string; text: string; dx: number; dz: number }> = [
-        { id: 'rl-rim', text: 'RL +560M RIM', dx: -920, dz: -1320 },
-        { id: 'rl-b1', text: 'RL +510M BENCH B1', dx: 1020, dz: -460 },
-        { id: 'rl-b2', text: 'RL +455M BENCH B2', dx: -680, dz: 240 },
-        { id: 'rl-sump', text: 'RL +370M SUMP', dx: 240, dz: -180 },
-      ];
-      for (const rl of rlMarkers) {
-        const rx = pitXZSurvey.x + rl.dx;
-        const rz = pitXZSurvey.z + rl.dz;
-        labels.push({
-          id: rl.id,
-          text: rl.text,
-          variant: 'rl',
-          worldPos: new THREE.Vector3(rx, surfaceY(rx, rz) + 28, rz),
-        });
-      }
-    }
-
-    // 5. Hazard Blockages (Rockfall Boulder Cluster & Consolidated West Spiral Callout)
+    // 5. Hazard Blockages (Rockfall Boulder Cluster — details shown on hover, zero billboard clutter)
     const primaryHazardLatLng =
       hazardsToRender?.[0]?.position ?? map.blockingVehicle.crashPosition;
     const primaryCorridorShort = cleanMineRouteLabel(
@@ -1268,13 +1381,13 @@ export default function Mine3DTwin() {
         : map.primaryRoute.label,
       false
     ).toLowerCase().includes('west spiral')
-      ? 'WEST SPIRAL'
+      ? 'West Spiral'
       : cleanMineRouteLabel(
           isLive && liveSession.livePrimaryRouteLabel
             ? liveSession.livePrimaryRouteLabel
             : map.primaryRoute.label,
           false
-        ).toUpperCase();
+        );
     if (state.step >= 2) {
       const renderHazards = hazardsToRender ?? [
         {
@@ -1284,7 +1397,6 @@ export default function Mine3DTwin() {
           label: map.blockingVehicle.crashTag,
         },
       ];
-      const labeledHazardCoords: THREE.Vector3[] = [];
       renderHazards.forEach((haz, hIdx) => {
         const hwXZ = lonLatToWorld3(haz.position[1], haz.position[0], 0, MINE_3D_ANCHOR);
         const hwY = Math.max(surfaceY(hwXZ.x, hwXZ.z), roadDeckSurfaceY(hwXZ.x, hwXZ.z) + 0.35);
@@ -1294,23 +1406,16 @@ export default function Mine3DTwin() {
         overlayGroup.add(cluster, hazardRing);
         pulseTargetsRef.current.push({ obj: hazardRing, kind: 'ring', phase: hIdx * 0.7 });
 
-        const posVec = new THREE.Vector3(hwXZ.x, hwY + 148, hwXZ.z);
-        const tooCloseToExisting = labeledHazardCoords.some(
-          (prev) => prev.distanceTo(posVec) < 220
-        );
-        if (!tooCloseToExisting) {
-          labeledHazardCoords.push(posVec);
-          labels.push({
-            id: `hazard-${haz.id}`,
-            testId: 'mine-3d-hazard-badge',
-            text:
-              hIdx === 0
-                ? `BLOCKED: ${primaryCorridorShort} · ${Math.round(haz.radiusM)}M`
-                : `BLOCKED ROAD · ${Math.round(haz.radiusM)}M`,
-            variant: 'hazard',
-            worldPos: posVec,
-          });
-        }
+        const hazTooltip: HoverTooltipInfo = {
+          title:
+            hIdx === 0
+              ? `Blocked: ${primaryCorridorShort}`
+              : sanitizePlainEnglishDisplayText(haz.label || 'Blocked Road'),
+          subtitle: `Active exclusion radius: ${Math.round(haz.radiusM)} m`,
+          badge: 'Road Closure',
+        };
+        registerHoverTarget(cluster, hazTooltip);
+        registerHoverTarget(hazardRing, hazTooltip);
       });
     }
 
@@ -1362,28 +1467,24 @@ export default function Mine3DTwin() {
         overlayGroup.add(beacon, mast);
         pulseTargetsRef.current.push({ obj: beacon, kind: 'beacon', phase: rIdx * 0.5 });
 
-        labels.push({
-          id: `citizen-${rep.report_id}`,
-          testId: 'map-citizen-report-marker',
-          text: !isVerified
-            ? `${rep.channel_source} · UNVERIFIED ${confPct}%`
+        const repTooltip: HoverTooltipInfo = {
+          title: `${rep.channel_source} Report`,
+          subtitle: !isVerified
+            ? `Unverified (${confPct}% confidence) — ignored by router`
             : rep.corridor_impacted
-              ? `${rep.channel_source} · VERIFIED ${confPct}%`
-              : `${rep.channel_source} · MONITORED ${confPct}%`,
-          variant: isVerified && rep.corridor_impacted ? 'hazard' : 'lac',
-          worldPos: new THREE.Vector3(cwXZ.x, cwY + 128, cwXZ.z),
-        });
+              ? `Verified (${confPct}%) — corridor rerouted`
+              : `Verified (${confPct}%) — off-corridor monitoring`,
+          badge: !isVerified ? 'Unverified' : rep.corridor_impacted ? 'Rerouted' : 'Monitored',
+        };
+        registerHoverTarget(beacon, repTooltip);
+        registerHoverTarget(mast, repTooltip);
       });
     }
 
-    // 7. Live Fleet Status Markers (Consolidated STUCK callout + NEWLY_DEPLOYED)
+    // 7. Live Fleet Status Markers (Hover-first STUCK pylons + 8-type 3D Newly Deployed Units)
     if (isLive && liveSession.fleetManifest.length > 0) {
-      const {
-        activeResponderLabel,
-        stuckUnits,
-        newlyDeployedUnits: addedUnits,
-      } = resolveLiveResponderState(activeScenario, liveSession);
-      stuckUnits.forEach((_unit, idx) => {
+      const { stuckUnits, newlyDeployedUnits: addedUnits } = responderState;
+      stuckUnits.forEach((unit, idx) => {
         const frac = clamp(0.18 + idx * 0.14, 0.1, 0.55);
         const sample =
           primaryArc.points.length >= 2
@@ -1401,51 +1502,23 @@ export default function Mine3DTwin() {
         );
         pylon.position.set(sample.position.x, sample.position.y + 38, sample.position.z);
         overlayGroup.add(pylon);
+        registerHoverTarget(pylon, {
+          title: unit.name || unit.unit_id,
+          subtitle: `Held / unavailable (${unit.unit_id}) — excluded from dispatch`,
+          badge: 'Unavailable',
+        });
       });
 
-      if (stuckUnits.length > 0) {
-        const stuckAnchorSample =
-          primaryArc.points.length >= 2
-            ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.2)
-            : {
-                position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
-              };
-        labels.push({
-          id: 'stuck-consolidated',
-          testId: 'map-stuck-marker',
-          text: `STUCK: ${stuckUnits.map((u) => u.unit_id).join(', ')}`,
-          variant: 'hazard',
-          worldPos: new THREE.Vector3(
-            stuckAnchorSample.position.x,
-            stuckAnchorSample.position.y + 165,
-            stuckAnchorSample.position.z
-          ),
-        });
-      } else if (
-        state.step >= 3 &&
-        map.primaryResponder.label.toLowerCase() !==
-          activeResponderLabel.trim().toLowerCase()
-      ) {
-        const stuckAnchorSample =
-          primaryArc.points.length >= 2
-            ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.2)
-            : {
-                position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
-              };
-        labels.push({
-          id: 'stuck-consolidated',
-          testId: 'map-stuck-marker',
-          text: `STUCK: ${map.primaryResponder.label.toUpperCase()}`,
-          variant: 'hazard',
-          worldPos: new THREE.Vector3(
-            stuckAnchorSample.position.x,
-            stuckAnchorSample.position.y + 165,
-            stuckAnchorSample.position.z
-          ),
-        });
-      }
-
       addedUnits.forEach((unit, idx) => {
+        const unitArchetype = resolveUnitArchetype(
+          unit.name,
+          unit.category,
+          unit.unit_id
+        );
+        const rig = createUnit3DModel(unitArchetype, bundle, {
+          scale: 0.92,
+          showHalo: true,
+        });
         const targetArc = alternateArc.points.length >= 2 ? alternateArc : primaryArc;
         const frac = clamp(0.2 + idx * 0.14, 0.1, 0.75);
         const sample =
@@ -1453,51 +1526,37 @@ export default function Mine3DTwin() {
             ? sampleWorldArcAtDistance(targetArc, targetArc.totalLengthM * frac)
             : {
                 position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
+                yawRad: 0,
               };
-        const beacon = new THREE.Mesh(
-          new THREE.CylinderGeometry(16, 22, 74, 8),
-          new THREE.MeshStandardMaterial({
-            color: MINE_3D_COLORS.gold,
-            emissive: MINE_3D_COLORS.gold,
-            emissiveIntensity: 0.45,
-          })
+        const elevOffset = rig.isAerial ? 220 : 0;
+        rig.group.position.set(
+          sample.position.x,
+          sample.position.y + elevOffset,
+          sample.position.z
         );
-        beacon.position.set(sample.position.x, sample.position.y + 38, sample.position.z);
-        overlayGroup.add(beacon);
-
-        labels.push({
-          id: `added-${unit.unit_id}`,
-          testId: 'map-newly-deployed-marker',
-          text: `NEWLY DEPLOYED · ${unit.name}`,
-          variant: 'gold',
-          worldPos: new THREE.Vector3(
-            sample.position.x,
-            sample.position.y + 114,
-            sample.position.z
-          ),
+        rig.group.rotation.y = sample.yawRad;
+        overlayGroup.add(rig.group);
+        pulseTargetsRef.current.push({
+          obj: rig.beaconMesh,
+          kind: 'beacon',
+          phase: 0.4 + idx * 0.3,
         });
-      });
-    } else if (state.step >= 3) {
-      const stuckAnchorSample =
-        primaryArc.points.length >= 2
-          ? sampleWorldArcAtDistance(primaryArc, primaryArc.totalLengthM * 0.2)
-          : {
-              position: new THREE.Vector3(depotWorld.x, depotWorld.y + 12, depotWorld.z),
-            };
-      labels.push({
-        id: 'stuck-consolidated',
-        testId: 'map-stuck-marker',
-        text: `STUCK: ${map.primaryResponder.label.toUpperCase()}`,
-        variant: 'hazard',
-        worldPos: new THREE.Vector3(
-          stuckAnchorSample.position.x,
-          stuckAnchorSample.position.y + 165,
-          stuckAnchorSample.position.z
-        ),
+        if (rig.rotorMesh) {
+          pulseTargetsRef.current.push({
+            obj: rig.rotorMesh,
+            kind: 'rotor',
+            phase: idx * 0.5,
+          });
+        }
+        registerHoverTarget(rig.group, {
+          title: unit.name,
+          subtitle: `Commander-requested ${getArchetypeMeta(unitArchetype).label}`,
+          badge: 'Newly Deployed',
+        });
       });
     }
 
-    // 8. Post-Approval CorridorClearance (VHF/TETRA + DGMS + Ballari LAC rings & beacons)
+    // 8. Post-Approval CorridorClearance (VHF/TETRA + DGMS + Ballari LAC rings & beacons — hover-only labels)
     if (
       isLive &&
       liveSession.corridorClearance &&
@@ -1525,16 +1584,11 @@ export default function Mine3DTwin() {
         overlayGroup.add(torus);
         pulseTargetsRef.current.push({ obj: torus, kind: 'ring', phase: idx * 0.9 });
 
-        const tagAngleRad = -0.55 + idx * 2.15;
-        const tagX = centerXZ.x + Math.cos(tagAngleRad) * ringRadiusM;
-        const tagZ = centerXZ.z + Math.sin(tagAngleRad) * ringRadiusM;
-        const tagY = surfaceY(tagX, tagZ) + 114 + idx * 26;
-        labels.push({
-          id: `lac-${sec.sector_id}`,
-          testId: 'map-lac-sector-badge',
-          text: formatPublicAlertZoneLabel(idx),
-          variant: 'lac',
-          worldPos: new THREE.Vector3(tagX, tagY, tagZ),
+        const zoneLabel = formatPublicAlertZoneLabel(idx);
+        registerHoverTarget(torus, {
+          title: zoneLabel,
+          subtitle: 'Public alert & radio clearance zone protecting the rescue route',
+          badge: 'Alert Zone',
         });
 
         const juncXZ = lonLatToWorld3(
@@ -1567,23 +1621,42 @@ export default function Mine3DTwin() {
         );
         juncRing.position.set(juncXZ.x, juncY + 8, juncXZ.z);
         overlayGroup.add(pylon, juncRing);
+        registerHoverTarget(pylon, {
+          title: `${zoneLabel} Checkpoint`,
+          subtitle: 'Automated haulage traffic hold point cleared for rescue corridor',
+          badge: 'Cleared',
+        });
         pulseTargetsRef.current.push({ obj: pylon, kind: 'beacon', phase: idx });
         pulseTargetsRef.current.push({ obj: juncRing, kind: 'ring', phase: idx + 0.3 });
       });
     }
 
-    // 9. glTF / Procedural 3D Responder Units + Animation State Binding
-    const primaryRig = createGlbOrProceduralResponder(bundle, {
-      isAerial: false,
+    // 9. Universal 8-Type 3D Responder Units + Animation State Binding
+    const primaryRig = createUnit3DModel(primaryArchetype, bundle, {
       bodyHex: MINE_3D_COLORS.dunLight,
       accentHex: MINE_3D_COLORS.gold,
     });
     overlayGroup.add(primaryRig.group);
+    registerHoverTarget(primaryRig.group, {
+      title: map.primaryResponder.label,
+      subtitle:
+        state.step >= 3
+          ? 'Stopped at safe buffer ahead of blocked haul ramp'
+          : getArchetypeMeta(primaryArchetype).label,
+      badge: state.step >= 3 ? 'Stopped' : 'Primary Unit',
+    });
     pulseTargetsRef.current.push({
       obj: primaryRig.beaconMesh,
       kind: 'beacon',
       phase: 0,
     });
+    if (primaryRig.rotorMesh) {
+      pulseTargetsRef.current.push({
+        obj: primaryRig.rotorMesh,
+        kind: 'rotor',
+        phase: 0,
+      });
+    }
 
     const stopRingsGroup = new THREE.Group();
     const stopOuterGeo = new THREE.RingGeometry(74, 96, 28);
@@ -1681,12 +1754,19 @@ export default function Mine3DTwin() {
       initPSample.position.z
     );
 
-    const backupRig = createGlbOrProceduralResponder(bundle, {
-      isAerial: isAerialRoute,
-      bodyHex: isAerialRoute ? MINE_3D_COLORS.cadetGray : MINE_3D_COLORS.dunMid,
+    const backupMeta = getArchetypeMeta(backupArchetype);
+    const backupRig = createUnit3DModel(backupArchetype, bundle, {
+      bodyHex: isAerialRoute ? MINE_3D_COLORS.cadetGray : backupMeta.defaultBodyHex,
       accentHex: MINE_3D_COLORS.gold,
     });
     overlayGroup.add(backupRig.group);
+    registerHoverTarget(backupRig.group, {
+      title: responderState.activeResponderLabel,
+      subtitle: `${backupMeta.label} • ${
+        isAerialRoute ? 'Airborne corridor' : 'Active bypass corridor'
+      }`,
+      badge: state.step >= 4 ? 'Dispatched' : 'Proposed Unit',
+    });
     pulseTargetsRef.current.push({
       obj: backupRig.beaconMesh,
       kind: 'beacon',
@@ -1707,7 +1787,7 @@ export default function Mine3DTwin() {
     );
     overlayGroup.add(trailLine);
 
-    const backupRunKey = `${scenarioKey}:${hashPathKey(alternatePath)}`;
+    const backupRunKey = `${scenarioKey}:r${liveSession.routeRevision}:${hashPathKey(alternatePath)}`;
     const isBackupDone = backupCompletedKeyRef.current === backupRunKey;
     const isBackupActive = state.step >= 4;
     const backupDurationMs = clamp(
@@ -1778,12 +1858,16 @@ export default function Mine3DTwin() {
     glbReadyTick,
     hazardsToRender,
     isLive,
+    liveSession.activeRouteCoordinates,
     liveSession.avoidedCorridors,
     liveSession.backendStatus,
+    liveSession.blockedEdgesCount,
     liveSession.citizenReports,
     liveSession.corridorClearance,
     liveSession.fleetManifest,
     liveSession.incidentId,
+    liveSession.liveAlternateDistanceKm,
+    liveSession.liveAlternateEtaSeconds,
     liveSession.liveAlternateRouteLabel,
     liveSession.liveContingencyType,
     liveSession.livePrimaryRouteLabel,
@@ -1791,6 +1875,7 @@ export default function Mine3DTwin() {
     liveSession.liveResponderUnitLabel,
     liveSession.liveRouteMode,
     liveSession.pendingCitizenCoord,
+    liveSession.routeRevision,
     primaryPath,
     sceneReady,
     showAlternateRoute,
@@ -1929,6 +2014,32 @@ export default function Mine3DTwin() {
           </div>
         ))}
       </div>
+
+      {/* Hover-first Dune tooltip for routes, hazards, alert zones, units & facilities */}
+      {hoverTooltip && (
+        <div
+          data-testid="mine-3d-hover-tooltip"
+          className="absolute z-[985] pointer-events-none max-w-[240px] rounded-xl border border-[#CC9E4C] bg-[#442C1B]/95 px-2.5 py-2 text-[#E0D0B6] shadow-2xl"
+          style={{
+            left: `${hoverTooltip.x}px`,
+            top: `${hoverTooltip.y}px`,
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-sans font-bold leading-snug text-[#F6EFE2]">
+              {hoverTooltip.title}
+            </span>
+            {hoverTooltip.badge && (
+              <span className="shrink-0 rounded-md border border-[#CC9E4C]/70 bg-[#6B2717] px-1.5 py-0.5 text-[8px] font-mono font-bold uppercase tracking-wider text-[#F6EFE2]">
+                {hoverTooltip.badge}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-[9.5px] font-sans leading-snug text-[#E0D0B6]/90">
+            {hoverTooltip.subtitle}
+          </p>
+        </div>
+      )}
 
       {/* Shared corner-safe HUD overlays (matching 2D scenario layout and constraints) */}
       <MapHudOverlays
