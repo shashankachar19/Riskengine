@@ -44,6 +44,8 @@ describe('WelcomeModal executive plain-English onboarding copy', () => {
     expect(html).toContain('Launch Command Center');
     expect(html).toContain('Critical Risk');
     expect(html).toContain('Extreme Risk');
+    expect(html).toContain('text-[#6B2717]');
+    expect(html).not.toContain('text-[var(--re-extreme-text)]');
 
     // Ensure cryptic engineering jargon, stacked marketing pills, and raw coords stay out
     for (const forbidden of [

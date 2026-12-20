@@ -725,12 +725,12 @@ export default function GISMap() {
     lastFittedSignatureRef.current = boundsSignature;
     leafletMap.invalidateSize({ animate: false });
     leafletMap.fitBounds(bounds, {
-      paddingTopLeft: [64, 68],
-      paddingBottomRight: [92, 104],
-      maxZoom: 15,
-      animate: true,
+      paddingTopLeft: [84, 88],
+      paddingBottomRight: [96, 132],
+      maxZoom: activeScenario.id === 'dubai-metro-blue' ? 13 : 15,
+      animate: false,
     });
-  }, [boundsPoints, boundsSignature, hasNonZeroSize, mapReady]);
+  }, [activeScenario.id, boundsPoints, boundsSignature, hasNonZeroSize, mapReady]);
 
   // Register imperative Leaflet click listener while hazard inject or citizen pin pick mode is active
   useEffect(() => {
@@ -749,6 +749,12 @@ export default function GISMap() {
     }
 
     container.style.cursor = 'crosshair';
+    const markerPane = map.getPane('markerPane');
+    const tooltipPane = map.getPane('tooltipPane');
+    const prevMarkerPe = markerPane?.style.pointerEvents ?? '';
+    const prevTooltipPe = tooltipPane?.style.pointerEvents ?? '';
+    if (markerPane) markerPane.style.pointerEvents = 'none';
+    if (tooltipPane) tooltipPane.style.pointerEvents = 'none';
 
     function handleMapClick(ev: L.LeafletMouseEvent) {
       if (liveSession.isCitizenPickMode) {
@@ -762,6 +768,8 @@ export default function GISMap() {
     map.on('click', handleMapClick);
     return () => {
       container.style.cursor = '';
+      if (markerPane) markerPane.style.pointerEvents = prevMarkerPe;
+      if (tooltipPane) tooltipPane.style.pointerEvents = prevTooltipPe;
       map.off('click', handleMapClick);
     };
   }, [
@@ -866,8 +874,8 @@ export default function GISMap() {
 
     if (state.step < 3) {
       L.polyline(primaryPath, {
-        color: '#F6EFE2',
-        weight: 12,
+        color: '#442C1B',
+        weight: 10,
         opacity: 0.85,
         lineCap: 'round',
         interactive: false,
@@ -875,9 +883,9 @@ export default function GISMap() {
 
       L.polyline(primaryPath, {
         className: state.step === 2 ? 'animated-route' : undefined,
-        color: '#8B9EA5',
-        weight: 5,
-        opacity: 0.95,
+        color: '#CC9E4C',
+        weight: 4.5,
+        opacity: 0.98,
         lineCap: 'round',
         interactive: true,
       })
@@ -1133,7 +1141,7 @@ export default function GISMap() {
         L.marker(sector.position, {
           interactive: false,
           icon: L.divIcon({
-            html: `<div style="transform:translate(-50%, 26px);background:rgba(68,44,27,0.88);color:#F6EFE2;border:1px solid rgba(204,158,76,0.6);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:800;font-family:sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(44,26,14,0.3)">${escapeHtmlAttr(landmarkTitle)}</div>`,
+            html: `<div style="display:inline-flex;align-items:center;width:max-content;pointer-events:none;transform:translate(-50%, 26px);background:rgba(68,44,27,0.92);color:#F6EFE2;border:1px solid rgba(204,158,76,0.75);padding:3px 9px;border-radius:8px;font-size:10px;font-weight:800;font-family:sans-serif;white-space:nowrap;box-shadow:0 3px 10px rgba(44,26,14,0.42)">${escapeHtmlAttr(landmarkTitle)}</div>`,
             className: 'custom-marker',
             iconSize: [0, 0],
             iconAnchor: [0, 0],
@@ -1159,10 +1167,14 @@ export default function GISMap() {
       `,
         { ...tooltipOpts }
       );
+    const depotPillLabel =
+      activeScenario.id === 'dubai-metro-blue'
+        ? 'DCD Creek Station'
+        : map.depot.label;
     L.marker(map.depot.position, {
       interactive: false,
       icon: L.divIcon({
-        html: `<div style="transform:translate(-50%, 22px);background:rgba(68,44,27,0.88);color:#F6EFE2;border:1px solid rgba(139,158,165,0.65);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:800;font-family:sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(44,26,14,0.3)">${escapeHtmlAttr(map.depot.label)}</div>`,
+        html: `<div style="display:inline-flex;align-items:center;width:max-content;pointer-events:none;transform:translate(-50%, 24px);background:rgba(68,44,27,0.92);color:#F6EFE2;border:1px solid rgba(139,158,165,0.75);padding:3px 9px;border-radius:8px;font-size:10px;font-weight:800;font-family:sans-serif;white-space:nowrap;box-shadow:0 3px 10px rgba(44,26,14,0.42)">${escapeHtmlAttr(depotPillLabel)}</div>`,
         className: 'custom-marker',
         iconSize: [0, 0],
         iconAnchor: [0, 0],

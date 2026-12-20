@@ -44,10 +44,16 @@ export default function CommandCenter() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [missionStarted]);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const rootShell = document.querySelector<HTMLElement>('#root > div');
+    if (rootShell) {
+      rootShell.scrollTop = 0;
+    }
+  }, [missionStarted, state.step, state.showApprovalModal, state.showImpactReport]);
 
   return (
-    <div className="h-screen w-screen max-h-screen bg-[var(--re-canvas)] overflow-hidden font-sans text-[var(--re-ink)] flex flex-col p-2.5 relative box-border transition-colors duration-200">
+    <div className="h-screen w-screen max-h-screen bg-[var(--re-canvas)] overflow-clip font-sans text-[var(--re-ink)] flex flex-col p-2.5 relative box-border transition-colors duration-200">
       {/* Topographic Ambient Accents */}
       <div
         className="absolute inset-0 pointer-events-none opacity-30"
@@ -66,12 +72,12 @@ export default function CommandCenter() {
         style={{ background: 'var(--re-glow-2)' }}
       />
 
-      {/* RBAC / Security Enforcement Toast (suppressed while ApprovalModal shows inline alert) */}
-      {rbacBanner && !state.showApprovalModal && (
+      {/* Pre-launch floating alerts (only before Command Center grid is mounted) */}
+      {!missionStarted && rbacBanner && !state.showApprovalModal && (
         <div
           role="alert"
           data-testid="rbac-error-banner"
-          className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[300] max-w-md w-[90vw] bg-[var(--re-danger-banner-bg)] text-[var(--re-danger-fg)] border border-[var(--re-danger-banner-border)] rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_var(--re-danger-glow)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[300] max-w-md w-[90vw] bg-[var(--re-danger-banner-bg)] text-[var(--re-danger-fg)] border border-[var(--re-danger-banner-border)] rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_var(--re-danger-glow)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
         >
           <ShieldAlert className="w-5 h-5 text-[var(--re-danger-banner-sub)] shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
@@ -93,12 +99,11 @@ export default function CommandCenter() {
         </div>
       )}
 
-      {/* Persistent Dune Backend Offline Status Banner (no silent fallback) */}
-      {!isCheckingBackend && engineMode === 'offline' && !rbacBanner && (
+      {!missionStarted && !isCheckingBackend && engineMode === 'offline' && !rbacBanner && (
         <div
           role="alert"
           data-testid="backend-offline-banner"
-          className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[300] max-w-lg w-[92vw] bg-[var(--re-dark-bg)] text-[#F6EFE2] border border-[#CC9E4C]/75 rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_rgba(44,26,14,0.45)] flex items-center gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[300] max-w-lg w-[92vw] bg-[var(--re-dark-bg)] text-[#F6EFE2] border border-[#CC9E4C]/75 rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_rgba(44,26,14,0.45)] flex items-center gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
         >
           <WifiOff className="w-5 h-5 text-[#CC9E4C] shrink-0" />
           <div className="flex-1 min-w-0">
@@ -121,12 +126,11 @@ export default function CommandCenter() {
         </div>
       )}
 
-      {/* Backend / Network Connection Error Banner (Top-Center below Header, zero log header overlap) */}
-      {engineMode === 'live' && connectionErrorBanner && !rbacBanner && (
+      {!missionStarted && engineMode === 'live' && connectionErrorBanner && !rbacBanner && (
         <div
           role="alert"
           data-testid="connection-error-banner"
-          className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[300] max-w-md w-[90vw] bg-[var(--re-conn-banner-bg)] text-white border border-[var(--re-conn-banner-border)] rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_rgba(44,26,14,0.4)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[300] max-w-md w-[90vw] bg-[var(--re-conn-banner-bg)] text-white border border-[var(--re-conn-banner-border)] rounded-2xl px-4 py-2.5 shadow-[0_20px_50px_rgba(44,26,14,0.4)] flex items-start gap-3 animate-in slide-in-from-top-2 fade-in duration-200 backdrop-blur-xl"
         >
           <WifiOff className="w-5 h-5 text-[var(--re-conn-banner-sub)] shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
@@ -159,9 +163,85 @@ export default function CommandCenter() {
             <Header />
           </div>
 
+          {/* Docked Status Banners (zero overlap with map controls or Legend) */}
+          {rbacBanner && !state.showApprovalModal && (
+            <div
+              role="alert"
+              data-testid="rbac-error-banner"
+              className="flex-none w-full bg-[var(--re-danger-banner-bg)] text-[var(--re-danger-fg)] border border-[var(--re-danger-banner-border)] rounded-xl px-4 py-2 shadow-md flex items-center gap-3"
+            >
+              <ShieldAlert className="w-4 h-4 text-[var(--re-danger-banner-sub)] shrink-0" />
+              <div className="flex-1 min-w-0 text-xs font-mono font-semibold text-white truncate">
+                <span className="font-black uppercase tracking-wider text-[var(--re-danger-banner-sub)] mr-2">
+                  RBAC / Backend Policy Guard
+                </span>
+                {rbacBanner}
+              </div>
+              <button
+                type="button"
+                onClick={clearRbacBanner}
+                className="text-[var(--re-danger-banner-sub)] hover:text-white p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                title="Dismiss notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {!isCheckingBackend && engineMode === 'offline' && !rbacBanner && (
+            <div
+              role="alert"
+              data-testid="backend-offline-banner"
+              className="flex-none w-full bg-[var(--re-dark-bg)] text-[#F6EFE2] border border-[#CC9E4C]/75 rounded-xl px-4 py-2 shadow-md flex items-center gap-3"
+            >
+              <WifiOff className="w-4 h-4 text-[#CC9E4C] shrink-0" />
+              <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono">
+                <span className="text-[10px] font-black tracking-widest uppercase text-[#CC9E4C]">
+                  FastAPI Engine Unreachable
+                </span>
+                <span className="font-bold text-[#F6EFE2]">
+                  Backend Offline — Start FastAPI on :8000
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="retry-backend-btn"
+                onClick={() => void retryBackendConnection()}
+                className="px-2.5 py-1 rounded-lg bg-[#CC9E4C] hover:bg-[#b88b3d] text-[#442C1B] font-mono font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
+          {engineMode === 'live' && connectionErrorBanner && !rbacBanner && (
+            <div
+              role="alert"
+              data-testid="connection-error-banner"
+              className="flex-none w-full bg-[var(--re-conn-banner-bg)] text-white border border-[var(--re-conn-banner-border)] rounded-xl px-4 py-2 shadow-md flex items-center gap-3"
+            >
+              <WifiOff className="w-4 h-4 text-[var(--re-conn-banner-sub)] shrink-0" />
+              <div className="flex-1 min-w-0 text-xs font-mono font-semibold text-white truncate">
+                <span className="font-black uppercase tracking-wider text-[var(--re-conn-banner-sub)] mr-2">
+                  Backend Connection Error
+                </span>
+                {connectionErrorBanner}
+              </div>
+              <button
+                type="button"
+                onClick={clearConnectionErrorBanner}
+                className="text-[var(--re-conn-banner-sub)] hover:text-white p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                title="Dismiss connection notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* 3-Column Work Area - Maximizes Map Canvas on 1280x580+ */}
           <div
-            className={`flex-1 min-h-0 h-[calc(100%-66px)] grid gap-2.5 transition-[grid-template-columns] duration-200 ease-out ${
+            className={`flex-1 min-h-0 grid gap-2.5 transition-[grid-template-columns] duration-200 ease-out ${
               isLogsCollapsed
                 ? 'grid-cols-[56px_minmax(0,1fr)_44px]'
                 : 'grid-cols-[56px_minmax(0,1fr)_clamp(320px,29vw,400px)]'

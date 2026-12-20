@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
-import { formatDurationHuman } from '../utils/plainEnglish';
+import { formatDurationHuman, sanitizePlainEnglishDisplayText } from '../utils/plainEnglish';
 import {
   ArrowRight,
   CheckCircle2,
@@ -45,6 +45,104 @@ const ROAD_ABBREV_MAP: Record<string, string> = {
   dr: 'drive',
   ln: 'lane',
 };
+
+const NON_ROAD_AVOID_NOUNS = new Set([
+  'storm',
+  'storms',
+  'flood',
+  'floods',
+  'flooding',
+  'flooded',
+  'rain',
+  'rainfall',
+  'weather',
+  'wind',
+  'winds',
+  'fog',
+  'tanker',
+  'tankers',
+  'debris',
+  'rubble',
+  'mud',
+  'landslide',
+  'rockslide',
+  'rockfall',
+  'subsidence',
+  'collapse',
+  'collapsed',
+  'lane',
+  'lanes',
+  'hazard',
+  'hazards',
+  'obstruction',
+  'obstacle',
+  'accident',
+  'crash',
+  'collision',
+  'incident',
+  'spill',
+  'leak',
+  'surge',
+  'washout',
+  'roadblock',
+  'traffic',
+]);
+
+const ROAD_NOUNS = new Set([
+  'road',
+  'rd',
+  'highway',
+  'hwy',
+  'street',
+  'st',
+  'bridge',
+  'ramp',
+  'spiral',
+  'flyover',
+  'corridor',
+  'exit',
+  'avenue',
+  'ave',
+  'boulevard',
+  'blvd',
+  'switchback',
+]);
+
+function isNonRoadAvoidPhrase(text: string): boolean {
+  const raw = text.trim();
+  if (/blocked_point_[0-9._-]+/i.test(raw) || /-?\d+\.\d{3,}\s*,\s*-?\d+\.\d{3,}/.test(raw)) {
+    return true;
+  }
+  const tokens = raw.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  if (tokens.length === 0) return true;
+  const hasRoadNoun = tokens.some((t) => ROAD_NOUNS.has(t));
+  if (hasRoadNoun) return false;
+  return tokens.every(
+    (t) =>
+      NON_ROAD_AVOID_NOUNS.has(t) ||
+      t === 'blocked' ||
+      t === 'active' ||
+      t === 'heavy' ||
+      t === 'severe' ||
+      t === 'the' ||
+      t === 'a' ||
+      t === 'an' ||
+      t === 'fire'
+  );
+}
+
+function isSystemGeneratedInstruction(note: string | null | undefined): boolean {
+  const clean = (note ?? '').trim();
+  if (!clean) return true;
+  return (
+    /^live hazard injected at \[/i.test(clean) ||
+    /field report/i.test(clean) ||
+    /^commander rejected route/i.test(clean) ||
+    /^commander authorized/i.test(clean) ||
+    /^commander directive logged/i.test(clean) ||
+    /^commander requested alternate corridor/i.test(clean)
+  );
+}
 
 const BADGE_STOP_WORDS = new Set([
   'avoid',
@@ -136,6 +234,10 @@ export function filterAndDedupeConstraintBadges(
 
     const isAvoidPhrase = low.includes('avoid') || low.startsWith('blocked ');
     if (isAvoidPhrase) {
+      const target = badge.replace(/^(?:avoid(?:ed|ing)?|blocked)\s*[:\-]?\s*/i, '').trim();
+      if (isNonRoadAvoidPhrase(target)) {
+        continue;
+      }
       const sig = normalizeRoadSignature(badge);
       if (sig.length > 0) {
         if (kwSigs.some((kwSig) => isTokenSignatureMatch(sig, kwSig))) {
@@ -172,7 +274,7 @@ export function dedupeAvoidKeywords(
   const out: string[] = [];
   for (const raw of avoidKeywords) {
     const cleaned = raw.replace(/\s+/g, ' ').trim();
-    if (!cleaned) continue;
+    if (!cleaned || isNonRoadAvoidPhrase(cleaned)) continue;
     const sig = normalizeRoadSignature(cleaned);
     if (
       hasSpecificKw &&
@@ -251,6 +353,19 @@ export default function ApprovalModal() {
     liveProposal?.applied_constraint_badges ??
     appliedConstraints?.applied_constraint_badges ??
     [];
+  const isGuardrailRefusal =
+    Boolean(
+      liveProposal?.guardrail_status &&
+        liveProposal.guardrail_status.toUpperCase().startsWith('GUARDRAIL_BLOCKED')
+    ) ||
+    llmConstraintBadges.some((b) => b.trim().toLowerCase().startsWith('guardrail:'));
+  const displayedInstruction = isGuardrailRefusal
+    ? liveProposal?.raw_directive_redacted || liveSession.lastDecisionNote || ''
+    : liveSession.lastDecisionNote || '';
+  const showInstructionLine =
+    Boolean(displayedInstruction.trim()) &&
+    (isGuardrailRefusal ||
+      (liveSession.replanCount > 0 && !isSystemGeneratedInstruction(displayedInstruction)));
   const isBusy = liveSession.isReplanning || state.isProcessing;
 
   const handleRejectReplan = async () => {
@@ -290,6 +405,8 @@ export default function ApprovalModal() {
       />
 
       <div
+        role="dialog"
+        aria-modal="true"
         data-testid="approval-modal"
         className="relative z-10 w-full max-w-xl max-h-[90vh] bg-[var(--re-surface-card)] rounded-2xl shadow-[0_24px_65px_rgba(44,26,14,0.32)] border border-[var(--re-border)] overflow-hidden flex flex-col animate-in zoom-in-95 fade-in duration-200"
       >
@@ -375,14 +492,24 @@ export default function ApprovalModal() {
           )}
 
           <div className="border border-[var(--re-danger-border)] bg-[var(--re-danger-soft)] p-3 rounded-xl space-y-2">
-            <h3 className="text-xs font-black text-[var(--re-danger-text)] uppercase tracking-wider flex items-center justify-between gap-2">
+            <h3
+              className={`text-xs font-black uppercase tracking-wider flex items-center justify-between gap-2 ${
+                isGuardrailRefusal ? 'text-[#6B2717]' : 'text-[var(--re-danger-text)]'
+              }`}
+            >
               <span className="flex items-center gap-1.5 truncate">
-                <span className="w-2 h-2 rounded-full bg-[var(--re-danger)] animate-pulse shrink-0" />
-                {isLive && liveSession.liveRouteMode === 'aerial'
-                  ? 'Air Rescue Plan Ready'
-                  : isLive && contingencyType === 'staging_extraction'
-                    ? 'Ground Staging Plan Ready'
-                    : activeScenario.planPanel.replanTitle}
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    isGuardrailRefusal ? 'bg-[#6B2717]' : 'bg-[var(--re-danger)] animate-pulse'
+                  }`}
+                />
+                {isGuardrailRefusal
+                  ? 'DIRECTIVE REFUSED — ACTIVE PLAN UNCHANGED'
+                  : isLive && liveSession.liveRouteMode === 'aerial'
+                    ? 'Air Rescue Plan Ready'
+                    : isLive && contingencyType === 'staging_extraction'
+                      ? 'Ground Staging Plan Ready'
+                      : activeScenario.planPanel.replanTitle}
               </span>
               {isLive && liveSession.liveRouteMode && (
                 <span
@@ -406,7 +533,7 @@ export default function ApprovalModal() {
 
             <p className="text-xs text-[var(--re-ink-strong)] font-sans font-semibold leading-snug">
               {liveProposal
-                ? tacticalSummary || liveProposal.proposal_summary
+                ? sanitizePlainEnglishDisplayText(tacticalSummary || liveProposal.proposal_summary)
                 : activeScenario.planPanel.replanDescription}
             </p>
 
@@ -473,12 +600,12 @@ export default function ApprovalModal() {
                       Avoid: {kw}
                     </span>
                   ))}
-                  {liveSession.lastDecisionNote && liveSession.replanCount > 0 && (
+                  {showInstructionLine && (
                     <span
-                      title={liveSession.lastDecisionNote}
+                      title={displayedInstruction}
                       className="text-[10.5px] font-sans text-[var(--re-ink-muted)] w-full whitespace-normal break-words line-clamp-3 leading-snug"
                     >
-                      Your Instruction: &ldquo;{liveSession.lastDecisionNote}&rdquo;
+                      Your Instruction: &ldquo;{sanitizePlainEnglishDisplayText(displayedInstruction)}&rdquo;
                     </span>
                   )}
                 </div>
@@ -527,7 +654,8 @@ export default function ApprovalModal() {
 
             {safetyRationale && (
               <p className="text-[11px] font-sans text-[var(--re-ink-muted)] leading-snug">
-                <strong className="text-[var(--re-ink-strong)]">Safety Check:</strong> {safetyRationale}
+                <strong className="text-[var(--re-ink-strong)]">Safety Check:</strong>{' '}
+                {sanitizePlainEnglishDisplayText(safetyRationale)}
               </p>
             )}
           </div>

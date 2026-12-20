@@ -285,6 +285,7 @@ export default function Mine3DTwin() {
     isAerial: boolean;
   } | null>(null);
   const autoOpenedKeyRef = useRef<string | null>(null);
+  const autoOpenTimeoutRef = useRef<number | null>(null);
   const backupCompletedKeyRef = useRef<string | null>(null);
 
   const pickModeRef = useRef({
@@ -373,7 +374,7 @@ export default function Mine3DTwin() {
     renderer.setSize(initW, initH, false);
     renderer.setClearColor(new THREE.Color(MINE_3D_COLORS.skyDaylight), 1);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
@@ -749,7 +750,11 @@ export default function Mine3DTwin() {
               backupCompletedKeyRef.current = bAnim.runKey;
               if (autoOpenedKeyRef.current !== bAnim.runKey) {
                 autoOpenedKeyRef.current = bAnim.runKey;
-                window.setTimeout(() => {
+                if (autoOpenTimeoutRef.current !== null) {
+                  window.clearTimeout(autoOpenTimeoutRef.current);
+                }
+                autoOpenTimeoutRef.current = window.setTimeout(() => {
+                  autoOpenTimeoutRef.current = null;
                   openImpactReportRef.current();
                 }, 1200);
               }
@@ -854,6 +859,10 @@ export default function Mine3DTwin() {
       canvas.removeEventListener('pointerdown', handlePointerDown);
       canvas.removeEventListener('pointerup', handlePointerUp);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
+      if (autoOpenTimeoutRef.current !== null) {
+        window.clearTimeout(autoOpenTimeoutRef.current);
+        autoOpenTimeoutRef.current = null;
+      }
       controls.dispose();
       assetBundleRef.current?.disposeAll();
       assetBundleRef.current = null;
@@ -869,6 +878,16 @@ export default function Mine3DTwin() {
       reticleMeshRef.current = null;
     };
   }, [applyCameraPreset, injectLiveBlockage, setPendingCitizenCoord]);
+
+  // Cancel pending auto-open Impact Report timer when state/route resets or modal is dismissed
+  useEffect(() => {
+    if (state.step < 4 || state.showImpactReport) {
+      if (autoOpenTimeoutRef.current !== null) {
+        window.clearTimeout(autoOpenTimeoutRef.current);
+        autoOpenTimeoutRef.current = null;
+      }
+    }
+  }, [state.step, state.showImpactReport, liveSession.routeRevision]);
 
   // Synchronize canvas cursor when Hazard Inject or Citizen Pin Pick is armed
   useEffect(() => {
@@ -949,6 +968,10 @@ export default function Mine3DTwin() {
       lastRouteRevisionRef.current = liveSession.routeRevision;
       backupCompletedKeyRef.current = null;
       autoOpenedKeyRef.current = null;
+      if (autoOpenTimeoutRef.current !== null) {
+        window.clearTimeout(autoOpenTimeoutRef.current);
+        autoOpenTimeoutRef.current = null;
+      }
     }
 
     const registerHoverTarget = (obj: THREE.Object3D, info: HoverTooltipInfo) => {

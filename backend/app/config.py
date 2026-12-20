@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     )
     gemini_max_tokens: int = 1024
     gemini_timeout_s: float = 15.0
-    gemini_total_budget_s: float = 40.0
+    gemini_total_budget_s: float = 12.0
     gemini_cooldown_s: float = 65.0
 
     # Generic OpenAI-compatible cloud provider settings

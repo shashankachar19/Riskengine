@@ -22,11 +22,13 @@ from backend.app.agents.llm import (
     TacticalPlanDecision,
     clean_and_dedupe_constraint_badges,
     did_last_llm_use_fallback,
+    directive_explicitly_mentions_unit_unavailability,
     extract_explicit_requested_services,
     extract_unavailable_categories,
     invoke_structured_assessment,
     is_generic_resource_phrase,
     is_non_road_avoid_keyword,
+    reconcile_decision_narrative,
 )
 from backend.app.config import Settings, get_settings
 from backend.app.agents.tools import (
@@ -96,6 +98,7 @@ class HitlResumePayload(BaseModel):
 
     decision: HitlDecisionType
     commander_note: str = Field(default="")
+    raw_directive_redacted: str = Field(default="")
     extra_blocked_points: list[dict[str, Any]] = Field(default_factory=list)
     extra_citizen_report: dict[str, Any] | None = None
     extra_tool_traces: list[dict[str, Any]] = Field(default_factory=list)
@@ -575,7 +578,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             incident_id=incident_id,
             agent_name="RouteNavigator",
             step="tactical_reasoning_started",
-            summary="RouteNavigator reasoning over fleet manifest and commander directive...",
+            summary="Checking available rescue units and safer bypass roads...",
         )
     )
 
@@ -622,14 +625,6 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     ]
 
     if not directive_guardrail.allowed:
-        _emit_stream_event(
-            AgentThoughtEvent(
-                incident_id=incident_id,
-                agent_name="RouteNavigator",
-                step="guardrail_blocked",
-                summary=f"{directive_guardrail.reason_code}: {directive_guardrail.summary}",
-            )
-        )
         safe_selected_id = prior_unit_id or (
             str(available_fleet[0]["unit_id"]) if available_fleet else profile.backup_unit_id
         )
@@ -679,13 +674,14 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             system_prompt=(
                 "You are RiskEngine RouteNavigator, a tactical emergency planner. "
                 "Pick a valid non-excluded selected_unit_id from available_fleet matching ground/staging/aerial mode. "
-                "Add unavailable/blocked/stuck units named or implied by commander_note into newly_excluded_unit_ids. "
+                "Add unavailable/blocked/stuck units into newly_excluded_unit_ids ONLY when commander_note explicitly says a unit or vehicle type is unavailable, busy, stuck, broken, grounded, or excluded. "
+                "For pure map road-blockage clicks and hazard citizen reports, leave newly_excluded_unit_ids=[]. "
                 "If commander_note explicitly names a NEW external resource or service type not already in available_fleet "
                 "(e.g. 'fire engine', 'fire truck', 'fire extinguisher', 'rescue boat', 'mobile pump', 'recon drone', '2 extra DCD rescue vans'), "
                 "add object items shaped like [{\"name\": \"...\", \"type\": \"...\"}] to added_resources and select it as selected_unit_id; "
                 "for sequencing like 'deploy fire engines first and next ambulance', do NOT exclude the ambulance — dispatch the first requested unit and note the follow-up unit as staged secondary support; "
                 "leave added_resources=[] for vague requests like 'deploy some other available resources' and switch among existing fleet instead. "
-                "NEVER put 'fire' or firefighting equipment terms in avoid_keywords/avoided_corridors. "
+                "NEVER put 'fire', firefighting equipment terms, weather/hazard nouns ('storm', 'flood', 'tanker', 'debris', 'subsidence', 'blocked lanes'), or raw coordinates in avoid_keywords/avoided_corridors. "
                 "Keep allow_aerial=true and allow_staging_contingency=false by default; only set allow_aerial=false and "
                 "allow_staging_contingency=true if aviation/helicopters are explicitly forbidden or an aerial route was rejected. "
                 "Honor citizen_reports_context, road avoid_keywords/avoided_corridors, and force_alternate_corridor when replanning. "
@@ -727,7 +723,11 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         seen_added_names.add(add_key)
         merged_added.append(dict(raw_add))
 
-    if directive_guardrail.allowed:
+    allow_new_exclusions = (
+        directive_guardrail.allowed
+        and directive_explicitly_mentions_unit_unavailability(clean_note)
+    )
+    if allow_new_exclusions:
         category_exclusions: list[str] = []
         unavailable_cats = extract_unavailable_categories(clean_note)
         if unavailable_cats:
@@ -740,9 +740,14 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
     else:
         category_exclusions = []
 
+    new_excl_candidates = (
+        [*plan.newly_excluded_unit_ids, *category_exclusions]
+        if allow_new_exclusions
+        else []
+    )
     merged_excluded: list[str] = []
     seen_excluded_norm: set[str] = set()
-    for raw_excl in [*prior_excluded, *plan.newly_excluded_unit_ids, *category_exclusions]:
+    for raw_excl in [*prior_excluded, *new_excl_candidates]:
         matched_asset = find_fleet_asset(site_id, str(raw_excl), added_resources=merged_added)
         canonical = matched_asset["unit_id"] if matched_asset else " ".join(str(raw_excl).split()).strip()
         norm_key = re.sub(r"[^a-z0-9]+", " ", canonical.lower()).strip()
@@ -888,18 +893,21 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
             )
         )
 
-    _emit_stream_event(
-        AgentThoughtEvent(
-            incident_id=incident_id,
-            agent_name="RouteNavigator",
-            step=(
-                f"replan_cycle_{replan_count}"
-                if replan_count > 0
-                else "dynamic_route_solve"
-            ),
-            summary=plan.tactical_summary,
+    if plan.force_aerial and plan.allow_aerial and alt_res.mode == "aerial":
+        # Report true hazard-blocked edges instead of the two 1500m endpoint-disconnect circles.
+        alt_res = ComputedRouteResult(
+            site_id=alt_res.site_id,
+            route_id=alt_res.route_id,
+            route_label=alt_res.route_label,
+            coordinates=alt_res.coordinates,
+            distance_km=alt_res.distance_km,
+            eta_seconds=alt_res.eta_seconds,
+            mode=alt_res.mode,
+            blocked_edges_count=total_invalidated,
+            ground_reachable=alt_res.ground_reachable,
+            edge_keys=alt_res.edge_keys,
+            contingency_type=alt_res.contingency_type,
         )
-    )
 
     # Reconcile LLM's selected unit against physical route mode & non-excluded fleet manifest
     chosen_asset = find_fleet_asset(site_id, plan.selected_unit_id, added_resources=merged_added)
@@ -927,6 +935,45 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         assert chosen_asset is not None
         unit_id = str(chosen_asset["unit_id"])
         unit_label = str(chosen_asset["name"])
+
+    reconciled_summary = plan.tactical_summary
+    reconciled_rationale = plan.safety_rationale
+    reconciled_badges = [str(b).strip() for b in plan.applied_constraint_badges if str(b).strip()]
+    if directive_guardrail.allowed:
+        reconciled_badges, reconciled_summary, reconciled_rationale = (
+            reconcile_decision_narrative(
+                unit_id=unit_id,
+                unit_label=unit_label,
+                mode_capability=str((chosen_asset or {}).get("mode_capability", alt_res.mode)),
+                equipment=list((chosen_asset or {}).get("equipment") or []),
+                capacity=int((chosen_asset or {}).get("capacity", 6)),
+                badges=reconciled_badges,
+                tactical_summary=reconciled_summary,
+                safety_rationale=reconciled_rationale,
+                site_id=site_id,
+                added_resources=merged_added,
+                excluded_unit_ids=merged_excluded,
+                commander_note=clean_note,
+                force_rewrite=needs_reconcile,
+            )
+        )
+
+    _emit_stream_event(
+        AgentThoughtEvent(
+            incident_id=incident_id,
+            agent_name="RouteNavigator",
+            step=(
+                "guardrail_blocked"
+                if not directive_guardrail.allowed
+                else (
+                    f"replan_cycle_{replan_count}"
+                    if replan_count > 0
+                    else "dynamic_route_solve"
+                )
+            ),
+            summary=reconciled_summary,
+        )
+    )
 
     fleet_states, fleet_mut_trace = run_update_fleet_manifest(
         site_id=site_id,
@@ -1008,7 +1055,7 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         alternate_route_label=alt_res.route_label,
         distance_delta_km=round(alt_res.distance_km - primary_dist, 3),
         eta_delta_seconds=round(alt_res.eta_seconds - primary_eta, 2),
-        safety_notes=plan.safety_rationale,
+        safety_notes=reconciled_rationale,
         contingency_type=alt_res.contingency_type,
         responder_unit_label=unit_label,
     )
@@ -1023,33 +1070,59 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         f"ETA {alt_res.eta_seconds:.1f}s; {alt_res.blocked_edges_count} edge(s) avoided]"
     )
     proposal_summary = (
-        f"Protocol HITL-409: {unit_label} ({unit_id}) — {plan.tactical_summary} {verified_stats}"
+        f"Protocol HITL-409: {unit_label} ({unit_id}) — {reconciled_summary} {verified_stats}"
     )
 
-    constraint_badges = clean_and_dedupe_constraint_badges(
-        [str(b).strip() for b in plan.applied_constraint_badges if str(b).strip()],
-        avoid_keywords=merged_avoided,
-    )
-    effective_constraints_payload = {
-        "allow_aerial": plan.allow_aerial,
-        "force_aerial": plan.force_aerial,
-        "avoid_keywords": list(plan.avoid_keywords),
-        "contingency_preference": (
-            "staging_extraction"
-            if alt_res.contingency_type == "staging_extraction"
-            else (
-                "aerial_extraction"
-                if alt_res.mode == "aerial"
-                else "ground_detour"
-            )
-        ),
-        "widen_perimeter": block_constraints.widen_perimeter,
-        "excluded_units": excluded_display_names,
-        "excluded_unit_ids": merged_excluded,
-        "switch_resource": bool(merged_excluded),
-        "applied_constraint_badges": constraint_badges,
-    }
+    if not directive_guardrail.allowed:
+        constraint_badges = [directive_guardrail.badge or "Guardrail: Directive Blocked"]
+        effective_constraints_payload = {
+            "allow_aerial": alt_res.mode == "aerial",
+            "force_aerial": False,
+            "avoid_keywords": [],
+            "contingency_preference": (
+                "staging_extraction"
+                if alt_res.contingency_type == "staging_extraction"
+                else ("aerial_extraction" if alt_res.mode == "aerial" else "ground_detour")
+            ),
+            "widen_perimeter": False,
+            "excluded_units": excluded_display_names,
+            "excluded_unit_ids": merged_excluded,
+            "switch_resource": False,
+            "applied_constraint_badges": constraint_badges,
+        }
+        replan_latency_s = float(state.get("replan_latency_s") or 0.0)
+    else:
+        constraint_badges = clean_and_dedupe_constraint_badges(
+            reconciled_badges,
+            avoid_keywords=merged_avoided,
+        )
+        effective_constraints_payload = {
+            "allow_aerial": plan.allow_aerial,
+            "force_aerial": plan.force_aerial,
+            "avoid_keywords": list(merged_avoided),
+            "contingency_preference": (
+                "staging_extraction"
+                if alt_res.contingency_type == "staging_extraction"
+                else (
+                    "aerial_extraction"
+                    if alt_res.mode == "aerial"
+                    else "ground_detour"
+                )
+            ),
+            "widen_perimeter": block_constraints.widen_perimeter,
+            "excluded_units": excluded_display_names,
+            "excluded_unit_ids": merged_excluded,
+            "switch_resource": bool(merged_excluded),
+            "applied_constraint_badges": constraint_badges,
+        }
+        replan_ref = (
+            state["replan_started_at"]
+            if state.get("status") == "REPLANNING" and state.get("replan_started_at", 0.0) > 0.0
+            else nav_t0
+        )
+        replan_latency_s = _measured_seconds(replan_ref)
 
+    raw_directive_redacted = sanitize_text(raw_state_note).text.strip()
     proposal_payload = {
         "protocol_code": "HITL-409",
         "incident_id": incident_id,
@@ -1060,22 +1133,16 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "selected_unit_name": unit_label,
         "responder_unit_id": unit_id,
         "responder_unit_label": unit_label,
-        "tactical_summary": plan.tactical_summary,
-        "safety_rationale": plan.safety_rationale,
+        "tactical_summary": reconciled_summary,
+        "safety_rationale": reconciled_rationale,
         "applied_constraint_badges": constraint_badges,
         "applied_constraints": effective_constraints_payload,
         "proposal_summary": proposal_summary,
         "primary_vs_alternate_delta": delta.model_dump(mode="json"),
         "invalidated_edges_checked": total_invalidated,
         "guardrail_status": directive_guardrail.reason_code,
+        "raw_directive_redacted": raw_directive_redacted,
     }
-
-    replan_ref = (
-        state["replan_started_at"]
-        if state.get("status") == "REPLANNING" and state.get("replan_started_at", 0.0) > 0.0
-        else nav_t0
-    )
-    replan_latency_s = _measured_seconds(replan_ref)
 
     return {
         "blocked_points": effective_blocks,
@@ -1089,7 +1156,9 @@ async def route_navigator_node(state: IncidentState) -> dict[str, Any]:
         "operational_timeline": timeline_rows,
         "selected_unit_id": unit_id,
         "proposal": proposal_payload,
-        "commander_note": clean_note,
+        "commander_note": (
+            raw_directive_redacted if not directive_guardrail.allowed else clean_note
+        ),
         "status": "AWAITING_APPROVAL",
         "replan_latency_s": replan_latency_s,
         "pii_redactions_count": 0,
@@ -1131,6 +1200,7 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
         else "Commander requested alternate corridor replanning."
     )
     sanitized_note = sanitize_commander_note(raw_note)
+    raw_redacted_note = sanitize_text(parsed.raw_directive_redacted or raw_note).text.strip()
     note = normalize_sanitized_directive(
         sanitized_note.text,
         sanitized_note.injection_detected,
@@ -1147,21 +1217,20 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
         if not rep_id or not any(str(r.get("report_id", "")) == rep_id for r in updated_reports):
             updated_reports.append(dict(parsed.extra_citizen_report))
 
-    _emit_stream_event(
-        HitlDecisionEvent(
-            incident_id=incident_id,
-            decision=parsed.decision,
-            commander_note=note,
-        )
-    )
-
     if parsed.decision == "approve":
+        _emit_stream_event(
+            HitlDecisionEvent(
+                incident_id=incident_id,
+                decision=parsed.decision,
+                commander_note=note,
+            )
+        )
         _emit_stream_event(
             AgentThoughtEvent(
                 incident_id=incident_id,
                 agent_name="FleetDispatcher",
                 step="hitl_409_authorized",
-                summary=f"HITL-409 override approved: {note}",
+                summary=f"Commander approved the alternate rescue route: {note}",
             )
         )
         return {
@@ -1170,7 +1239,50 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
             "pii_redactions_count": note_redactions,
         }
 
+    # Layer 1 check BEFORE checking/incrementing replan_count so adversarial or off-topic
+    # directives never burn MAX_REPLAN_CYCLES or overwrite the last real replan latency.
+    pre_guardrail = evaluate_directive_guardrail(raw_note, state["site_id"])
+    if pre_guardrail.allowed:
+        pre_guardrail = evaluate_directive_guardrail(note, state["site_id"])
+
     prior_replans = state.get("replan_count", 0)
+    if not pre_guardrail.allowed:
+        display_blocked_note = raw_redacted_note or note
+        _emit_stream_event(
+            HitlDecisionEvent(
+                incident_id=incident_id,
+                decision=parsed.decision,
+                commander_note=display_blocked_note,
+            )
+        )
+        _emit_stream_event(
+            AgentThoughtEvent(
+                incident_id=incident_id,
+                agent_name="RouteNavigator",
+                step="guardrail_blocked",
+                summary=f"{pre_guardrail.badge or 'Request blocked'}: {pre_guardrail.summary}",
+            )
+        )
+        return {
+            "hitl_decision": "reject_replan",
+            "commander_note": display_blocked_note,
+            "blocked_points": merged_blocks,
+            "citizen_reports": updated_reports,
+            "replan_count": prior_replans,
+            "replan_started_at": 0.0,
+            "pii_redactions_count": note_redactions,
+            "tool_traces": list(parsed.extra_tool_traces),
+            "status": "REPLANNING",
+        }
+
+    _emit_stream_event(
+        HitlDecisionEvent(
+            incident_id=incident_id,
+            decision=parsed.decision,
+            commander_note=note,
+        )
+    )
+
     next_replans = prior_replans + 1
     if prior_replans >= MAX_REPLAN_CYCLES:
         _emit_stream_event(
@@ -1195,8 +1307,7 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
 
     prior_edges = state.get("alternate_route_edge_keys") or []
     updated_rejected_routes = list(state.get("rejected_routes_edges") or [])
-    pre_guardrail = evaluate_directive_guardrail(note, state["site_id"])
-    if prior_edges and pre_guardrail.allowed:
+    if prior_edges:
         updated_rejected_routes.append([list(edge) for edge in prior_edges])
 
     _emit_stream_event(
@@ -1205,7 +1316,7 @@ async def hitl_gate_node(state: IncidentState) -> dict[str, Any]:
             agent_name="RouteNavigator",
             step="replan_requested",
             summary=(
-                f"HITL-409 rejected (cycle {next_replans}/{MAX_REPLAN_CYCLES}): "
+                f"Replan requested (cycle {next_replans}/{MAX_REPLAN_CYCLES}): "
                 f"{note}"
             ),
         )

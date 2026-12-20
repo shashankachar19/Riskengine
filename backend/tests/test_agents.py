@@ -429,7 +429,7 @@ def test_langgraph_enforces_max_five_replan_cycles(
             Command(
                 resume={
                     "decision": "reject_replan",
-                    "commander_note": "Sixth rejection exceeds cap",
+                    "commander_note": "Sixth alternate corridor replan exceeds cap",
                 }
             ),
             thread_id,

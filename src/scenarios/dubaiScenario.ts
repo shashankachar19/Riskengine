@@ -23,8 +23,8 @@ export const dubaiScenario: ScenarioConfig = {
   },
 
   map: {
-    center: [25.199, 55.385],
-    zoom: 13,
+    center: [25.200, 55.387],
+    zoom: 12,
     sectors: [
       {
         id: 'S1',

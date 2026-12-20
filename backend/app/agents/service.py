@@ -722,12 +722,14 @@ class IncidentOrchestrator:
                 commander_note=sanitized_note,
             )
 
+            raw_directive_redacted = sanitize_text(commander_note).text.strip()
             return await self._run_graph_stream(
                 record,
                 Command(
                     resume={
                         "decision": decision,
                         "commander_note": sanitized_note,
+                        "raw_directive_redacted": raw_directive_redacted,
                     }
                 ),
                 extra_redactions=note_san.redactions_count,

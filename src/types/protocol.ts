@@ -499,6 +499,8 @@ export interface HitlProposalPayload {
   proposal_summary: string;
   primary_vs_alternate_delta: PrimaryVsAlternateDelta;
   invalidated_edges_checked?: number;
+  guardrail_status?: string;
+  raw_directive_redacted?: string;
 }
 
 export interface IncidentStateResponse {

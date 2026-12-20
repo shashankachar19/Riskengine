@@ -47,7 +47,7 @@ export default function HoverBottomNav() {
       badgeLabel = 'All Clear';
       badgeClass = 're-pill-accent';
       buttonClass =
-        're-btn-accent animate-[pulse_2s_ease-in-out_infinite] ring-4 ring-[var(--re-accent)]/30 shadow-[0_0_25px_var(--re-accent-glow)]';
+        'bg-[#CC9E4C] hover:bg-[#B88A3B] text-[#442C1B] border border-[#9E7326] shadow-[0_6px_18px_rgba(204,158,76,0.42)]';
       action = () => goToStep(1);
       break;
     case 1:

@@ -362,27 +362,112 @@ _FIREFIGHTING_AVOID_SUFFIXES = frozenset({
 })
 
 
+_NON_ROAD_HAZARD_NOUNS = frozenset({
+    "storm",
+    "storms",
+    "flood",
+    "floods",
+    "flooding",
+    "flooded",
+    "rain",
+    "rainfall",
+    "weather",
+    "wind",
+    "winds",
+    "fog",
+    "tanker",
+    "tankers",
+    "debris",
+    "rubble",
+    "mud",
+    "landslide",
+    "rockslide",
+    "rockfall",
+    "subsidence",
+    "collapse",
+    "collapsed",
+    "blocked lane",
+    "blocked lanes",
+    "lane",
+    "lanes",
+    "hazard",
+    "hazards",
+    "obstruction",
+    "obstacle",
+    "accident",
+    "crash",
+    "collision",
+    "incident",
+    "spill",
+    "leak",
+    "surge",
+    "washout",
+    "washed out",
+    "blocked segment",
+    "blocked segments",
+    "roadblock",
+    "traffic",
+})
+
+_SPECIFIC_ROAD_NOUNS = frozenset({
+    "road",
+    "rd",
+    "highway",
+    "hwy",
+    "street",
+    "st",
+    "bridge",
+    "ramp",
+    "spiral",
+    "flyover",
+    "corridor",
+    "exit",
+    "avenue",
+    "ave",
+    "boulevard",
+    "blvd",
+    "switchback",
+})
+
+_RAW_BLOCKED_COORD_RE = re.compile(
+    r"(?:blocked_point_[0-9._-]+|^\s*-?\d+\.\d{3,}\s*,\s*-?\d+\.\d{3,}\s*$)",
+    flags=re.IGNORECASE,
+)
+
+
 def is_non_road_avoid_keyword(keyword: str, commander_note: str = "") -> bool:
-    """Return True if keyword is a firefighting/equipment phrase rather than a road/corridor to avoid."""
-    tokens = re.findall(r"[a-z0-9]+", (keyword or "").lower())
+    """Return True if keyword is a firefighting, weather/hazard noun, or raw coord rather than a road/corridor to avoid."""
+    raw = (keyword or "").strip()
+    if _RAW_BLOCKED_COORD_RE.search(raw):
+        return True
+    tokens = re.findall(r"[a-z0-9]+", raw.lower())
     if not tokens:
         return True
     cleaned = " ".join(tokens)
     if len(cleaned) < 3:
         return True
-    # Drop leading articles when testing exact firefighting phrases
+    # Drop leading articles when testing exact firefighting / generic hazard phrases
     stripped_art = re.sub(r"^(?:the|a|an)\s+", "", cleaned).strip()
     if cleaned in _FIREFIGHTING_AVOID_EXACT or stripped_art in _FIREFIGHTING_AVOID_EXACT:
+        return True
+    if cleaned in _NON_ROAD_HAZARD_NOUNS or stripped_art in _NON_ROAD_HAZARD_NOUNS:
         return True
     if stripped_art.startswith("fire ") and stripped_art.split()[-1] in _FIREFIGHTING_AVOID_SUFFIXES:
         return True
     if "extinguish" in cleaned or "put out" in cleaned:
         return True
+    # Reject short generic hazard/weather phrases (e.g. "blocked lanes", "active flood") lacking a real road noun
+    has_road_noun = any(t in _SPECIFIC_ROAD_NOUNS for t in tokens)
+    if not has_road_noun and all(
+        t in (_NON_ROAD_HAZARD_NOUNS | {"blocked", "active", "heavy", "severe", "major", "minor", "local", "the", "a", "an", "on", "in", "by", "of", "roadway"})
+        for t in tokens
+    ):
+        return True
     # Guard bare 'fire' substrings inside badges/clauses when directive is clearly firefighting
     if stripped_art == "fire" or (
         "fire" in tokens
         and len(tokens) <= 3
-        and not any(r in tokens for r in ("road", "rd", "highway", "hwy", "street", "bridge", "ramp", "spiral", "flyover", "corridor", "lane", "exit"))
+        and not has_road_noun
     ):
         return True
     note_low = (commander_note or "").lower()
@@ -391,6 +476,133 @@ def is_non_road_avoid_keyword(keyword: str, commander_note: str = "") -> bool:
     ):
         return True
     return False
+
+
+def directive_explicitly_mentions_unit_unavailability(commander_note: str) -> bool:
+    """Return True only when commander_note explicitly flags a unit or vehicle type unavailable/excluded."""
+    clean_note = (commander_note or "").strip()
+    if not clean_note or is_generic_replan_note(clean_note):
+        return False
+    if extract_unavailable_categories(clean_note):
+        return True
+    if _UNIT_SWAP_PHRASE_PATTERN.search(clean_note):
+        return True
+    has_signal = bool(
+        _UNIT_UNAVAILABLE_SIGNAL_PATTERN.search(clean_note)
+        or _NEGATION_SIGNAL_PATTERN.search(clean_note)
+    )
+    if not has_signal:
+        return False
+    if _UNIT_MENTION_PATTERN.search(clean_note):
+        return True
+    if _AERIAL_TERM_PATTERN.search(clean_note):
+        return True
+    return False
+
+
+def reconcile_decision_narrative(
+    *,
+    unit_id: str,
+    unit_label: str,
+    mode_capability: str,
+    equipment: Sequence[str],
+    capacity: int,
+    badges: Sequence[str],
+    tactical_summary: str,
+    safety_rationale: str,
+    site_id: str,
+    added_resources: Sequence[dict[str, Any]] = (),
+    excluded_unit_ids: Sequence[str] = (),
+    commander_note: str = "",
+    force_rewrite: bool = False,
+) -> tuple[list[str], str, str]:
+    """Ensure badges, tactical_summary, and safety_rationale agree with the single reconciled unit."""
+    from backend.app.agents.tools import get_site_fleet_manifest
+
+    unit_blob = f"{unit_id} {unit_label}".lower()
+    is_bus = "bus" in unit_blob
+    is_boat = any(tok in unit_blob for tok in ("boat", "raft", "watercraft", "zodiac"))
+    is_aerial = mode_capability == "aerial"
+    is_fire = "fire" in unit_blob
+
+    filtered_badges: list[str] = []
+    for raw_b in badges:
+        b = " ".join(str(raw_b).split()).strip()
+        if not b:
+            continue
+        low = b.lower()
+        if not is_bus and any(k in low for k in ("bus extraction", "extraction bus", "bus priority")):
+            continue
+        if not is_boat and "boat priority" in low:
+            continue
+        if not is_aerial and ("aerial priority" in low or "air rescue priority" in low):
+            continue
+        if not is_fire and "fire priority" in low:
+            continue
+        filtered_badges.append(b)
+
+    manifest = get_site_fleet_manifest(site_id, added_resources=list(added_resources)) if site_id else []
+    excluded_low = {str(x).strip().lower() for x in excluded_unit_ids if str(x).strip()}
+    unit_id_low = unit_id.strip().lower()
+    unit_label_low = unit_label.strip().lower()
+
+    def _mentions_other_active_unit(text: str) -> bool:
+        low = (text or "").lower()
+        if not low:
+            return False
+        # Preserve legitimate sequenced follow-up ambulance text
+        allow_amb_followup = _mentions_sequenced_ambulance_followup(commander_note)
+        for asset in manifest:
+            aid = str(asset.get("unit_id", "")).strip()
+            aname = str(asset.get("name", "")).strip()
+            aid_low = aid.lower()
+            aname_low = aname.lower()
+            if aid_low == unit_id_low or aname_low == unit_label_low:
+                continue
+            if aid_low in excluded_low or aname_low in excluded_low:
+                continue
+            if allow_amb_followup and ("ambulance" in aname_low or aid_low.startswith("amb")):
+                continue
+            id_hit = bool(aid_low and re.search(rf"\b{re.escape(aid_low)}\b", low))
+            name_hit = bool(aname_low and len(aname_low) >= 6 and aname_low in low)
+            if id_hit or name_hit:
+                return True
+        return False
+
+    summary_mismatch = _mentions_other_active_unit(tactical_summary)
+    rationale_mismatch = _mentions_other_active_unit(safety_rationale)
+    summary_missing_unit = bool(
+        unit_id_low
+        and unit_label_low
+        and unit_id_low not in tactical_summary.lower()
+        and unit_label_low not in tactical_summary.lower()
+    )
+    rationale_missing_unit = bool(
+        unit_id_low
+        and unit_label_low
+        and unit_id_low not in safety_rationale.lower()
+        and unit_label_low not in safety_rationale.lower()
+    )
+
+    out_summary = tactical_summary
+    out_rationale = safety_rationale
+    if summary_mismatch or (force_rewrite and summary_missing_unit):
+        mode_desc = (
+            "direct aerial route"
+            if is_aerial
+            else ("forward staging route" if mode_capability == "staging" else "safe bypass route")
+        )
+        out_summary = f"Proposing {unit_label} ({unit_id}) along {mode_desc} avoiding active hazards."
+        if _mentions_sequenced_ambulance_followup(commander_note) and "ambulance" not in unit_label_low:
+            out_summary += " Ambulance unit remains staged as secondary follow-up support."
+    if rationale_mismatch:
+        eq_list = ", ".join(str(e) for e in list(equipment)[:2]) or "emergency response gear"
+        out_rationale = (
+            f"{unit_label} ({unit_id}) carries {eq_list} (capacity {capacity}) "
+            "and keeps the route strictly outside active hazard perimeters."
+        )
+
+    return filtered_badges, out_summary, out_rationale
 
 
 _EXPLICIT_REQUEST_VERBS = re.compile(
@@ -1132,8 +1344,11 @@ def build_hardened_system_prompt(schema: type[BaseModel], base_prompt: str) -> s
             "dispatch the first requested unit as primary and note the follow-up unit as staged secondary support in `tactical_summary`. "
             "Leave `added_resources` as an empty array `[]` for vague phrases like "
             "'deploy some other available resources' and pick another available unit from the existing roster.\n"
-            "NEVER place 'fire' or firefighting equipment terms ('fire engine', 'fire truck', 'fire extinguisher', 'fire suppression') "
-            "inside `avoid_keywords` or `avoided_corridors`.\n"
+            "NEVER place 'fire', firefighting equipment terms, weather/hazard nouns ('storm', 'flood', 'tanker', 'debris', 'subsidence', 'blocked lanes'), "
+            "or raw coordinates inside `avoid_keywords` or `avoided_corridors`.\n"
+            "Exclusions rule: leave `newly_excluded_unit_ids` as `[]` unless `commander_note` explicitly states a unit or vehicle type is "
+            "unavailable, busy, stuck, broken, grounded, or excluded. Pure map road-blockage clicks and hazard citizen reports must reroute "
+            "around the blockage without marking healthy units unavailable.\n"
             "Aviation & badge rules: keep `allow_aerial=true` and `allow_staging_contingency=false` "
             "by default; set `allow_aerial=false` ONLY when the commander explicitly forbids "
             "aircraft/helicopters or rejects an active aerial route without requesting aviation. "
@@ -1375,9 +1590,13 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
         safe_force_aerial = result.force_aerial if safe_allow_aerial else False
 
         raw_excluded = _extract_json_line_field(user_prompt, "excluded_unit_ids", [])
+        allow_new_exclusions = directive_explicitly_mentions_unit_unavailability(commander_note)
+        safe_new_exclusions = (
+            list(result.newly_excluded_unit_ids) if allow_new_exclusions else []
+        )
         combined_excluded = [
             *[str(x).strip() for x in raw_excluded if str(x).strip()],
-            *result.newly_excluded_unit_ids,
+            *safe_new_exclusions,
         ]
         # Enrich explicitly requested external vehicle/service types (e.g. Fire Engine 1)
         # if the live LLM dropped them and substituted an unrelated fleet unit.
@@ -1467,6 +1686,33 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
             else:
                 safe_unit_id = str(chosen["unit_id"])
 
+        unit_overridden = safe_unit_id != result.selected_unit_id
+        safety_rationale_raw = result.safety_rationale
+        if site_id in SITE_FLEET_MANIFEST:
+            chosen_final = find_fleet_asset(
+                site_id,
+                safe_unit_id,
+                added_resources=[r.model_dump() for r in merged_added_specs],
+            )
+            if chosen_final is not None:
+                raw_clean_badges, tactical_summary_raw, safety_rationale_raw = (
+                    reconcile_decision_narrative(
+                        unit_id=str(chosen_final["unit_id"]),
+                        unit_label=str(chosen_final["name"]),
+                        mode_capability=str(chosen_final.get("mode_capability", "ground")),
+                        equipment=list(chosen_final.get("equipment") or []),
+                        capacity=int(chosen_final.get("capacity", 6)),
+                        badges=raw_clean_badges,
+                        tactical_summary=tactical_summary_raw,
+                        safety_rationale=safety_rationale_raw,
+                        site_id=site_id,
+                        added_resources=[r.model_dump() for r in merged_added_specs],
+                        excluded_unit_ids=combined_excluded,
+                        commander_note=commander_note,
+                        force_rewrite=unit_overridden,
+                    )
+                )
+
         if safe_allow_aerial and not safe_allow_staging:
             raw_clean_badges = [
                 b
@@ -1480,6 +1726,7 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
         return result.model_copy(
             update={
                 "selected_unit_id": safe_unit_id,
+                "newly_excluded_unit_ids": safe_new_exclusions,
                 "added_resources": merged_added_specs,
                 "avoid_keywords": clean_avoid_keywords,
                 "avoided_corridors": clean_avoided_corridors,
@@ -1491,7 +1738,7 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
                     tactical_summary_raw, fallback.tactical_summary
                 ),
                 "safety_rationale": _clean_output_text(
-                    result.safety_rationale, fallback.safety_rationale
+                    safety_rationale_raw, fallback.safety_rationale
                 ),
             }
         )  # type: ignore[return-value]
@@ -2312,7 +2559,9 @@ async def _invoke_gemini_with_failover(
     keys = cfg.resolve_gemini_api_keys()
     models = cfg.resolve_gemini_models()
     call_timeout = max(0.25, float(timeout_s if timeout_s is not None else cfg.gemini_timeout_s))
-    total_budget = max(call_timeout, float(getattr(cfg, "gemini_total_budget_s", 40.0)))
+    configured_budget = float(getattr(cfg, "gemini_total_budget_s", 12.0))
+    total_budget = max(0.5, min(12.0, configured_budget))
+    per_attempt_cap = min(call_timeout, 6.0)
     loop = asyncio.get_running_loop()
     deadline = loop.time() + total_budget
 
@@ -2364,7 +2613,7 @@ async def _invoke_gemini_with_failover(
                 remaining = deadline - loop.time()
                 if remaining <= 0.25:
                     break
-                attempt_timeout = min(call_timeout, remaining)
+                attempt_timeout = min(per_attempt_cap, remaining)
                 chat_model = _create_gemini_model_compat(
                     model_name,
                     raw_key,

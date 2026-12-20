@@ -80,5 +80,25 @@ describe('plainEnglish formatting & activity readability helpers', () => {
     expect(routeLog.headline).toBe('Rescue Route Planned');
     expect(routeLog.plainMessage).toContain('11.3 min estimated travel');
     expect(routeLog.plainMessage).not.toContain('675.8s');
+
+    const scrubbed = sanitizePlainEnglishDisplayText(
+      'GEO-SENSOR-402 and RADAR-GAUGE-09 flagged hydrostatic_pressure=16.2bar near blocked_point_76.536105_15.078102 for Rescue Boat 1 (CMD-ADD-1) on SKY CORRIDOR (AERIAL MULTIMODAL VECTOR) in mine-crisis — GUARDRAIL_BLOCKED: PROMPT_INJECTION UNVERIFIED_NOISE REJECT_REPLAN DGMS_CONTROL MINE_VHF_TETRA BALLARI_POLICE (route (avoiding 3 segments))'
+    );
+    expect(scrubbed).toContain('Slope Movement Radar');
+    expect(scrubbed).toContain('Teesta River Gauge');
+    expect(scrubbed).toContain('water pressure: 16.2bar');
+    expect(scrubbed).toContain('blocked road point');
+    expect(scrubbed).toContain('Aerial Rescue Route');
+    expect(scrubbed).toContain('Ballari Iron Ore Mine');
+    expect(scrubbed).toContain('Blocked by Safety Guardrail');
+    expect(scrubbed).toContain('Unverified');
+    expect(scrubbed).toContain('Replan Requested');
+    expect(scrubbed).toContain('DGMS Mine Control');
+    expect(scrubbed).toContain('Mine Radio Channel');
+    expect(scrubbed).toContain('Ballari Police');
+    expect(scrubbed).not.toContain('CMD-ADD-1');
+    expect(scrubbed).not.toContain('mine-crisis');
+    expect(scrubbed).not.toContain('(( ');
+    expect(scrubbed).not.toContain('))');
   });
 });

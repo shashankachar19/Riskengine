@@ -88,8 +88,12 @@ export function sanitizePlainEnglishDisplayText(raw: string): string {
     )
     .replace(/\bHITL-409 authorized\.\s*/gi, '')
     .replace(/Commander authorized HITL-409 override\.?/gi, 'Commander approved the alternate rescue route.')
+    .replace(/\bProtocol HITL-409\b/gi, 'Approval Gate')
+    .replace(/\bHITL-409\b/gi, 'commander approval')
     .replace(/\bcommander-demo\b/gi, 'Commander')
     .replace(/\bobserver-demo\b/gi, 'Observer')
+    .replace(/\s*\(\s*CMD-ADD-\d+\s*\)/gi, '')
+    .replace(/\bCMD-ADD-\d+\b/gi, 'added unit')
     .replace(
       /RouteNavigator reasoning over fleet manifest and commander directive(?:\.\.\.)?/gi,
       'Checking available rescue units and safer bypass roads...'
@@ -97,8 +101,33 @@ export function sanitizePlainEnglishDisplayText(raw: string): string {
     .replace(/\bRouteNavigator\b/g, 'Route Planner')
     .replace(/\bCorridorClearance\b/g, 'Alerts')
     .replace(/\bPIEZO-DUBAI-\d+\b/gi, 'Dubai Creek Flood Sensor')
-    .replace(/\bRADAR-GAUGE[-\s]*0?\d+\b/gi, 'Teesta River Surge Sensor')
+    .replace(/\bGEO-SENSOR[-\s]*402\b/gi, 'Slope Movement Radar')
+    .replace(/\bRADAR-GAUGE[-\s]*0?\d+\b/gi, 'Teesta River Gauge')
     .replace(/\bOBD-SENSOR HT1\b/gi, 'Haul Truck 1 Sensor')
+    .replace(/\bhydrostatic_pressure\s*=/gi, 'water pressure: ')
+    .replace(/\bslope_displacement\s*=/gi, 'slope movement: ')
+    .replace(/\briver_discharge\s*=/gi, 'river flow: ')
+    .replace(/\bblocked_point_[0-9._-]+\b/gi, 'blocked road point')
+    .replace(/\[\s*-?\d+\.\d{3,}\s*,\s*-?\d+\.\d{3,}\s*\]/g, 'active hazard location')
+    .replace(/(?<![\d.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])/g, 'active hazard location')
+    .replace(/\bSKY CORRIDOR\s*\(AERIAL MULTIMODAL VECTOR\)/gi, 'Aerial Rescue Route')
+    .replace(/\b(?:FLOOD-RESPONSE|DUBAI-METRO-BLUE|MINE-CRISIS)\s+FORWARD STAGING CORRIDOR\s*\([^)]*\)/gi, 'Ground Staging Route')
+    .replace(/\bmine-crisis\b/gi, 'Ballari Iron Ore Mine')
+    .replace(/\bdubai-metro-blue\b/gi, 'Dubai Metro Blue Line')
+    .replace(/\bflood-response\b/gi, 'Teesta Valley Dam')
+    .replace(/\bGUARDRAIL_BLOCKED:\s*[A-Z_]+\b/gi, 'Blocked by Safety Guardrail')
+    .replace(/\bUNVERIFIED_NOISE\b/gi, 'Unverified')
+    .replace(/\bREJECT_REPLAN\b/gi, 'Replan Requested')
+    .replace(/\bDGMS_MINE_CONTROL\b|\bDGMS_CONTROL\b/gi, 'DGMS Mine Control')
+    .replace(/\bMINE_VHF_TETRA\b/gi, 'Mine Radio Channel')
+    .replace(/\bBALLARI_POLICE(?:_LAC)?\b/gi, 'Ballari Police')
+    .replace(/\bRTA_EC3_ITS\b/gi, 'RTA Traffic Control')
+    .replace(/\bRTA_VMS_DMS\b/gi, 'RTA Highway Signs')
+    .replace(/\bDUBAI_POLICE_DCAS\b/gi, 'Dubai Police & Ambulance')
+    .replace(/\bTELECOM_LAC\b/gi, 'Mobile Alert Broadcast')
+    .replace(/\bNDMA_SACHET_LAC\b/gi, 'NDMA Public Alerts')
+    .replace(/\bERSS_DIAL_112\b/gi, 'Emergency Dial 112')
+    .replace(/\bDDMA_VALLEY_PA\b/gi, 'Valley Public Sirens')
     .replace(/\b(?:PRIMARY RESCUE CORRIDOR|PRIMARY RESCUE ROUTE)\b/g, 'main rescue route')
     .replace(/\b(?:ALTERNATE RESCUE CORRIDOR|ALTERNATE RESCUE ROUTE)\b/g, 'alternate rescue route')
     .replace(/\((\d+)\s*EDGES?\s*AVOIDED\)/gi, (_m, n) => {
@@ -128,6 +157,7 @@ export function sanitizePlainEnglishDisplayText(raw: string): string {
     .replace(/\bTBM chamber\b/gi, 'tunnel chamber')
     .replace(/\bTBM cutting face\b/gi, 'tunnel cutting face')
     .replace(/\bTBM\b/g, 'tunnel')
+    .replace(/\(\s*([^()]+?)\s*\(([^()]+?)\)\s*\)/g, '($1 — $2)')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -148,14 +178,22 @@ export function formatCleanRouteTitle(
     .trim();
 
   if (options.aerial) {
-    if (!stripped || /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped)) {
-      return 'Air Rescue Route';
+    if (
+      !stripped ||
+      /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped) ||
+      /^SKY CORRIDOR\s*\(AERIAL MULTIMODAL VECTOR\)$/i.test(stripped)
+    ) {
+      return 'Aerial Rescue Route';
     }
     return `Air Rescue · ${sanitizePlainEnglishDisplayText(stripped)}`;
   }
   if (options.staging) {
-    if (!stripped || /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped)) {
-      return 'Backup Staging Route';
+    if (
+      !stripped ||
+      /^(?:PRIMARY|ALTERNATE) RESCUE (?:ROUTE|CORRIDOR)$/i.test(stripped) ||
+      /^FORWARD STAGING CORRIDOR/i.test(stripped)
+    ) {
+      return 'Ground Staging Route';
     }
     return `Staging Route · ${sanitizePlainEnglishDisplayText(stripped)}`;
   }

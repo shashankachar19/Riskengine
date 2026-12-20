@@ -74,6 +74,152 @@ _LABELED_NAME_PATTERN = re.compile(
     r"crew_name|commander_name|reporter_name|reporter|citizen|caller|motorist|full_name|person|name))\s*[:=]\s*[\"']?"
     r"([A-Z][A-Za-z'.\-]+(?:\s+(?:Al\-|El\-|Bin\s+)?[A-Z][A-Za-z'.\-]+){0,2})[\"']?"
 )
+_ACTION_CALL_NAME_PATTERN = re.compile(
+    r"\b((?:[Cc]all|[Cc]ontact|[Aa]sk|[Rr]each|[Nn]otify|[Ss]peak\s+to|[Tt]alk\s+to))\s+"
+    r"([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})?)\b"
+)
+_NON_PERSON_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "police",
+        "ambulance",
+        "ambulances",
+        "dubai",
+        "control",
+        "dispatch",
+        "command",
+        "hospital",
+        "hospitals",
+        "fire",
+        "civil",
+        "defence",
+        "defense",
+        "team",
+        "teams",
+        "unit",
+        "units",
+        "squad",
+        "squads",
+        "rescue",
+        "support",
+        "base",
+        "station",
+        "sector",
+        "sectors",
+        "authority",
+        "board",
+        "ministry",
+        "agency",
+        "backup",
+        "emergency",
+        "operations",
+        "traffic",
+        "security",
+        "safety",
+        "medical",
+        "trauma",
+        "air",
+        "ground",
+        "mine",
+        "dam",
+        "metro",
+        "road",
+        "roads",
+        "highway",
+        "bridge",
+        "tunnel",
+        "ramp",
+        "east",
+        "west",
+        "north",
+        "south",
+        "zone",
+        "center",
+        "centre",
+        "ballari",
+        "teesta",
+        "sikkim",
+        "sandur",
+        "chungthang",
+        "india",
+        "uae",
+        "creek",
+        "sheikh",
+        "zayed",
+        "ras",
+        "khor",
+        "helicopter",
+        "helicopters",
+        "chopper",
+        "drone",
+        "bus",
+        "boat",
+        "crane",
+        "pump",
+        "truck",
+        "engine",
+        "commander",
+        "operator",
+        "supervisor",
+        "observer",
+        "engineer",
+        "engineers",
+        "crew",
+        "crews",
+        "worker",
+        "workers",
+        "staff",
+        "personnel",
+        "public",
+        "citizen",
+        "citizens",
+        "motorist",
+        "motorists",
+        "local",
+        "district",
+        "state",
+        "national",
+        "primary",
+        "alternate",
+        "secondary",
+        "heavy",
+        "utility",
+        "recovery",
+        "extraction",
+        "response",
+        "mutual",
+        "aid",
+        "alpha",
+        "bravo",
+        "charlie",
+        "delta",
+        "echo",
+        "available",
+        "active",
+        "nearest",
+        "someone",
+        "anyone",
+        "them",
+        "him",
+        "her",
+        "all",
+        "our",
+        "the",
+        "this",
+        "that",
+        "another",
+        "other",
+        "more",
+        "extra",
+        "rta",
+        "dcd",
+        "ndma",
+        "dgms",
+        "sdrf",
+        "ndrf",
+        "erss",
+        "hq",
+    }
+)
 
 _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -169,6 +315,21 @@ def _scrub_with_context(raw_text: str, ctx: _RedactionContext) -> str:
     text = _LABELED_NAME_PATTERN.sub(
         lambda m: f"{m.group(1)}: {ctx.next_token('PERSON')}", text
     )
+
+    def _redact_action_name(match: re.Match[str]) -> str:
+        verb = match.group(1)
+        candidate = match.group(2)
+        parts = candidate.split()
+        if all(part.lower() in _NON_PERSON_ALLOWLIST for part in parts):
+            return match.group(0)
+        if parts[0].lower() in _NON_PERSON_ALLOWLIST:
+            return match.group(0)
+        # If second word is an allowlisted word (e.g. "Call Rajesh HQ"), redact only the first word.
+        if len(parts) == 2 and parts[1].lower() in _NON_PERSON_ALLOWLIST:
+            return f"{verb} {ctx.next_token('PERSON')} {parts[1]}"
+        return f"{verb} {ctx.next_token('PERSON')}"
+
+    text = _ACTION_CALL_NAME_PATTERN.sub(_redact_action_name, text)
 
     return text
 

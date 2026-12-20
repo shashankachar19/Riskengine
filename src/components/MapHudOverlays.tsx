@@ -21,6 +21,7 @@ import { useSimulation } from '../store/SimContext';
 import type { CitizenHazardType } from '../types/protocol';
 import { getDefaultChannelForSite } from '../utils/citizenFeedAdapter';
 import { getLiveHudCopy } from '../utils/liveBannerCopy';
+import { sanitizePlainEnglishDisplayText } from '../utils/plainEnglish';
 import { getMarkerSvgHtml } from './icons/SvgIcons';
 
 export type PlaybackSpeed = 0.5 | 1 | 2 | 4;
@@ -49,9 +50,11 @@ export function SlopeDisplacementPanel({
   const title = panel?.title || 'Slope Displacement';
   const compactChipTitle =
     title === 'Slope Displacement' ? 'Slope Shift' : title;
-  const sensorId = liveTelemetry
-    ? `${liveTelemetry.sensorId} — Live`
-    : panel?.sensorId || 'Pit Sensor';
+  const sensorId = sanitizePlainEnglishDisplayText(
+    liveTelemetry
+      ? `${liveTelemetry.sensorId} — Live`
+      : panel?.sensorId || 'Pit Sensor'
+  );
   const readings = panel?.readings || [
     {
       offsetMin: 6,
@@ -203,7 +206,7 @@ export function SlopeDisplacementPanel({
                 </span>
 
                 <div className="flex items-center gap-1 min-w-0">
-                  <div className="w-11 bg-[var(--re-surface-alt)] rounded-full h-1.5 overflow-hidden border border-[var(--re-border-subtle)] shrink-0">
+                  <div className="w-10 bg-[var(--re-surface-alt)] rounded-full h-1.5 overflow-hidden border border-[var(--re-border-subtle)] shrink-0">
                     <div
                       className={`${r.color} h-full rounded-full transition-all duration-500`}
                       style={{ width: r.pct }}
@@ -211,7 +214,7 @@ export function SlopeDisplacementPanel({
                   </div>
 
                   <span
-                    className={`font-mono font-black ${r.textColor} w-14 text-right text-[10px] truncate`}
+                    className={`font-mono font-black ${r.textColor} w-[68px] text-right text-[10px] whitespace-nowrap shrink-0`}
                   >
                     {displayVal}
                   </span>

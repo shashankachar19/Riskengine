@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { formatOffsetClock } from '../utils/fleetSync';
-import { formatDurationHuman, humanizeActivityLog } from '../utils/plainEnglish';
+import {
+  formatDurationHuman,
+  humanizeActivityLog,
+  sanitizePlainEnglishDisplayText,
+} from '../utils/plainEnglish';
 import {
   Clock,
   Cpu,
@@ -269,7 +273,7 @@ export default function CommandLog({
                       {entry.label}
                     </div>
                     <div className="text-[10.5px] text-[var(--re-ink-muted)] leading-snug font-sans">
-                      {entry.detail}
+                      {sanitizePlainEnglishDisplayText(entry.detail)}
                     </div>
                   </div>
                 );
@@ -353,7 +357,7 @@ export default function CommandLog({
                       )}
                     </div>
                     <div className="text-[11px] font-sans text-[var(--re-ink-strong)] break-words bg-[var(--re-surface-card)] px-2 py-1 rounded border border-[var(--re-border)] leading-snug">
-                      {clr.summary}
+                      {sanitizePlainEnglishDisplayText(clr.summary)}
                     </div>
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {clr.clearance_channels.map((ch) => (

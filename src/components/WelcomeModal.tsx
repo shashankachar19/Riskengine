@@ -163,7 +163,7 @@ export default function WelcomeModal() {
   const getRiskTextClass = (level: string) => {
     switch (level) {
       case 'EXTREME':
-        return 'text-[var(--re-extreme-text)]';
+        return 'text-[#6B2717]';
       case 'CRITICAL':
         return 'text-[var(--re-danger-text)]';
       case 'HIGH':
@@ -310,58 +310,48 @@ export default function WelcomeModal() {
                     </AnimatePresence>
 
                     {isFlagship ? (
-                      <div className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-2.5 items-center pr-6">
-                        <div className="min-w-0">
-                          <div className="mb-1">
+                      <div className="pr-6 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-wider ${getRiskTextClass(scenario.riskLevel)}`}
+                          >
                             <span
-                              className={`inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-wider ${getRiskTextClass(scenario.riskLevel)}`}
-                            >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  scenario.riskLevel === 'CRITICAL'
-                                    ? 'bg-[var(--re-danger)] animate-pulse'
-                                    : scenario.riskLevel === 'EXTREME'
-                                      ? 'bg-[var(--re-extreme-dot)] animate-pulse'
-                                      : 'bg-[var(--re-warn)]'
-                                }`}
-                              />
-                              {getRiskLabel(scenario.riskLevel)}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-baseline gap-2 mb-1">
-                            <h3 className="text-base font-black text-[var(--re-ink)] tracking-tight leading-tight">
-                              {scenario.name}
-                            </h3>
-                            <span className="inline-flex items-center gap-0.5 text-[10px] text-[var(--re-ink-muted)] font-medium">
-                              <MapPin className="w-2.5 h-2.5 text-[var(--re-ink-subtle)]" />
-                              {scenario.location.district}
-                            </span>
-                          </div>
-
-                          <p className="text-[11px] text-[var(--re-ink-muted)] line-clamp-2 leading-snug font-sans">
-                            {scenario.description}
-                          </p>
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                scenario.riskLevel === 'CRITICAL'
+                                  ? 'bg-[var(--re-danger)] animate-pulse'
+                                  : scenario.riskLevel === 'EXTREME'
+                                    ? 'bg-[#6B2717] animate-pulse'
+                                    : 'bg-[var(--re-warn)]'
+                              }`}
+                            />
+                            {getRiskLabel(scenario.riskLevel)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[var(--re-ink-strong)]">
+                            <Users className="w-3 h-3 text-[var(--re-ink-subtle)]" />
+                            {scenario.impactReport.totalWorkers} Crew on Site · Tunnel Depth: 32m
+                          </span>
                         </div>
 
-                        <div className="bg-[var(--re-surface-alt)] rounded-lg border border-[var(--re-border)] p-2 space-y-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-[var(--re-danger-text)] shrink-0" />
-                            <span className="text-[11px] font-bold text-[var(--re-ink-strong)] truncate">
-                              {scenario.hazardType}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--re-border-subtle)] text-[11px] font-mono font-bold text-[var(--re-ink-muted)]">
-                            <div>
-                              <div className="text-[9px] uppercase text-[var(--re-ink-subtle)]">People on Site</div>
-                              <div className="text-[var(--re-ink)]">{scenario.impactReport.totalWorkers} Crew on Site</div>
-                            </div>
-                            <div>
-                              <div className="text-[9px] uppercase text-[var(--re-ink-subtle)]">Facility</div>
-                              <div className="text-[var(--re-ink)]">Tunnel Depth: 32m</div>
-                            </div>
-                          </div>
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <h3 className="text-base font-black text-[var(--re-ink)] tracking-tight leading-tight">
+                            {scenario.name}
+                          </h3>
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-[var(--re-ink-muted)] font-medium">
+                            <MapPin className="w-2.5 h-2.5 text-[var(--re-ink-subtle)]" />
+                            {scenario.location.district}
+                          </span>
                         </div>
+
+                        <div className="bg-[var(--re-surface-alt)] px-2.5 py-1 rounded-lg border border-[var(--re-border)] flex items-center gap-1.5">
+                          <AlertTriangle className="w-3 h-3 text-[var(--re-danger-text)] shrink-0" />
+                          <span className="text-[11px] font-bold text-[var(--re-ink-strong)] truncate">
+                            {scenario.hazardType}
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-[var(--re-ink-muted)] line-clamp-2 leading-snug font-sans">
+                          {scenario.description}
+                        </p>
                       </div>
                     ) : (
                       <>
@@ -376,7 +366,7 @@ export default function WelcomeModal() {
                                   scenario.riskLevel === 'CRITICAL'
                                     ? 'bg-[var(--re-danger)] animate-pulse'
                                     : scenario.riskLevel === 'EXTREME'
-                                      ? 'bg-[var(--re-extreme-dot)] animate-pulse'
+                                      ? 'bg-[#6B2717] animate-pulse'
                                       : 'bg-[var(--re-warn)]'
                                 }`}
                               />

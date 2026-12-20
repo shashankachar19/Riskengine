@@ -171,7 +171,7 @@ export const mineScenario: ScenarioConfig = {
 
     sensorPanel: {
       title: 'Slope Displacement',
-      sensorId: 'GEO-SENSOR 402 — Live Feed',
+      sensorId: 'Slope Movement Radar',
       readings: [
         { offsetMin: 6, value: '2 mm', pct: '15%', color: 're-gauge-nominal', textColor: 're-gauge-nominal-text' },
         { offsetMin: 4, value: '4 mm', pct: '30%', color: 're-gauge-caution', textColor: 're-gauge-caution-text' },

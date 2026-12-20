@@ -632,15 +632,19 @@ export default function ImpactReportModal() {
     auditReport?.incident.response_time_s ?? liveSession.responseTimeSeconds;
   const measuredReplanS =
     auditReport?.incident.replan_latency_s ?? liveSession.replanLatencySeconds;
+  const replanCount =
+    auditReport?.incident.replan_count ?? liveSession.replanCount;
 
   const displayCoordTime =
     isLive && measuredResponseS !== null
       ? formatExecutiveDuration(measuredResponseS)
       : staticCoordTime;
   const displayReplanTime =
-    isLive && measuredReplanS !== null
+    isLive && measuredReplanS !== null && measuredReplanS >= 0.05
       ? formatExecutiveDuration(measuredReplanS)
-      : staticReplanTime;
+      : isLive && replanCount > 0
+        ? 'Guardrail protected'
+        : staticReplanTime;
 
   const auditId =
     auditReport?.incident.audit_id ?? liveSession.auditId ?? 'HITL-409-LOCAL';
@@ -664,8 +668,6 @@ export default function ImpactReportModal() {
     auditReport !== null ? toolTraces.length : liveSession.toolCallsCount;
   const piiRedactionsCount =
     auditReport?.pii_redactions_count ?? liveSession.piiRedactionsCount;
-  const replanCount =
-    auditReport?.incident.replan_count ?? liveSession.replanCount;
 
   const handleDownloadPDF = () => {
     const printWindow = window.open('', '_blank');
@@ -789,7 +791,7 @@ export default function ImpactReportModal() {
               </div>
               <span className="text-[10px] text-[var(--re-info-text)] font-bold block truncate">
                 {isLive
-                  ? `${replanCount} HITL replan cycle(s)`
+                  ? `${replanCount} HITL replan ${replanCount === 1 ? 'cycle' : 'cycles'}`
                   : 'Alternate route calculated'}
               </span>
             </div>
@@ -878,7 +880,7 @@ export default function ImpactReportModal() {
                             : 're-pill-warn'
                         }`}
                       >
-                        {dec.decision}
+                        {dec.decision === 'approve' ? 'Approved' : 'Replan Requested'}
                       </span>{' '}
                       <span className="text-[var(--re-ink-muted)]">
                         {sanitizePlainEnglishDisplayText(dec.commander_note)}
@@ -907,12 +909,14 @@ export default function ImpactReportModal() {
                 <div className="px-5 py-2.5 flex items-center justify-between gap-4">
                   <span className="font-bold text-[var(--re-ink-muted)]">Dispatched Corridor</span>
                   <span className="font-black text-[var(--re-accent-text)]">
-                    {liveSession.liveAlternateRouteLabel ||
-                      activeScenario.map.alternateRoute.label}
+                    {sanitizePlainEnglishDisplayText(
+                      liveSession.liveAlternateRouteLabel ||
+                        activeScenario.map.alternateRoute.label
+                    )}
                     {liveSession.liveContingencyType === 'staging_extraction'
-                      ? ' (NON-AERIAL STAGING)'
+                      ? ' (Ground Staging)'
                       : liveSession.liveRouteMode === 'aerial'
-                        ? ' (AERIAL HOIST)'
+                        ? ' (Air Rescue)'
                         : ''}
                   </span>
                 </div>
@@ -992,10 +996,10 @@ export default function ImpactReportModal() {
               className="border border-[var(--re-border)] rounded-2xl overflow-hidden bg-[var(--re-surface-card)]"
             >
               <div className="bg-[var(--re-surface-alt)] px-5 py-2.5 border-b border-[var(--re-border)] text-xs font-mono font-black text-[var(--re-ink-muted)] uppercase tracking-wider flex items-center justify-between">
-                <span>Citizen Reports &amp; Corridor Clearance Broadcasts</span>
+                <span>Citizen Reports &amp; Public Alert Broadcasts</span>
                 <span>
-                  {citizenReports.length} REPORTS ·{' '}
-                  {corridorClearance?.lac_sectors.length ?? 0} LAC SECTORS
+                  {citizenReports.length} {citizenReports.length === 1 ? 'REPORT' : 'REPORTS'} ·{' '}
+                  {corridorClearance?.lac_sectors.length ?? 0} PUBLIC ALERT ZONES
                 </span>
               </div>
               <div className="divide-y divide-[var(--re-border-subtle)] text-xs font-mono">
@@ -1024,8 +1028,8 @@ export default function ImpactReportModal() {
                             }`}
                           >
                             {isVerified
-                              ? `VERIFIED · ${confPct}%`
-                              : `UNVERIFIED NOISE · ${confPct}%`}
+                              ? `Verified · ${confPct}%`
+                              : `Unverified · ${confPct}%`}
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]/60 text-[#442C1B] text-[9px] font-black">
                             {hazardLabel}
@@ -1035,7 +1039,13 @@ export default function ImpactReportModal() {
                               rep.corridor_impacted ? 're-pill-danger' : 're-pill-info'
                             }`}
                           >
-                            {rep.status_label}
+                            {rep.status_label === 'UNVERIFIED_NOISE'
+                              ? 'Unverified'
+                              : rep.status_label === 'VERIFIED_REROUTE'
+                                ? 'Route Updated'
+                                : rep.status_label === 'OFF_CORRIDOR_MONITORED'
+                                  ? 'Off-Route'
+                                  : sanitizePlainEnglishDisplayText(rep.status_label)}
                           </span>
                         </div>
                         <div className="text-[11px] text-[var(--re-ink-muted)] mt-0.5">
@@ -1089,17 +1099,20 @@ export default function ImpactReportModal() {
                       {corridorClearance.agencies_notified &&
                         corridorClearance.agencies_notified.length > 0 && (
                           <span className="px-2 py-0.5 rounded bg-[#EFE4D0] border border-[#8B9EA5]">
-                            Agencies Notified: {corridorClearance.agencies_notified.join(', ')}
+                            Agencies Notified:{' '}
+                            {corridorClearance.agencies_notified
+                              .map((ag) => sanitizePlainEnglishDisplayText(ag))
+                              .join(', ')}
                           </span>
                         )}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {corridorClearance.lac_sectors.map((sec) => (
+                      {corridorClearance.lac_sectors.map((sec, idx) => (
                         <span
                           key={sec.sector_id}
                           className="px-1.5 py-0.5 rounded bg-[#442C1B] text-[#F6EFE2] border border-[#8B9EA5] text-[9px] font-black"
                         >
-                          {sec.lac_code} · {sec.sector_name}
+                          Public Alert Zone {idx + 1} · {sec.sector_name}
                         </span>
                       ))}
                     </div>

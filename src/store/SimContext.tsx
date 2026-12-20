@@ -283,10 +283,38 @@ export function SimProvider({ children }: { children: ReactNode }) {
 
   const socketRef = useRef<IncidentSocketHandle | null>(null);
   const sessionEpochRef = useRef(0);
+  const activeAbortControllersRef = useRef<Set<AbortController>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const loggedSessionReadyRef = useRef<string | null>(null);
   const workflowPhaseRef = useRef<WorkflowPhase>('idle');
   const liveInitPromiseRef = useRef<Promise<void> | null>(null);
+
+  const createRequestController = useCallback(() => {
+    const controller = new AbortController();
+    activeAbortControllersRef.current.add(controller);
+    return controller;
+  }, []);
+
+  const releaseRequestController = useCallback((controller: AbortController) => {
+    activeAbortControllersRef.current.delete(controller);
+  }, []);
+
+  const abortAllInFlightRequests = useCallback(() => {
+    sessionEpochRef.current += 1;
+    activeAbortControllersRef.current.forEach((ctrl) => ctrl.abort());
+    activeAbortControllersRef.current.clear();
+    socketRef.current?.close();
+    socketRef.current = null;
+    seenEventIdsRef.current.clear();
+    loggedSessionReadyRef.current = null;
+    workflowPhaseRef.current = 'idle';
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortAllInFlightRequests();
+    };
+  }, [abortAllInFlightRequests]);
 
   const clearRbacBanner = useCallback(() => setRbacBanner(null), []);
   const clearConnectionErrorBanner = useCallback(
@@ -316,8 +344,15 @@ export function SimProvider({ children }: { children: ReactNode }) {
       if (!token) {
         return;
       }
+      const reqEpoch = sessionEpochRef.current;
+      const controller = createRequestController();
       try {
-        const report = await fetchAuditReport(token, incidentId);
+        const report = await fetchAuditReport(token, incidentId, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || sessionEpochRef.current !== reqEpoch) {
+          return;
+        }
         setLiveSession((prev) => {
           if (prev.incidentId !== incidentId) {
             return prev;
@@ -354,9 +389,11 @@ export function SimProvider({ children }: { children: ReactNode }) {
         });
       } catch {
         // Non-fatal: modal falls back to accumulated live session metrics.
+      } finally {
+        releaseRequestController(controller);
       }
     },
-    []
+    [createRequestController, releaseRequestController]
   );
 
   const applyProtocolEvent = useCallback(
@@ -417,7 +454,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
                 timestamp: timeStr,
                 level: 'perception',
                 source: `${event.sensor_id} // ${event.severity.toUpperCase()}`,
-                message: `Threshold breached: ${event.metric_name}=${event.reading_value}${event.unit} (limit ${event.threshold_value}${event.unit}) in Sector ${event.sector_id} (${event.exposed_workers_count} crew exposed).`,
+                message: `Threshold breached: ${sanitizePlainEnglishDisplayText(`${event.metric_name}=${event.reading_value}${event.unit}`)} (limit ${event.threshold_value}${event.unit}) in Sector ${event.sector_id} (${event.exposed_workers_count} crew exposed).`,
                 step: Math.max(prev.step, 1),
                 kind: 'system',
                 agentName: 'Perception',
@@ -434,11 +471,17 @@ export function SimProvider({ children }: { children: ReactNode }) {
           const cleanSummary = sanitizePlainEnglishDisplayText(event.summary);
           const plainRole = getPlainAgentRole(event.agent_name);
           setState((prev) => {
+            const isCitizenNoiseDuplicate =
+              event.agent_name === 'CitizenIntel' &&
+              (event.step === 'citizen_report_verified' ||
+                event.step === 'citizen_report_ingested' ||
+                event.step === 'corridor_impact_checked');
             const last = prev.visibleLogs[prev.visibleLogs.length - 1];
             const isDup =
-              last &&
-              sanitizePlainEnglishDisplayText(last.message).toLowerCase() ===
-                cleanSummary.toLowerCase();
+              isCitizenNoiseDuplicate ||
+              (last &&
+                sanitizePlainEnglishDisplayText(last.message).toLowerCase() ===
+                  cleanSummary.toLowerCase());
             return {
               ...prev,
               processingMessage: prev.isProcessing
@@ -555,13 +598,14 @@ export function SimProvider({ children }: { children: ReactNode }) {
           }));
           const summaryBits: string[] = [];
           if (newlyAdded.length > 0) {
+            const verb = stateRef.current.step >= 4 ? 'Deployed' : 'Proposed Unit';
             summaryBits.push(
-              `Deployed: ${newlyAdded.map((u) => u.name).join(', ')}`
+              `${verb}: ${newlyAdded.map((u) => u.name).join(', ')}`
             );
           }
           if (stuckList.length > 0) {
             summaryBits.push(
-              `Marked STUCK: ${stuckList.map((u) => u.unit_id).join(', ')}`
+              `Unavailable: ${stuckList.map((u) => u.unit_id).join(', ')}`
             );
           }
           if (event.avoided_corridors.length > 0) {
@@ -1296,8 +1340,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
         void probeBackendHealth();
         return;
       }
+      const reqEpoch = sessionEpochRef.current;
       if (liveInitPromiseRef.current) {
         await liveInitPromiseRef.current;
+      }
+      if (sessionEpochRef.current !== reqEpoch) {
+        return;
       }
 
       const incidentId = liveSessionRef.current.incidentId;
@@ -1319,6 +1367,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       };
 
       const previousPhase = workflowPhaseRef.current;
+      const controller = createRequestController();
       setRbacBanner(null);
       setLiveSession((prev) => ({
         ...prev,
@@ -1331,7 +1380,16 @@ export function SimProvider({ children }: { children: ReactNode }) {
       }));
 
       try {
-        const res = await submitCitizenReport(token, incidentId, requestPayload);
+        const res = await submitCitizenReport(token, incidentId, requestPayload, {
+          signal: controller.signal,
+        });
+        if (
+          controller.signal.aborted ||
+          sessionEpochRef.current !== reqEpoch ||
+          liveSessionRef.current.incidentId !== incidentId
+        ) {
+          return;
+        }
         const latestReport = res.citizen_reports?.[res.citizen_reports.length - 1];
         const corridorImpacted = Boolean(latestReport?.corridor_impacted);
 
@@ -1378,11 +1436,21 @@ export function SimProvider({ children }: { children: ReactNode }) {
           }));
         }
       } catch (err) {
+        if (controller.signal.aborted || sessionEpochRef.current !== reqEpoch) {
+          return;
+        }
         workflowPhaseRef.current = previousPhase;
         handleApiFailure(err, 'Citizen report rejected');
+      } finally {
+        releaseRequestController(controller);
       }
     },
-    [handleApiFailure, syncFromIncidentResponse]
+    [
+      createRequestController,
+      handleApiFailure,
+      releaseRequestController,
+      syncFromIncidentResponse,
+    ]
   );
 
   // Guardrail 3: Auto-Feed safety controller (defaults OFF, stops cleanly on OBSERVER/OFFLINE/RESOLVED/reset)
@@ -1441,8 +1509,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
         void probeBackendHealth();
         return;
       }
+      const reqEpoch = sessionEpochRef.current;
       if (liveInitPromiseRef.current) {
         await liveInitPromiseRef.current;
+      }
+      if (sessionEpochRef.current !== reqEpoch) {
+        return;
       }
 
       const incidentId = liveSessionRef.current.incidentId;
@@ -1458,6 +1530,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       const [geoLng, geoLat] = leafletToGeoJson([lat, lng]);
 
       const previousPhase = workflowPhaseRef.current;
+      const controller = createRequestController();
       const existingActiveCoords =
         liveSessionRef.current.activeRouteCoordinates ||
         liveSessionRef.current.liveAlternateRoute ||
@@ -1492,13 +1565,25 @@ export function SimProvider({ children }: { children: ReactNode }) {
       }));
 
       try {
-        const res = await injectBlockage(token, incidentId, {
-          lng: geoLng,
-          lat: geoLat,
-          radius_m: effectiveRadius,
-          label: effectiveLabel,
-          blocked_points: cumulativeBlockedPoints,
-        });
+        const res = await injectBlockage(
+          token,
+          incidentId,
+          {
+            lng: geoLng,
+            lat: geoLat,
+            radius_m: effectiveRadius,
+            label: effectiveLabel,
+            blocked_points: cumulativeBlockedPoints,
+          },
+          { signal: controller.signal }
+        );
+        if (
+          controller.signal.aborted ||
+          sessionEpochRef.current !== reqEpoch ||
+          liveSessionRef.current.incidentId !== incidentId
+        ) {
+          return;
+        }
 
         const newHazard: LiveHazardMarker = {
           id: `haz-${Date.now()}`,
@@ -1537,11 +1622,21 @@ export function SimProvider({ children }: { children: ReactNode }) {
           ),
         }));
       } catch (err) {
+        if (controller.signal.aborted || sessionEpochRef.current !== reqEpoch) {
+          return;
+        }
         workflowPhaseRef.current = previousPhase;
         handleApiFailure(err, 'Hazard injection blocked');
+      } finally {
+        releaseRequestController(controller);
       }
     },
-    [handleApiFailure, syncFromIncidentResponse]
+    [
+      createRequestController,
+      handleApiFailure,
+      releaseRequestController,
+      syncFromIncidentResponse,
+    ]
   );
 
   const submitLiveHitlDecision = useCallback(
@@ -1551,8 +1646,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
         void probeBackendHealth();
         return;
       }
+      const reqEpoch = sessionEpochRef.current;
       if (liveInitPromiseRef.current) {
         await liveInitPromiseRef.current;
+      }
+      if (sessionEpochRef.current !== reqEpoch) {
+        return;
       }
 
       const incidentId = liveSessionRef.current.incidentId;
@@ -1561,6 +1660,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const controller = createRequestController();
       setRbacBanner(null);
       setLiveSession((prev) => ({
         ...prev,
@@ -1580,8 +1680,16 @@ export function SimProvider({ children }: { children: ReactNode }) {
           token,
           incidentId,
           decision,
-          commanderNote
+          commanderNote,
+          { signal: controller.signal }
         );
+        if (
+          controller.signal.aborted ||
+          sessionEpochRef.current !== reqEpoch ||
+          liveSessionRef.current.incidentId !== incidentId
+        ) {
+          return;
+        }
         syncFromIncidentResponse(res);
 
         if (decision === 'reject_replan') {
@@ -1637,13 +1745,25 @@ export function SimProvider({ children }: { children: ReactNode }) {
           void hydrateAuditReport(incidentId, token);
         }
       } catch (err) {
+        if (controller.signal.aborted || sessionEpochRef.current !== reqEpoch) {
+          return;
+        }
         handleApiFailure(err, 'HITL decision rejected');
+      } finally {
+        releaseRequestController(controller);
       }
     },
-    [handleApiFailure, hydrateAuditReport, syncFromIncidentResponse]
+    [
+      createRequestController,
+      handleApiFailure,
+      hydrateAuditReport,
+      releaseRequestController,
+      syncFromIncidentResponse,
+    ]
   );
 
   const selectScenario = (scenarioOrId: ScenarioConfig | string) => {
+    abortAllInFlightRequests();
     const nextScenario =
       typeof scenarioOrId === 'string'
         ? getScenarioById(scenarioOrId)
@@ -1668,8 +1788,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
   };
 
   const returnToHome = () => {
-    socketRef.current?.close();
-    socketRef.current = null;
+    abortAllInFlightRequests();
     setMissionStarted(false);
     setState(createInitialState(activeScenarioRef.current));
     setLiveSession(createInitialLiveSession(activeScenarioRef.current.id));
@@ -1682,6 +1801,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
   };
 
   const resetSimulation = () => {
+    abortAllInFlightRequests();
     setRbacBanner(null);
     setConnectionErrorBanner(
       engineModeRef.current === 'offline' && !isCheckingBackend
@@ -1698,8 +1818,12 @@ export function SimProvider({ children }: { children: ReactNode }) {
   };
 
   const runLiveStepTransition = async (targetStep: number) => {
+    const reqEpoch = sessionEpochRef.current;
     if (liveInitPromiseRef.current) {
       await liveInitPromiseRef.current;
+    }
+    if (sessionEpochRef.current !== reqEpoch) {
+      return;
     }
     const scenario = activeScenarioRef.current;
     const incidentId = liveSessionRef.current.incidentId;
@@ -1709,6 +1833,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
       if (!incidentId || !token) {
         return;
       }
+      const controller = createRequestController();
       workflowPhaseRef.current = 'triggered';
       setRbacBanner(null);
       setState((prev) => ({
@@ -1717,9 +1842,19 @@ export function SimProvider({ children }: { children: ReactNode }) {
         processingMessage: 'Running crisis risk assessment...',
       }));
       try {
-        const res = await triggerIncident(token, incidentId, {
-          blocked_points: [],
-        });
+        const res = await triggerIncident(
+          token,
+          incidentId,
+          { blocked_points: [] },
+          { signal: controller.signal }
+        );
+        if (
+          controller.signal.aborted ||
+          sessionEpochRef.current !== reqEpoch ||
+          liveSessionRef.current.incidentId !== incidentId
+        ) {
+          return;
+        }
         syncFromIncidentResponse(res);
         setState((prev) => ({
           ...prev,
@@ -1730,8 +1865,13 @@ export function SimProvider({ children }: { children: ReactNode }) {
           statusLabel: scenario.steps[1].statusLabel,
         }));
       } catch (err) {
+        if (controller.signal.aborted || sessionEpochRef.current !== reqEpoch) {
+          return;
+        }
         workflowPhaseRef.current = 'idle';
         handleApiFailure(err, 'Trigger blocked');
+      } finally {
+        releaseRequestController(controller);
       }
       return;
     }

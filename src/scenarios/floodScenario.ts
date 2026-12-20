@@ -243,8 +243,8 @@ export const floodScenario: ScenarioConfig = {
     primaryResponderHaltIndex: 99,
 
     sensorPanel: {
-      title: 'River Surge Telemetry',
-      sensorId: 'Teesta River Surge Sensor',
+      title: 'River Surge',
+      sensorId: 'Teesta River Gauge',
       readings: [
         { offsetMin: 6, value: '850 m³/s', pct: '20%', color: 're-gauge-nominal', textColor: 're-gauge-nominal-text' },
         { offsetMin: 4, value: '1,920 m³/s', pct: '45%', color: 're-gauge-caution', textColor: 're-gauge-caution-text' },

@@ -371,7 +371,11 @@ def test_llm_prompts_and_tool_traces_never_receive_raw_pii(
         )
         assert "avoid alternate junction" in replanned_state["commander_note"].lower()
         assert (
-            "avoid alternate junction"
+            replanned_state["proposal"]["guardrail_status"]
+            == "GUARDRAIL_BLOCKED: PROMPT_INJECTION"
+        )
+        assert (
+            "refused directive"
             in replanned_state["proposal"]["proposal_summary"].lower()
         )
         final_state = await graph.ainvoke(

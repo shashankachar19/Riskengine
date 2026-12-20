@@ -77,6 +77,30 @@ function normalizeBaseUrl(rawUrl: string): string {
   return rawUrl.replace(/\/+$/, '');
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+}
+
+function shouldUseDevProxyForEnvUrl(envUrl: string): boolean {
+  if (typeof window === 'undefined' || !window.location?.hostname) {
+    return false;
+  }
+  const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+  if (!metaEnv?.DEV) {
+    return false;
+  }
+  try {
+    const target = new URL(envUrl);
+    return (
+      isLoopbackHost(target.hostname) &&
+      !isLoopbackHost(window.location.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Resolve HTTP API base URL from override, env var, browser same-origin relative path, or Node default. */
 export function getApiBaseUrl(override?: string): string {
   if (override) {
@@ -84,6 +108,9 @@ export function getApiBaseUrl(override?: string): string {
   }
   const envUrl = readEnvVar('VITE_API_BASE_URL');
   if (envUrl) {
+    if (shouldUseDevProxyForEnvUrl(envUrl)) {
+      return '';
+    }
     return normalizeBaseUrl(envUrl);
   }
   if (typeof window !== 'undefined') {
@@ -98,7 +125,7 @@ export function getWsBaseUrl(override?: string): string {
     return normalizeBaseUrl(override);
   }
   const envUrl = readEnvVar('VITE_WS_BASE_URL');
-  if (envUrl) {
+  if (envUrl && !shouldUseDevProxyForEnvUrl(envUrl)) {
     return normalizeBaseUrl(envUrl);
   }
   if (typeof window !== 'undefined' && window.location?.host) {
