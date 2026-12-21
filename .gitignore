@@ -39,6 +39,7 @@ backend/__pycache__/
 *.pyc
 .pytest_cache/
 audit_artifacts/
+.playwright-mcp/
 .env
 .env.local
 backend/.env
