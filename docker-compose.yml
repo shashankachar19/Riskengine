@@ -1,0 +1,22 @@
+services:
+  riskengine-db:
+    image: postgres:16-alpine
+    container_name: riskengine-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-riskengine}
+      POSTGRES_USER: ${POSTGRES_USER:-riskengine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-riskengine}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - riskengine_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-riskengine} -d ${POSTGRES_DB:-riskengine}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  riskengine_pgdata:

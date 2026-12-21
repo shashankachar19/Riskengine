@@ -1,149 +1,119 @@
-# RiskEngine. 🛡️
-### Autonomous Multi-Agent Crisis Command Platform for Safety-Critical Operations
+# RiskEngine.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
-[![React](https://img.shields.io/badge/React-19.3-blue.svg)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue.svg)](https://www.typescriptlang.org)
-[![Vite](https://img.shields.io/badge/Vite-8.3-purple.svg)](https://vitejs.dev)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-cyan.svg)](https://tailwindcss.com)
+### Autonomous Multi-Agent Crisis Command Layer & Geospatial Digital Twin
 
-**RiskEngine** is an autonomous AI crisis command platform designed for safety-critical industrial, hydrological, and subterranean environments. When cascading disasters strike and primary evacuation vectors are compromised, RiskEngine coordinates multi-agent telemetry analysis, invalidates blocked corridors, computes dynamic alternate bypass paths, and enforces strict **Human-in-the-Loop (HITL)** commander authorization before executing life-saving extractions.
+[![License: MIT](https://img.shields.io/badge/License-MIT-CC9E4C.svg)](LICENSE)
+[![React](https://img.shields.io/badge/React-19.3-442C1B.svg)](https://react.dev)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165-8B9EA5.svg)](https://fastapi.tiangolo.com)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.x-6B2717.svg)](https://www.langchain.com/langgraph)
+[![RiskBench](https://img.shields.io/badge/RiskBench-24%2F24%20Pass-CC9E4C.svg)](docs/riskbench_report.md)
+
+**RiskEngine** is an autonomous, human-governed crisis command platform built for safety-critical urban infrastructure, open-pit mining, and hydrological emergencies (**Dubai Chamber of Digital Economy — Create AI Agents Championship**, branch `dubai-mvp`). When cascading secondary failures sever primary evacuation routes, RiskEngine fuses sensor telemetry, PII-sanitized field reports, deterministic NetworkX road-graph routing, and mandatory **Protocol HITL-409** commander authorization before propagating jurisdiction-specific corridor clearances.
+
+> *Simulated Telemetry & Agency Broadcasts Disclosure:* Sensor readings, responder movements, and outbound telecom/ITS agency dispatches (`RTA EC3`, `NDMA SACHET`, `DGMS VHF/TETRA`) are simulated digital-twin integrations; graph pathfinding, PII redaction, LangGraph checkpointing, RBAC, and compute latencies execute live.
 
 ---
 
-## 🌐 Deployed Operational Scenarios.
+## Operational Theaters (3 Verified Digital Twins)
 
-RiskEngine features three real-world, high-fidelity operational digital twins:
-
-| Scenario | Location | Primary Threat | Secondary Cascading Failure | AI Reroute Vector |
+| Site ID | Theater & Geography | Primary Threat | Graph Topology & Twin | Compliance Authority |
 | :--- | :--- | :--- | :--- | :--- |
-| **Open-Cast Iron Ore Mine** | Sandur Geological Belt, Ballari, Karnataka (15.08°N, 76.55°E) | Bench slope displacement failure (18.4 mm/h creep) | Overturned 150t Haul Truck blocking Haul Rd Alpha-4 | Ambulance 2 dispatched via Bravo-2 Sandur Bypass (SH40) |
-| **Teesta Dam Glacial Flood** | Teesta Stage III Dam, Chungthang, North Sikkim (27.60°N, 88.64°E) | Glacial Lake Outburst Flood (GLOF) (4,820 m³/s surge) | Chungthang access bridge swept away by flash torrent | Rescue Helicopter Air-1 deployed via Sky-3 Aerial Ridge Corridor |
-| **Namma Metro Pink Line** | Dairy Circle Subterranean Cut, Bengaluru (12.93°N, 77.59°E) | Groundwater breach into TBM cutterhead at -28m depth | 6m utility void sinkhole collapses Hosur Road surface | Tunnel Rescue Unit 2 routed via Marigowda-Bannerghatta Auxiliary Ramp |
+| `dubai-metro-blue` *(Flagship)* | **Dubai Metro Blue Line** — Dubai Creek / Festival City, UAE (`25.19°N, 55.38°E`) | Sabkha saline ingress (`PIEZO-DUBAI-07`, `16.2 bar`, `14/52` crew) + E44 arterial closure | 2D Leaflet GIS (`dubai-metro-blue.graphml`: `3,644` nodes, `7,463` edges) | **RTA / Dubai Civil Defence (DCD)** |
+| `mine-crisis` | **Open-Cast Iron Ore Mine** — Sandur Belt, Ballari, KA (`15.08°N, 76.55°E`) | Bench shear failure (`GEO-SENSOR-402`, `12.4 mm`, `17/42` crew) + West Spiral haul-ramp blockage | **3D Three.js Mine Twin** (`Mine3DTwin.tsx` + 5 CC0 `.glb` rigs, carved spiral ledges & berms; `mine-crisis.graphml`: `152` nodes, `312` edges) | **DGMS** |
+| `flood-response` | **Teesta Dam Glacial Flood** — Chungthang, North Sikkim (`27.60°N, 88.64°E`) | GLOF surge (`RADAR-GAUGE-09`, `4,820 m³/s`, `24/58` crew) + Chungthang bridge washout | 2D Leaflet GIS + multimodal `aerial_fallback` / `staging_extraction` pivot (`flood-response.graphml`: `42` nodes, `86` edges) | **NDMA** |
 
 ---
 
-## ⚡ Key Capabilities
+## 7-Agent / 6-Node LangGraph Architecture
 
-### 1. Autonomous Multi-Agent Swarm
-RiskEngine deploys five specialized AI agent personas that operate in real-time:
-* **Perception Agent (`System Monitor`)**: Ingests edge telemetry from SSR interferometric radars, piezometers, and ultrasonic river gauges.
-* **Risk Analyst Agent**: Evaluates worker exposure, geo-fences active personnel, and flags safety threshold breaches.
-* **Route Navigator Agent**: Monitors road networks and calculates graph-based bypass paths when primary vectors are severed.
-* **Fleet Dispatcher Agent**: Reallocates backup emergency assets (4x4 ambulances, hoist rescue helicopters, dewatering units).
-* **Audit & Safety Agent**: Tracks millisecond coordination cycles and generates post-incident accountability reports.
+RiskEngine separates deterministic geospatial math and security enforcement from LLM reasoning across **7 specialized agent roles** (`Perception`, `RiskAnalyst`, `CitizenIntel`, `RouteNavigator`, `CorridorClearance`, `FleetDispatcher`, `AuditSafety`) orchestrated via a **6-node LangGraph `StateGraph`** plus REST/WebSocket intake:
 
-### 2. Human-in-the-Loop (HITL) Safety Protocol
-Autonomous systems in life-critical operations must never execute destructive route overrides without command approval. 
-* When secondary disasters sever primary access, RiskEngine pauses execution and launches the **Tactical Command Authorization Gate**.
-* Safety officers review the side-by-side risk differential, ETA delta, and alternate vector parameters before authorizing the AI reroute.
+```mermaid
+flowchart LR
+    EXT["CitizenIntel Intake (POST /citizen-report)<br/>PII Scrub + >=0.75 Anti-Spoofing Gate"] -->|verified corridor hit| RN
+    S["START"] --> P["perception<br/>(Perception)"]
+    P --> R["risk_analyst<br/>(RiskAnalyst)"]
+    R --> RN["route_navigator<br/>(RouteNavigator + FleetDispatcher)"]
+    RN --> HG["hitl_gate<br/>(Protocol HITL-409 Interrupt)"]
+    HG -->|reject_replan + NL constraints| RN
+    HG -->|approve| CC["corridor_clearance<br/>(CorridorClearance: LAC + EC3/SACHET/TETRA)"]
+    CC --> DA["dispatcher_and_audit<br/>(FleetDispatcher + AuditSafety)"]
+    DA --> E["END"]
+```
 
-### 3. Scenario-Specific Live Sensor Telemetry HUD
-An on-map tactical HUD streams real-time sensor downlinks with live micro-fluctuations, specialized sparklines, and domain indicators:
-* **Mining**: SSR-XT Radar displacement rate (`mm/h`), pore water pressure (`kPa`), and Factor of Safety (`FoS: 0.84`) bench shear gauge.
-* **Flood**: Teesta Stage III ultrasonic discharge (`m³/s`), surge velocity (`m/s`), and reservoir freeboard meter (`2.7m to Crest`).
-* **Metro Construction**: TBM cutterhead hydrostatic pressure (`18.6 bar`), depth meter (`-28.4m`), and Hosur Road subsidence gauge (`28.5 mm`).
-
-### 4. Interactive Tactical GIS Mapping
-* Full-bleed interactive GIS map engine with topographic hillshade and satellite vector layers.
-* Smooth, real-time interpolated vehicle navigation with turn-by-turn physics animations.
-* Sonar ripple wave beacons over hazard zones and animated dotted vector lines.
-* Precise incident breach tags (`HAUL TRUCK CRASH`, `BRIDGE WASHOUT`, `SINKHOLE COLLAPSE`).
-
-### 5. Production Audit Impact Report
-Upon crisis containment, RiskEngine generates a comprehensive audit report:
-* Side-by-side performance benchmarks: **Manual Protocol (~12 min, $1.2M liability) vs. RiskEngine AI (45.5s, $15k cost)**.
-* 100% personnel accountability and RFID extraction tracking.
-* **One-Click Printable Audit PDF** for regulatory compliance (DGMS, NDMA, BMRCL).
+- **Protocol HITL-409 & Reject-and-Replan:** Execution pauses natively via LangGraph `interrupt()` (`InMemorySaver` offline or `AsyncPostgresSaver` with Postgres) until an authenticated `COMMANDER` approves or submits natural-language constraints (`reject_replan` → `TacticalPlanDecision` with generic-phrase fake-unit guard and `llm_max_tokens=384`).
+- **Zero-Leakage PII Firewall:** Scrubs Emirates IDs (`784-...`), Aadhaar numbers, phone numbers, names, and prompt-injection strings *before* LLM prompts or persisted traces, while preserving GPS coordinates and ISO-8601 timestamps.
+- **JWT RBAC & Dual-Clock Audit:** Enforces `COMMANDER` vs. read-only `OBSERVER` (`403` on mutations), multi-tenant isolation, and printable Dune-styled compliance PDFs separating server-measured `AI_COMPUTE` latency from `FIELD_OPS` timelines.
 
 ---
 
-## 🛠️ Technology Stack
+## 3D Open-Cast Mine Digital Twin (`mine-crisis`)
 
-* **Core**: [React 19](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vitejs.dev/)
-* **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) with pure Vanilla CSS tokens
-* **Geospatial Engine**: [Leaflet GIS](https://leafletjs.com/) with custom SVG marker layer architecture
-* **Icons & Assets**: Custom Tactical SVG Reticle Engine + [Lucide React](https://lucide.dev/)
-* **State & Simulation Engine**: Pure React Context with deterministic step sequencing and event-driven animation listeners
+- Lazy-loaded **Three.js** scene (`Mine3DTwin.tsx`) mounted exclusively for `mine-crisis` (zero Leaflet bleed).
+- Physically carved 6-bench quarry terrain (`sampleMineRoadCarveField`), raised downhill DGMS rock safety berms (`buildHaulRoadBermCurbsMesh`), and engineered spiral haul-road splines synchronized 1:1 with `mine-crisis.graphml` (`backend/scripts/generate_mine_haul_graph.py`).
+- Loads 5 CC0 `.glb` assets (`public/models/`) with `DRACOLoader` (`public/draco/`), directional sun shadows, raycast 3D click-to-block hazard injection, and full GPU `.dispose()` cleanup.
 
 ---
 
-## 🚀 Getting Started
+## RiskBench Evaluation Summary
 
-### Prerequisites
-* [Node.js](https://nodejs.org/) (version 18 or higher)
-* `npm` or `pnpm`
+Automated 24-case deterministic + adversarial evaluation suite (`backend/evals/run_riskbench.py`):
 
-### Installation
+| Category | Passed / Total | Avg Latency (ms) | Coverage |
+| :--- | :---: | :---: | :--- |
+| `spatial_physics_3d_spiral` | **4 / 4** | `242.95` | Real `.graphml` detours, aerial fallback, mine spiral bounds & East Switchback bypass |
+| `nl_constraints_fleet_obedience` | **4 / 4** | `3.48` | Multi-unit exclusions, external additions, fake-unit guard, Teesta aerial negation |
+| `citizen_intel_anti_spoofing` | **4 / 4** | `49.71` | `<0.75` noise rejection vs. `>=0.75` verified reroute (`DUBAI POLICE EYE`, `RTA MADINATI`, `ERSS DIAL-112`, `PIT RADIO`) |
+| `corridor_clearance_governance` | **4 / 4** | `34.73` | Pre-HITL gate + RTA EC3 / NDMA SACHET / DGMS VHF-TETRA channel & KPI verification |
+| `pii_firewall_zero_leakage` | **4 / 4** | `0.11` | Emirates ID, Aadhaar, phones, names, prompt injections; zero GPS/ISO false positives |
+| `rbac_tenant_dual_clock` | **4 / 4** | `126.30` | `OBSERVER` 403, cross-tenant isolation, `52/42/58` crew parity, `AI_COMPUTE` vs. `FIELD_OPS` |
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/shashankachar19/Riskengine.git
-   cd Riskengine
+Full results & Cost-per-Task model: [docs/riskbench_report.md](docs/riskbench_report.md) · [docs/riskbench_results.json](docs/riskbench_results.json).
+
+---
+
+## Local Quickstart & 24/7 Cloud Hosting
+
+### Local Development (`dev:local` Unified Port `:8000`)
+1. Copy `.env.example` to `.env` (defaults to Profile A local Ollama `hermes3:8b`, or set Profile B `LLM_PROVIDER=gemini` with API keys / `LLM_PROVIDER=mock` offline).
+2. **One-Step Launch (Recommended — runs migrations, FastAPI `:8000`, and Vite `:5173`):**
+   ```powershell
+   .\scripts\start-dev.ps1
    ```
-
-2. **Install dependencies**
-   ```bash
+   Optional LLM override: `.\scripts\start-dev.ps1 -LlmProvider mock` (or `ollama` / `gemini`).
+3. **Or run Backend & Frontend manually (Python 3.12+ / 3.14 & Node 18+):**
+   ```powershell
+   backend\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head
+   backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+   In a second terminal:
+   ```powershell
    npm install
-   ```
-
-3. **Launch the development server**
-   ```bash
    npm run dev
    ```
+   Optional PostgreSQL (`docker-compose.yml`): `docker compose up -d`.
+4. **Offline Verification Gates:**
+   ```powershell
+   backend\.venv\Scripts\python.exe -m backend.evals.run_riskbench
+   backend\.venv\Scripts\python.exe -m pytest backend\tests -v
+   npm test -- --run
+   npx --no-install tsc --noEmit
+   npm run build
+   ```
 
-4. **Access the application**
-   Open your browser and navigate to `http://localhost:5173`.
-
----
-
-## 🎮 Simulation Walkthrough Guide
-
-Follow these steps to demonstrate RiskEngine to judges or evaluators:
-
-1. **Scenario Selection**: On the cinematic boot screen, select any of the three real-world operations (Mine, Teesta Dam, or Namma Metro) and click **`[ INITIALIZE SIMULATION SESSION ]`**.
-2. **Phase 1 (Hazard Detected)**: Observe the live Telemetry HUD exceed safety thresholds. The map highlights trapped personnel in Sector 4 with expanding sonar rings.
-3. **Phase 2 (Emergency Response)**: Click to dispatch the primary responder. Watch the vehicle drive down the primary corridor with real-time route interpolation.
-4. **Phase 3 (Secondary Cascading Failure)**: Inject the secondary crisis. The road severs, the vehicle performs an emergency brake halt 40m before the blockage, and the AI agent log streams the failure analysis.
-5. **Phase 4 (HITL Override & Dynamic Replanning)**: Click to launch the **Human-in-the-Loop Approval Modal**. Review the alternate path metrics and click **`[ AUTHORIZE DYNAMIC REPLAN ]`**.
-6. **Phase 5 (Containment & Arrival)**: Watch the backup responder navigate the green bypass route and arrive directly at the hazard site. Once the vehicle arrives and secures the workers, the **Incident Impact Report** opens automatically.
-
----
-
-## 📁 Project Architecture
-
-```
-src/
-├── components/
-│   ├── icons/
-│   │   └── SvgIcons.tsx             # Tactical SVG icons and kinetic RiskEngine reticle logo
-│   ├── ApprovalModal.tsx            # Human-in-the-Loop commander authorization gate
-│   ├── CommandCenter.tsx            # Main bento-grid dashboard layout
-│   ├── CommandLog.tsx               # Real-time multi-agent AI engine log stream
-│   ├── GISMap.tsx                   # Leaflet geospatial map engine & vehicle physics
-│   ├── Header.tsx                   # System status bar, scenario switcher & master reset
-│   ├── HoverBottomNav.tsx           # Floating command control & phase action bar
-│   ├── ImpactReportModal.tsx        # Post-incident compliance audit & printable report
-│   ├── ImplementationPlanPanel.tsx  # Right-hand phase tracker & containment protocol
-│   ├── MapTelemetryHUD.tsx          # Real-time scenario-specific sensor telemetry HUD
-│   ├── ResourcePanel.tsx            # Left-hand asset dock & RTLS worker accountability
-│   └── WelcomeModal.tsx             # Scenario selector & boot sequence modal
-├── scenarios/
-│   ├── index.ts                     # Scenario registry & helper functions
-│   ├── types.ts                     # Strict TypeScript interfaces for geospatial simulation
-│   ├── mineScenario.ts              # Ballari Iron Ore Mine configuration
-│   ├── floodScenario.ts             # Teesta Dam Glacial Flood configuration
-│   └── constructionScenario.ts      # Namma Metro Pink Line configuration
-├── store/
-│   ├── SimContext.tsx               # Central simulation state & multi-agent lifecycle
-│   └── simulationState.ts           # State schema definitions
-├── App.tsx                          # App root wrapped in SimProvider
-├── main.tsx                         # React 19 entry point
-└── index.css                        # Design system tokens & tactical animations
-```
+### 24/7 Cloud Run + Vercel Hosting
+- **Backend (`backend/Dockerfile`):** Build from repository root so `backend/alembic.ini`, `backend/app/routing/graphs/`, and `backend.app.main:app` resolve cleanly:
+  ```bash
+  docker build -f backend/Dockerfile -t riskengine-api .
+  ```
+  Startup runs `alembic -c backend/alembic.ini upgrade head` then launches `uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-8080} --forwarded-allow-ips='*'` (supports `LLM_PROVIDER=cloud` or `mock` on Cloud Run / Render / Railway with WebSocket TLS termination).
+- **Frontend (`vercel.json`):** Deploy repo root to Vercel with `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` pointing to the deployed backend (`vercel.json` includes SPA fallback rewrites).
 
 ---
 
-## 📄 License
+## Championship Submission Kit
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+- [AI Agent Business Canvas (12 Sections)](docs/submission/business_canvas.md)
+- [13-Prompt Agent Card](docs/submission/agent_card.md)
+- [12-Slide Pitch Deck Blueprint](docs/submission/pitch_deck_blueprint.md)
+- [120s Demo & 6-Min Pitch Video Scripts](docs/submission/video_scripts.md)

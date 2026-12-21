@@ -1,0 +1,8 @@
+{
+  "terrainGlb": null,
+  "rescueVehicleGlb": "/models/rescue_vehicle.glb",
+  "rescueHelicopterGlb": "/models/rescue_helicopter.glb",
+  "haulTruckGlb": "/models/mining_haul_truck.glb",
+  "excavatorGlb": "/models/bucket_wheel_excavator.glb",
+  "conveyorGlb": "/models/conveyor_belt.glb"
+}

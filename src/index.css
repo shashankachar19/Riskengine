@@ -2,58 +2,131 @@
 @import "tailwindcss";
 
 @theme {
-  /* ── Premium Shipped Product Palette ── */
-  /* Sleek slate/zinc backgrounds — clean, modern, premium */
-  --color-cmd-950: #09090b; /* Zinc 950 */
-  --color-cmd-900: #18181b; /* Zinc 900 */
-  --color-cmd-850: #222225;
-  --color-cmd-800: #27272a; /* Zinc 800 */
-  --color-cmd-750: #323236;
-  --color-cmd-700: #3f3f46; /* Zinc 700 */
-  --color-cmd-600: #52525b; /* Zinc 600 */
-  --color-cmd-500: #71717a; /* Zinc 500 */
-  --color-cmd-400: #a1a1aa; /* Zinc 400 */
-  --color-cmd-300: #d4d4d8; /* Zinc 300 */
-  --color-cmd-200: #e4e4e7; /* Zinc 200 */
-  --color-cmd-100: #f4f4f5; /* Zinc 100 */
-
-  /* Safety Amber — warnings, caution, like safety vests */
-  --color-safety-amber: #f59e0b;
-  --color-safety-amber-bright: #fbbf24;
-  --color-safety-amber-dim: #d97706;
-  --color-safety-amber-glow: rgba(245, 158, 11, 0.25);
-
-  /* Alert Red — critical danger, emergencies */
-  --color-alert-red: #ef4444;
-  --color-alert-red-bright: #f87171;
-  --color-alert-red-dim: #dc2626;
-  --color-alert-red-glow: rgba(239, 68, 68, 0.25);
-
-  /* Operational Green — resolved, safe, nominal */
-  --color-ops-green: #16a34a;
-  --color-ops-green-bright: #22c55e;
-  --color-ops-green-dim: #15803d;
-  --color-ops-green-glow: rgba(22, 163, 74, 0.2);
-
-  /* Command Blue — informational, system, navigation */
-  --color-cmd-blue: #2563eb;
-  --color-cmd-blue-bright: #3b82f6;
-  --color-cmd-blue-dim: #1d4ed8;
-  --color-cmd-blue-glow: rgba(37, 99, 235, 0.2);
-
-  /* Terrain colors for 3D mine */
-  --color-terrain-red: #8b4513;
-  --color-terrain-brown: #a0522d;
-  --color-terrain-grey: #6b7280;
-
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --font-sans: 'Outfit', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ── Production 5-Color Dune System ── */
+:root {
+  /* Core 5-color palette */
+  --color-ink: #442C1B;
+  --color-canvas: #E0D0B6;
+  --color-accent: #CC9E4C;
+  --color-danger: #6B2717;
+  --color-muted: #8B9EA5;
+
+  /* Canvas & frosted glass surfaces */
+  --re-canvas: var(--color-canvas);
+  --re-surface: rgba(246, 239, 226, 0.96);
+  --re-surface-solid: #F6EFE2;
+  --re-surface-alt: #EFE4D0;
+  --re-surface-card: #F6EFE2;
+  --re-surface-hover: #E8D8BC;
+  --re-backdrop: rgba(68, 44, 27, 0.56);
+
+  /* Typography */
+  --re-ink: var(--color-ink);
+  --re-ink-strong: #2C1A0E;
+  --re-ink-muted: #5C422E;
+  --re-ink-subtle: #465B63;
+
+  /* Hairline borders (Cadet gray) */
+  --re-border: rgba(139, 158, 165, 0.55);
+  --re-border-subtle: rgba(139, 158, 165, 0.28);
+  --re-border-strong: var(--color-muted);
+  --re-surface-ring: rgba(246, 239, 226, 0.92);
+
+  /* Dark authority badges / HUD / banners (Bistre) */
+  --re-dark-bg: var(--color-ink);
+  --re-dark-border: #2C1A0E;
+  --re-dark-fg: #F6EFE2;
+  --re-dark-accent: var(--color-accent);
+
+  /* Primary interactive accent (Satin sheen gold with Bistre ink) */
+  --re-accent: var(--color-accent);
+  --re-accent-hover: #B88A3B;
+  --re-accent-fg: var(--color-ink);
+  --re-accent-text: #7A5412;
+  --re-accent-soft: #EFE4D0;
+  --re-accent-soft-strong: rgba(204, 158, 76, 0.34);
+  --re-accent-border: rgba(204, 158, 76, 0.72);
+  --re-accent-glow: rgba(204, 158, 76, 0.36);
+
+  /* Critical / hazard / RBAC 403 (Seal brown) */
+  --re-danger: var(--color-danger);
+  --re-danger-hover: #551E11;
+  --re-danger-fg: #F6EFE2;
+  --re-danger-text: var(--color-danger);
+  --re-danger-soft: rgba(107, 39, 23, 0.12);
+  --re-danger-border: rgba(107, 39, 23, 0.45);
+  --re-danger-glow: rgba(107, 39, 23, 0.34);
+  --re-danger-banner-bg: var(--color-danger);
+  --re-danger-banner-border: var(--color-accent);
+  --re-danger-banner-sub: #F6EFE2;
+
+  /* Caution / staging / Observer role (Deeper Satin sheen gold) */
+  --re-warn: #B88A3B;
+  --re-warn-hover: #9C722B;
+  --re-warn-fg: #F6EFE2;
+  --re-warn-text: #6E4A10;
+  --re-warn-soft: rgba(204, 158, 76, 0.24);
+  --re-warn-border: rgba(184, 138, 59, 0.65);
+  --re-warn-glow: rgba(204, 158, 76, 0.34);
+
+  /* Secondary telemetry / neutral metadata / primary route (Cadet gray) */
+  --re-info-text: #3E525A;
+  --re-info-soft: rgba(139, 158, 165, 0.22);
+  --re-info-border: rgba(139, 158, 165, 0.65);
+
+  /* Extreme severity badge */
+  --re-extreme-bg: var(--color-ink);
+  --re-extreme-text: #F6EFE2;
+  --re-extreme-border: #2C1A0E;
+  --re-extreme-dot: var(--color-accent);
+
+  /* Role / connection banner specifics */
+  --re-observer-bg: var(--color-accent);
+  --re-observer-fg: var(--color-ink);
+  --re-conn-banner-bg: var(--color-ink);
+  --re-conn-banner-border: var(--color-accent);
+  --re-conn-banner-sub: #F6EFE2;
+
+  /* Ambient & scrollbars */
+  --re-grid-dot: var(--color-muted);
+  --re-glow-1: rgba(204, 158, 76, 0.22);
+  --re-glow-2: rgba(107, 39, 23, 0.12);
+  --re-topo-stroke-1: var(--color-muted);
+  --re-topo-stroke-2: #5C422E;
+
+  /* Brand emblem & tactical vector accents */
+  --re-logo-bg-1: var(--color-ink);
+  --re-logo-bg-2: #2C1A0E;
+  --re-logo-stroke: var(--color-muted);
+  --re-brand-stop-1: #E5BC6E;
+  --re-brand-stop-2: var(--color-accent);
+  --re-brand-stop-3: var(--color-muted);
+  --re-brand-glow: var(--color-accent);
+  --re-brand-ring: #6E5947;
+  --re-brand-tick: var(--color-accent);
+
+  --re-map-route: var(--color-accent);
+  --re-map-route-bg: #F6EFE2;
+  --re-map-route-border: #B88A3B;
+  --re-map-route-text: var(--color-ink);
+  --re-map-hud-bg: rgba(68, 44, 27, 0.94);
+  --re-map-hud-fg: #F6EFE2;
+  --re-map-hud-border: rgba(204, 158, 76, 0.45);
+  --re-map-hud-hover: rgba(44, 26, 14, 0.96);
+  --re-radar-ring: rgba(139, 158, 165, 0.55);
+  --re-scrollbar-thumb: rgba(139, 158, 165, 0.72);
+  --re-scrollbar-hover: #5C422E;
+  --re-shadow-panel: 0 8px 26px rgba(68, 44, 27, 0.10);
 }
 
 /* ── Base ── */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-cmd-600) transparent;
+  scrollbar-color: var(--re-scrollbar-thumb) transparent;
 }
 
 html, body, #root {
@@ -63,8 +136,8 @@ html, body, #root {
   height: 100vh;
   max-height: 100vh;
   overflow: hidden;
-  background: #F4F1EA;
-  color: #1c1917;
+  background: var(--re-canvas);
+  color: var(--re-ink);
   font-family: var(--font-sans);
 }
 
@@ -102,17 +175,17 @@ html, body, #root {
 
 @keyframes beacon-flash {
   0%, 100% { opacity: 0.25; filter: none; }
-  50% { opacity: 1; filter: drop-shadow(0 0 6px #ef4444); }
+  50% { opacity: 1; filter: drop-shadow(0 0 6px #6B2717); }
 }
 
 @keyframes siren-red {
-  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px #ef4444); }
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px #6B2717); }
   50% { opacity: 0.25; filter: none; }
 }
 
 @keyframes siren-blue {
   0%, 100% { opacity: 0.25; filter: none; }
-  50% { opacity: 1; filter: drop-shadow(0 0 6px #3b82f6); }
+  50% { opacity: 1; filter: drop-shadow(0 0 6px #CC9E4C); }
 }
 
 @keyframes boat-rock {
@@ -278,74 +351,30 @@ html, body, #root {
 
 /* ── Modal overlay ── */
 .modal-overlay {
-  background: rgba(4, 8, 17, 0.85);
+  background: rgba(68, 44, 27, 0.85);
   backdrop-filter: blur(8px);
 }
 
-/* ── Terminal Log Entries ── */
-.log-entry {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  line-height: 1.6;
-  padding: 6px 10px;
-  border-left: 3px solid transparent;
-  border-radius: 0 6px 6px 0;
-  transition: background-color 0.2s ease;
-}
-
-.log-entry:hover {
-  background: rgba(37, 99, 235, 0.04);
-}
-
-.log-entry-system { border-left-color: var(--color-cmd-500); }
-.log-entry-perception { border-left-color: var(--color-cmd-blue); }
-.log-entry-risk { border-left-color: var(--color-alert-red); }
-.log-entry-routing { border-left-color: var(--color-safety-amber); }
-.log-entry-resource { border-left-color: var(--color-ops-green); }
-.log-entry-command { border-left-color: var(--color-safety-amber-bright); }
-
-/* ── Status badges ── */
-.badge-operational {
-  background: rgba(22, 163, 74, 0.12);
-  border: 1px solid rgba(22, 163, 74, 0.3);
-  color: var(--color-ops-green-bright);
-}
-
-.badge-alert {
-  background: rgba(220, 38, 38, 0.12);
-  border: 1px solid rgba(220, 38, 38, 0.3);
-  color: var(--color-alert-red-bright);
-}
-
-.badge-warning {
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.3);
-  color: var(--color-safety-amber-bright);
-}
-
-.badge-info {
-  background: rgba(37, 99, 235, 0.12);
-  border: 1px solid rgba(37, 99, 235, 0.3);
-  color: var(--color-cmd-blue-bright);
-}
-
-/* Hover Dock CSS removed */
-
-/* ── Leaflet Map Typography & Dark Theme ── */
+/* ── Leaflet Map Typography & Dark Bistre Theme ── */
 .leaflet-container {
-  background: var(--color-cmd-900) !important;
-  font-family: var(--font-sans) !important;
+  background: #2C1A0E !important;
+  font-family: 'Outfit', var(--font-sans), sans-serif !important;
+  border-radius: 1.5rem;
 }
 
-.leaflet-tile-pane {
-  /* Apple Maps Dark Mode style filter on standard OSM tiles */
-  filter: invert(100%) hue-rotate(180deg) brightness(80%) contrast(90%) saturate(60%);
+/* Eliminate faint 1px sub-pixel seams between satellite tiles at fractional DPI scaling */
+.leaflet-container img.leaflet-tile,
+.leaflet-tile-container img {
+  outline: 1px solid transparent;
+  box-shadow: 0 0 0.5px rgba(44, 26, 14, 0.35);
 }
 
-.leaflet-control-zoom a {
-  background: var(--color-cmd-800) !important;
-  color: var(--color-cmd-200) !important;
-  border-color: var(--color-cmd-600) !important;
+.leaflet-tooltip-pane {
+  z-index: 650 !important;
+}
+
+.leaflet-popup-pane {
+  z-index: 650 !important;
 }
 
 .leaflet-control-attribution {
@@ -355,8 +384,180 @@ html, body, #root {
 /* ── Custom Scrollbar ── */
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--color-cmd-600); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--color-cmd-500); }
+::-webkit-scrollbar-thumb { background: var(--re-scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--re-scrollbar-hover); }
+
+/* ── Themed Semantic Component Helpers ── */
+@layer components {
+  .re-panel {
+    background: var(--re-surface);
+    border-color: var(--re-surface-ring);
+    box-shadow: var(--re-shadow-panel);
+    color: var(--re-ink);
+  }
+
+  .re-pill-accent {
+    background: var(--re-accent-soft);
+    color: var(--re-accent-text);
+    border-color: var(--re-accent-border);
+  }
+
+  .re-pill-danger {
+    background: var(--re-danger-soft);
+    color: var(--re-danger-text);
+    border-color: var(--re-danger-border);
+  }
+
+  .re-pill-warn {
+    background: var(--re-warn-soft);
+    color: var(--re-warn-text);
+    border-color: var(--re-warn-border);
+  }
+
+  .re-pill-info {
+    background: var(--re-info-soft);
+    color: var(--re-info-text);
+    border-color: var(--re-info-border);
+  }
+
+  .re-pill-neutral {
+    background: var(--re-surface-alt);
+    color: var(--re-ink-muted);
+    border-color: var(--re-border);
+  }
+
+  .re-btn-accent {
+    background: var(--re-accent);
+    color: var(--re-accent-fg);
+  }
+  .re-btn-accent:hover {
+    background: var(--re-accent-hover);
+  }
+
+  .re-btn-danger {
+    background: var(--re-danger);
+    color: var(--re-danger-fg);
+  }
+  .re-btn-danger:hover {
+    background: var(--re-danger-hover);
+  }
+
+  .re-btn-warn {
+    background: var(--re-warn);
+    color: var(--re-warn-fg);
+  }
+  .re-btn-warn:hover {
+    background: var(--re-warn-hover);
+  }
+
+  .re-gauge-nominal {
+    background: var(--color-accent);
+  }
+  .re-gauge-nominal-text {
+    color: var(--re-accent-text);
+  }
+  .re-gauge-caution {
+    background: var(--color-muted);
+  }
+  .re-gauge-caution-text {
+    color: var(--re-info-text);
+  }
+  .re-gauge-elevated {
+    background: var(--re-warn);
+  }
+  .re-gauge-elevated-text {
+    color: var(--re-warn-text);
+  }
+  .re-gauge-critical {
+    background: var(--color-danger);
+  }
+  .re-gauge-critical-text {
+    color: var(--re-danger-text);
+  }
+
+  .re-resource-badge-ok {
+    background: var(--color-accent);
+    color: var(--color-ink);
+  }
+  .re-resource-badge-danger {
+    background: var(--color-danger);
+    color: #F6EFE2;
+  }
+  .re-resource-badge-muted {
+    background: var(--color-muted);
+    color: var(--color-ink);
+  }
+  .re-resource-badge-neutral {
+    background: var(--color-ink);
+    color: #F6EFE2;
+  }
+
+  .re-log-system {
+    background: var(--re-surface-card);
+    border-color: var(--re-border);
+    color: var(--re-ink-strong);
+  }
+  .re-log-system .re-log-tag {
+    background: var(--re-surface-alt);
+    color: var(--re-ink-muted);
+    border-color: var(--re-border);
+  }
+
+  .re-log-perception {
+    background: var(--re-info-soft);
+    border-color: var(--re-info-border);
+    color: var(--re-ink);
+  }
+  .re-log-perception .re-log-tag {
+    background: var(--re-surface-card);
+    color: var(--re-info-text);
+    border-color: var(--re-info-border);
+  }
+
+  .re-log-risk {
+    background: var(--re-danger-soft);
+    border-color: var(--re-danger-border);
+    color: var(--re-danger-text);
+  }
+  .re-log-risk .re-log-tag {
+    background: var(--re-surface-card);
+    color: var(--re-danger-text);
+    border-color: var(--re-danger-border);
+  }
+
+  .re-log-routing {
+    background: var(--re-warn-soft);
+    border-color: var(--re-warn-border);
+    color: var(--re-ink);
+  }
+  .re-log-routing .re-log-tag {
+    background: var(--re-surface-card);
+    color: var(--re-warn-text);
+    border-color: var(--re-warn-border);
+  }
+
+  .re-log-resource {
+    background: rgba(204, 158, 76, 0.16);
+    border-color: var(--re-accent-border);
+    color: var(--re-ink);
+  }
+  .re-log-resource .re-log-tag {
+    background: var(--color-ink);
+    color: var(--color-accent);
+    border-color: #2C1A0E;
+  }
+
+  .re-log-command {
+    background: rgba(68, 44, 27, 0.08);
+    border-color: var(--re-border-strong);
+    color: var(--re-ink);
+  }
+  .re-log-command .re-log-tag {
+    background: var(--re-surface-card);
+    color: var(--re-ink-strong);
+    border-color: var(--re-border-strong);
+  }
+}
 
 /* ── 3D Canvas container ── */
 .mine-3d-canvas {
@@ -369,63 +570,50 @@ html, body, #root {
   outline: none;
 }
 
-/* ── Leaflet Map Overrides ── */
-.leaflet-container {
-  border-radius: 2rem;
-  font-family: 'Outfit', sans-serif;
-  background: #e7e5e4;
-}
-
-.leaflet-control-zoom {
-  border: none !important;
-  box-shadow: 0 8px 25px rgba(0,0,0,0.12) !important;
-  border-radius: 1rem !important;
-  overflow: hidden;
-}
-
-.leaflet-control-zoom a {
-  background: rgba(255,255,255,0.95) !important;
-  color: #44403c !important;
-  border: none !important;
-  width: 36px !important;
-  height: 36px !important;
-  line-height: 36px !important;
-  font-size: 16px !important;
-  font-weight: 700 !important;
-  backdrop-filter: blur(12px);
-}
-
-.leaflet-control-zoom a:hover {
-  background: rgba(255,255,255,1) !important;
-}
-
-.leaflet-bar {
-  border: none !important;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.1) !important;
-}
-
 /* Custom marker reset */
 .custom-marker {
   background: none !important;
   border: none !important;
 }
 
-/* Custom popup styling */
+.route-vector-marker {
+  width: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.route-vector-pill {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+/* Dark Obsidian Frosted Popup Styling */
 .custom-popup .leaflet-popup-content-wrapper {
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(15, 23, 42, 0.94) !important;
   backdrop-filter: blur(16px);
-  border-radius: 1.25rem;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.18);
-  border: 1px solid #e7e5e4;
+  border-radius: 1rem;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.25);
   padding: 0;
+  max-width: 260px !important;
+}
+
+.custom-popup .leaflet-popup-tip {
+  background: rgba(15, 23, 42, 0.94) !important;
 }
 
 .custom-popup .leaflet-popup-content {
-  margin: 16px 20px;
+  margin: 12px 14px;
   font-family: 'Outfit', sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #44403c;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #f8fafc;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  max-width: 232px !important;
 }
 
 .custom-popup .leaflet-popup-tip {
@@ -453,19 +641,41 @@ html, body, #root {
   50% { transform: scale(1.08); }
 }
 
-/* Leaflet hover tooltip (appears on hover, not click) */
+/* Leaflet hover tooltip (theme-aware frosted card, never collapses to 1-char vertical strip) */
+.leaflet-tooltip.custom-tooltip,
 .custom-tooltip {
-  background: rgba(255, 255, 255, 0.97) !important;
+  background: var(--re-map-hud-bg) !important;
   backdrop-filter: blur(16px);
-  border-radius: 1rem !important;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18) !important;
-  border: 1px solid #e7e5e4 !important;
-  padding: 14px 18px !important;
-  color: #44403c;
+  border-radius: 0.9rem !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45) !important;
+  border: 1px solid var(--re-map-hud-border) !important;
+  padding: 10px 13px !important;
+  color: var(--re-map-hud-fg) !important;
+  width: max-content !important;
+  min-width: 160px !important;
+  max-width: 280px !important;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  box-sizing: border-box !important;
+  pointer-events: none !important;
 }
 
+.custom-tooltip.leaflet-tooltip-top::before,
 .custom-tooltip::before {
-  border-top-color: rgba(255, 255, 255, 0.97) !important;
+  border-top-color: var(--re-map-hud-bg) !important;
+}
+
+.custom-tooltip.leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--re-map-hud-bg) !important;
+}
+
+.custom-tooltip.leaflet-tooltip-left::before {
+  border-left-color: var(--re-map-hud-bg) !important;
+}
+
+.custom-tooltip.leaflet-tooltip-right::before {
+  border-right-color: var(--re-map-hud-bg) !important;
 }
 
 /* ── 3D Grid Animation for Welcome Screen ── */
@@ -475,8 +685,8 @@ html, body, #root {
 }
 
 @keyframes pulseGlow {
-  0%, 100% { filter: drop-shadow(0 0 8px rgba(16,185,129,0.4)); }
-  50% { filter: drop-shadow(0 0 25px rgba(16,185,129,0.8)); }
+  0%, 100% { filter: drop-shadow(0 0 8px var(--re-accent-glow)); }
+  50% { filter: drop-shadow(0 0 25px var(--re-accent-glow)); }
 }
 
 .animate-grid {
@@ -489,10 +699,10 @@ html, body, #root {
 
 /* ── Tactical GIS Map Incident & Simulation Animations ── */
 @keyframes incident-impact-pop {
-  0% { transform: scale(0.5); opacity: 0; filter: drop-shadow(0 0 0 rgba(220, 38, 38, 0)); }
-  40% { transform: scale(1.22); opacity: 1; filter: drop-shadow(0 0 25px rgba(239, 68, 68, 0.9)); }
+  0% { transform: scale(0.5); opacity: 0; filter: drop-shadow(0 0 0 rgba(107, 39, 23, 0)); }
+  40% { transform: scale(1.22); opacity: 1; filter: drop-shadow(0 0 25px rgba(107, 39, 23, 0.9)); }
   70% { transform: scale(0.95); }
-  100% { transform: scale(1); filter: drop-shadow(0 0 16px rgba(220, 38, 38, 0.6)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 16px rgba(107, 39, 23, 0.6)); }
 }
 
 @keyframes crash-shockwave {
@@ -503,9 +713,9 @@ html, body, #root {
 
 @keyframes hazard-beacon-strobe {
   0%, 100% { opacity: 0.2; transform: scale(0.9); }
-  25% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #f59e0b); }
+  25% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #CC9E4C); }
   50% { opacity: 0.3; transform: scale(0.95); }
-  75% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #ef4444); }
+  75% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #6B2717); }
 }
 
 @keyframes dash-flow {
@@ -541,32 +751,36 @@ html, body, #root {
   animation: dash-flow 1.5s linear infinite;
 }
 
-/* ── Leaflet Zoom Control Tactical Offset & Floating Glass Styling ── */
+.animate-preemption-ring {
+  animation: sonar-ring 1.9s ease-out infinite;
+}
+
+/* ── Leaflet Zoom Control Tactical Offset & Dark Obsidian Glass Styling ── */
 .leaflet-bottom.leaflet-right {
-  bottom: 84px !important;
-  right: 18px !important;
+  bottom: 112px !important;
+  right: 10px !important;
   z-index: 40 !important;
 }
 
 .leaflet-control-zoom {
-  border: 1px solid rgba(231, 229, 228, 0.8) !important;
-  border-radius: 14px !important;
+  border: 1px solid var(--re-map-hud-border) !important;
+  border-radius: 10px !important;
   overflow: hidden !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1) !important;
-  background: rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35) !important;
+  background: var(--re-map-hud-bg) !important;
   backdrop-filter: blur(12px) !important;
 }
 
 .leaflet-control-zoom a {
-  width: 34px !important;
-  height: 34px !important;
-  line-height: 34px !important;
-  font-size: 16px !important;
-  font-weight: 700 !important;
-  color: #44403c !important;
   background: transparent !important;
-  border-bottom: 1px solid #f5f5f4 !important;
-  transition: all 0.2s ease !important;
+  color: var(--re-map-hud-fg) !important;
+  border-bottom: 1px solid var(--re-map-hud-border) !important;
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  transition: background 0.2s ease !important;
 }
 
 .leaflet-control-zoom a:last-child {
@@ -574,6 +788,6 @@ html, body, #root {
 }
 
 .leaflet-control-zoom a:hover {
-  background: #f5f5f4 !important;
-  color: #1c1917 !important;
+  background: var(--re-map-hud-hover) !important;
+  color: var(--re-map-hud-fg) !important;
 }
