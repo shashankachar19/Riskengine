@@ -362,6 +362,13 @@ html, body, #root {
   border-radius: 1.5rem;
 }
 
+/* Eliminate faint 1px sub-pixel seams between satellite tiles at fractional DPI scaling */
+.leaflet-container img.leaflet-tile,
+.leaflet-tile-container img {
+  outline: 1px solid transparent;
+  box-shadow: 0 0 0.5px rgba(44, 26, 14, 0.35);
+}
+
 .leaflet-tooltip-pane {
   z-index: 650 !important;
 }
@@ -634,23 +641,41 @@ html, body, #root {
   50% { transform: scale(1.08); }
 }
 
-/* Leaflet hover tooltip (theme-aware frosted card, bounded width) */
+/* Leaflet hover tooltip (theme-aware frosted card, never collapses to 1-char vertical strip) */
+.leaflet-tooltip.custom-tooltip,
 .custom-tooltip {
   background: var(--re-map-hud-bg) !important;
   backdrop-filter: blur(16px);
   border-radius: 0.9rem !important;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45) !important;
   border: 1px solid var(--re-map-hud-border) !important;
-  padding: 12px 14px !important;
+  padding: 10px 13px !important;
   color: var(--re-map-hud-fg) !important;
-  max-width: 260px !important;
+  width: max-content !important;
+  min-width: 160px !important;
+  max-width: 280px !important;
   white-space: normal !important;
-  overflow-wrap: anywhere !important;
-  word-break: break-word !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  box-sizing: border-box !important;
+  pointer-events: none !important;
 }
 
+.custom-tooltip.leaflet-tooltip-top::before,
 .custom-tooltip::before {
   border-top-color: var(--re-map-hud-bg) !important;
+}
+
+.custom-tooltip.leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--re-map-hud-bg) !important;
+}
+
+.custom-tooltip.leaflet-tooltip-left::before {
+  border-left-color: var(--re-map-hud-bg) !important;
+}
+
+.custom-tooltip.leaflet-tooltip-right::before {
+  border-right-color: var(--re-map-hud-bg) !important;
 }
 
 /* ── 3D Grid Animation for Welcome Screen ── */

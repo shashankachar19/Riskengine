@@ -440,9 +440,20 @@ function buildVehicleMarkerHtml({
 }
 
 const tooltipOpts: L.TooltipOptions = {
-  direction: 'top',
-  offset: [0, -24],
+  direction: 'auto',
+  sticky: true,
+  offset: [12, 16],
   className: 'custom-tooltip',
+  opacity: 0.96,
+  permanent: false,
+};
+
+const routeTooltipOpts: L.TooltipOptions = {
+  direction: 'auto',
+  sticky: true,
+  offset: [12, 16],
+  className: 'custom-tooltip',
+  opacity: 0.96,
   permanent: false,
 };
 
@@ -891,11 +902,11 @@ export default function GISMap() {
       })
         .addTo(routeLayers)
         .bindTooltip(
-          `<div style="font-family:'Outfit',sans-serif;max-width:220px;white-space:normal">
-            <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(cleanPrimaryTitle)}</div>
-            <div style="font-size:11px;color:#F6EFE2;margin-top:2px">${escapeHtmlAttr([primaryDistTxt, primaryEtaTxt].filter(Boolean).join(' · ') || 'Primary rescue road')}</div>
+          `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:160px;max-width:256px;white-space:normal;word-break:normal;overflow-wrap:break-word">
+            <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase;line-height:1.3">${escapeHtmlAttr(cleanPrimaryTitle.replace(/\s*\(Main Route\)$/i, '').trim() ? `Main Route · ${cleanPrimaryTitle.replace(/\s*\(Main Route\)$/i, '').trim()}` : 'Main Route')}</div>
+            <div style="font-size:11px;color:#F6EFE2;margin-top:2px;line-height:1.35">${escapeHtmlAttr([primaryDistTxt, primaryEtaTxt].filter(Boolean).join(' · ') || 'Primary rescue road')}</div>
           </div>`,
-          { sticky: true, className: 'custom-tooltip', opacity: 0.96 }
+          routeTooltipOpts
         );
     } else {
       const traversedPath = primaryPath.slice(0, haltIdx + 1);
@@ -977,11 +988,11 @@ export default function GISMap() {
         })
           .addTo(routeLayers)
           .bindTooltip(
-            `<div style="font-family:'Outfit',sans-serif;max-width:228px;white-space:normal">
-              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(blockedTitle)}</div>
-              <div style="font-size:11px;color:#F6EFE2;margin-top:2px">Main road blocked${escapeHtmlAttr(avoidedDesc)}</div>
+            `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:160px;max-width:256px;white-space:normal;word-break:normal;overflow-wrap:break-word">
+              <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase;line-height:1.3">${escapeHtmlAttr(blockedTitle)}</div>
+              <div style="font-size:11px;color:#F6EFE2;margin-top:2px;line-height:1.35">Main road blocked${escapeHtmlAttr(avoidedDesc)}</div>
             </div>`,
-            { sticky: true, className: 'custom-tooltip', opacity: 0.96 }
+            routeTooltipOpts
           );
       }
     }
@@ -1044,11 +1055,11 @@ export default function GISMap() {
       })
         .addTo(routeLayers)
         .bindTooltip(
-          `<div style="font-family:'Outfit',sans-serif;max-width:250px;white-space:normal">
-            <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(altLabelFull)}</div>
-            <div style="font-size:11px;color:#F6EFE2;margin-top:2px">${escapeHtmlAttr(altMeta || 'Active bypass route')}</div>
+          `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:160px;max-width:256px;white-space:normal;word-break:normal;overflow-wrap:break-word">
+            <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase;line-height:1.3">${escapeHtmlAttr(altLabelFull)}</div>
+            <div style="font-size:11px;color:#F6EFE2;margin-top:2px;line-height:1.35">${escapeHtmlAttr(altMeta || 'Active bypass route')}</div>
           </div>`,
-          { sticky: true, className: 'custom-tooltip', opacity: 0.96 }
+          routeTooltipOpts
         );
     }
 
@@ -1101,7 +1112,7 @@ export default function GISMap() {
         : '1px solid rgba(139, 158, 165, 0.35)';
 
       const tooltipContent = `
-        <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
+        <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:180px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
           <div style="font-size:12px;font-weight:900;color:${titleColor};text-transform:uppercase;letter-spacing:1.2px;border-bottom:${borderTop};padding-bottom:6px;margin-bottom:8px">
             ${sector.label}
           </div>
@@ -1160,7 +1171,7 @@ export default function GISMap() {
       .addTo(layers)
       .bindTooltip(
         `
-        <div style="font-family:'Outfit',sans-serif;width:220px;max-width:220px;white-space:normal;word-break:break-word">
+        <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:240px;white-space:normal;word-break:normal;overflow-wrap:break-word">
           <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.depot.tooltipTitle}</div>
           <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${map.depot.tooltipDescription}</div>
         </div>
@@ -1196,7 +1207,7 @@ export default function GISMap() {
           .addTo(layers)
           .bindTooltip(
             `
-            <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
+            <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
               <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px">${escapeHtmlAttr(haz.label)}</div>
               <div style="font-size:11px;font-family:sans-serif;color:#F6EFE2;line-height:1.35">Blocked road zone · ${Math.round(haz.radiusM)}m exclusion radius</div>
             </div>
@@ -1220,7 +1231,7 @@ export default function GISMap() {
         .addTo(layers)
         .bindTooltip(
           `
-          <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
+          <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
             <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.blockingVehicle.crashTooltipTitle}</div>
             <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${map.blockingVehicle.crashTooltipDescription}</div>
           </div>
@@ -1240,7 +1251,7 @@ export default function GISMap() {
         .addTo(layers)
         .bindTooltip(
           `
-          <div style="font-family:'Outfit',sans-serif;width:220px;max-width:220px;white-space:normal;word-break:break-word">
+          <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:240px;white-space:normal;word-break:normal;overflow-wrap:break-word">
             <div style="font-size:12px;font-weight:900;color:#E0D0B6;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.blockingVehicle.tooltipTitle}</div>
             <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${map.blockingVehicle.tooltipDescription}</div>
           </div>
@@ -1484,7 +1495,7 @@ export default function GISMap() {
 
     primaryMarker.bindTooltip(
       `
-      <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
+      <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
         <div style="font-size:12px;font-weight:900;color:${pColor};text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${map.primaryResponder.label}</div>
         <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${pStatus}</div>
       </div>
@@ -1683,7 +1694,7 @@ export default function GISMap() {
         L.marker(pos, { icon: createIcon(stuckHtml, [34, 34]) })
           .addTo(layers)
           .bindTooltip(
-            `<div style="font-family:'Outfit',sans-serif;width:220px;white-space:normal">
+            `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:240px;white-space:normal;word-break:normal;overflow-wrap:break-word">
               <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(unit.name)} (${escapeHtmlAttr(unit.unit_id)})</div>
               <div style="font-size:11px;font-weight:700;color:#F6EFE2;margin-top:3px">Status: Unavailable / Stuck</div>
               <div style="font-size:11px;color:#E0D0B6;margin-top:2px">${escapeHtmlAttr(unit.reason || 'Excluded by commander directive')}</div>
@@ -1709,7 +1720,7 @@ export default function GISMap() {
         L.marker(pos, { icon: createIcon(addedHtml, [38, 38]) })
           .addTo(layers)
           .bindTooltip(
-            `<div style="font-family:'Outfit',sans-serif;width:225px;white-space:normal">
+            `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
               <div style="font-size:12px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(unit.name)} (${escapeHtmlAttr(unit.unit_id)})</div>
               <div style="font-size:11px;font-weight:700;color:#F6EFE2;margin-top:3px">Newly Deployed · ${escapeHtmlAttr(getArchetypeMeta(addedArchetype).label)}</div>
               <div style="font-size:11px;color:#E0D0B6;margin-top:2px">${escapeHtmlAttr(unit.reason || 'Mobilized via commander instruction')}</div>
@@ -1759,7 +1770,7 @@ export default function GISMap() {
         L.marker(repLatLng, { icon: createIcon(citHtml, [34, 34]) })
           .addTo(layers)
           .bindTooltip(
-            `<div style="font-family:'Outfit',sans-serif;width:246px;white-space:normal;word-break:break-word">
+            `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:190px;max-width:254px;white-space:normal;word-break:normal;overflow-wrap:break-word">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;font-weight:900;color:#CC9E4C;text-transform:uppercase;letter-spacing:0.6px">
                 <span>${escapeHtmlAttr(rep.channel_source)}</span>
                 ${verifyPill}
@@ -1787,7 +1798,7 @@ export default function GISMap() {
           .slice(0, 3)
           .map((ch) => `<div style="font-size:10px;color:#E0D0B6">· ${escapeHtmlAttr(ch.agency)} (${escapeHtmlAttr(ch.status)})</div>`)
           .join('');
-        const zoneTooltipHtml = `<div style="font-family:'Outfit',sans-serif;width:228px;white-space:normal">
+        const zoneTooltipHtml = `<div style="font-family:'Outfit',sans-serif;width:max-content;min-width:180px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
           <div style="font-size:11px;font-weight:900;color:#CC9E4C;text-transform:uppercase">${escapeHtmlAttr(zoneLabel)} · ${escapeHtmlAttr(sec.sector_name)}</div>
           <div style="font-size:10px;font-weight:700;color:#F6EFE2;margin:3px 0">Corridor Traffic &amp; Public Alerts Active</div>
           ${channelListHtml}
@@ -1804,7 +1815,7 @@ export default function GISMap() {
           interactive: true,
         })
           .addTo(routeLayers)
-          .bindTooltip(zoneTooltipHtml, { sticky: true, className: 'custom-tooltip', opacity: 0.96 });
+          .bindTooltip(zoneTooltipHtml, routeTooltipOpts);
 
         const jLatLng: [number, number] = [sec.junction_coord[1], sec.junction_coord[0]];
         const pulseHtml = `
@@ -1842,7 +1853,7 @@ export default function GISMap() {
 
     backupMarker.bindTooltip(
       `
-      <div style="font-family:'Outfit',sans-serif;width:228px;max-width:228px;white-space:normal;word-break:break-word">
+      <div style="font-family:'Outfit',sans-serif;width:max-content;min-width:168px;max-width:248px;white-space:normal;word-break:normal;overflow-wrap:break-word">
         <div style="font-size:12px;font-weight:900;color:${bColor};text-transform:uppercase;letter-spacing:1.2px;margin-bottom:5px">${backupTitle}</div>
         <div style="font-size:12px;font-weight:600;color:#F6EFE2;line-height:1.35">${bStatus}</div>
       </div>

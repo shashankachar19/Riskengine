@@ -576,8 +576,8 @@ export default function Mine3DTwin() {
         return;
       }
 
-      const px = clamp(ev.clientX - rect.left + 14, 12, Math.max(12, rect.width - 250));
-      const py = clamp(ev.clientY - rect.top - 12, 12, Math.max(12, rect.height - 96));
+      const px = clamp(ev.clientX - rect.left + 14, 12, Math.max(12, rect.width - 284));
+      const py = clamp(ev.clientY - rect.top + 14, 12, Math.max(12, rect.height - 116));
       const sig = `${foundInfo.title}|${foundInfo.subtitle}|${Math.round(px / 4)},${Math.round(py / 4)}`;
       if (sig !== lastHoverSigRef.current) {
         lastHoverSigRef.current = sig;
@@ -2055,7 +2055,7 @@ export default function Mine3DTwin() {
       {hoverTooltip && (
         <div
           data-testid="mine-3d-hover-tooltip"
-          className="absolute z-[985] pointer-events-none max-w-[240px] rounded-xl border border-[#CC9E4C] bg-[#442C1B]/95 px-2.5 py-2 text-[#E0D0B6] shadow-2xl"
+          className="absolute z-[985] pointer-events-none w-max min-w-[160px] max-w-[272px] whitespace-normal break-normal [overflow-wrap:break-word] rounded-xl border border-[#CC9E4C] bg-[#442C1B]/95 px-2.5 py-2 text-[#E0D0B6] shadow-2xl"
           style={{
             left: `${hoverTooltip.x}px`,
             top: `${hoverTooltip.y}px`,
