@@ -1352,6 +1352,8 @@ def build_hardened_system_prompt(schema: type[BaseModel], base_prompt: str) -> s
             "Aviation & badge rules: keep `allow_aerial=true` and `allow_staging_contingency=false` "
             "by default; set `allow_aerial=false` ONLY when the commander explicitly forbids "
             "aircraft/helicopters or rejects an active aerial route without requesting aviation. "
+            "Use pending/proposed tense in `tactical_summary` (e.g., 'Proposed dispatch: ...' or "
+            "'Ready to dispatch ...') because execution awaits human approval. "
             "Never emit generic boilerplate badges like 'HITL-409 Compliant' or 'Ground Unit Reassigned'."
         )
     return (
@@ -1375,6 +1377,30 @@ _META_AI_FILLER_PATTERN = re.compile(
     r"as\s+an\s+artificial\s+intelligence|i\s+am\s+an\s+ai(?:\s+assistant)?|"
     r"being\s+a\s+language\s+model|i\s+cannot\s+fulfill\s+off-topic(?:\s+requests?)?)\b[,.;:\s]*"
 )
+
+
+_PRE_APPROVAL_TENSE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^\s*Dispatched\s+", flags=re.IGNORECASE), "Proposed dispatch: "),
+    (re.compile(r"^\s*Dispatching\s+", flags=re.IGNORECASE), "Ready to dispatch "),
+    (re.compile(r"^\s*Deployed\s+", flags=re.IGNORECASE), "Proposed dispatch: "),
+    (re.compile(r"^\s*Deploying\s+", flags=re.IGNORECASE), "Ready to dispatch "),
+    (re.compile(r"^\s*Scrambled\s+", flags=re.IGNORECASE), "Proposed dispatch: "),
+    (re.compile(r"^\s*Scrambling\s+", flags=re.IGNORECASE), "Ready to dispatch "),
+    (re.compile(r"^\s*Mobilized\s+", flags=re.IGNORECASE), "Proposed dispatch: "),
+    (re.compile(r"^\s*Mobilizing\s+", flags=re.IGNORECASE), "Ready to dispatch "),
+)
+
+
+def normalize_pre_approval_tense(text: str) -> str:
+    """Convert premature active/past dispatch phrasing into pending/proposed HITL-409 wording."""
+    cleaned = " ".join((text or "").split()).strip()
+    if not cleaned:
+        return cleaned
+    for pattern, replacement in _PRE_APPROVAL_TENSE_RULES:
+        updated, count = pattern.subn(replacement, cleaned, count=1)
+        if count > 0:
+            return updated
+    return cleaned
 
 
 def _clean_output_text(raw_text: str, safe_fallback: str) -> str:
@@ -1647,7 +1673,7 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
                 ):
                     safe_unit_id = str(preferred_added["unit_id"])
                     tactical_summary_raw = (
-                        f"Dispatching commander-requested {preferred_added['name']} "
+                        f"Proposed dispatch: commander-requested {preferred_added['name']} "
                         f"({preferred_added['unit_id']}) along computed bypass corridor."
                     )
                     if _mentions_sequenced_ambulance_followup(commander_note):
@@ -1734,8 +1760,8 @@ def validate_and_sanitize_llm_output(result: SchemaT, user_prompt: str) -> Schem
                 "force_aerial": safe_force_aerial,
                 "allow_staging_contingency": safe_allow_staging,
                 "applied_constraint_badges": deduped_badges[:6],
-                "tactical_summary": _clean_output_text(
-                    tactical_summary_raw, fallback.tactical_summary
+                "tactical_summary": normalize_pre_approval_tense(
+                    _clean_output_text(tactical_summary_raw, fallback.tactical_summary)
                 ),
                 "safety_rationale": _clean_output_text(
                     safety_rationale_raw, fallback.safety_rationale
@@ -1939,25 +1965,25 @@ def _build_mock_tactical_decision(prompt_text: str) -> TacticalPlanDecision:
     chosen_id = chosen_asset["unit_id"]
     if allow_staging and not allow_aerial:
         tactical_summary = (
-            f"Deploying {chosen_name} ({chosen_id}) on non-aerial staging extraction corridor "
+            f"Proposed dispatch: {chosen_name} ({chosen_id}) on non-aerial staging extraction corridor "
             "because aviation assets are restricted."
         )
     elif added_specs and newly_excluded_ids:
         tactical_summary = (
-            f"Deploying added {chosen_name} ({chosen_id}) while marking {', '.join(newly_excluded_ids)} stuck."
+            f"Proposed dispatch: added {chosen_name} ({chosen_id}) while marking {', '.join(newly_excluded_ids)} stuck."
         )
     elif newly_excluded_ids and prior_unit_label and prior_unit_label != chosen_name:
         tactical_summary = (
-            f"Reassigned from {prior_unit_label} to {chosen_name} ({chosen_id}, "
+            f"Proposed reassignment from {prior_unit_label} to {chosen_name} ({chosen_id}, "
             f"{chosen_asset['mode_capability']} capability) honoring commander availability directive."
         )
     elif force_aerial and allow_aerial:
         tactical_summary = (
-            f"Scrambling {chosen_name} ({chosen_id}) via direct aerial extraction vector."
+            f"Ready to dispatch {chosen_name} ({chosen_id}) via direct aerial extraction vector."
         )
     else:
         tactical_summary = (
-            f"Dispatching {chosen_name} ({chosen_id}) from {chosen_asset['base_location']} "
+            f"Ready to dispatch {chosen_name} ({chosen_id}) from {chosen_asset['base_location']} "
             "along computed bypass corridor avoiding active hazards."
         )
 

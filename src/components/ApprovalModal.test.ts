@@ -95,6 +95,7 @@ vi.mock('../store/SimContext', () => ({
 import ApprovalModal, {
   dedupeAvoidKeywords,
   filterAndDedupeConstraintBadges,
+  formatPreApprovalSummary,
 } from './ApprovalModal';
 
 describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
@@ -252,5 +253,26 @@ describe('ApprovalModal HITL-409 Reject & Replan visibility', () => {
     mockLastDecisionNote = 'Live hazard injected at [55.42024, 25.20868]: Road blocked';
     const sysHtml = renderToStaticMarkup(React.createElement(ApprovalModal));
     expect(sysHtml).not.toContain('Your Instruction:');
+  });
+
+  it('converts premature Dispatched/Dispatching phrasing to pending/proposed HITL wording', () => {
+    expect(
+      formatPreApprovalSummary('Dispatched DCD Rapid Response Unit 4 via Al Wasl bypass.')
+    ).toBe('Proposed dispatch: DCD Rapid Response Unit 4 via Al Wasl bypass.');
+    expect(
+      formatPreApprovalSummary('Dispatching DCD Tunnel Rescue Unit 2 along alternate corridor.')
+    ).toBe('Ready to dispatch DCD Tunnel Rescue Unit 2 along alternate corridor.');
+
+    mockEngineMode = 'live';
+    mockScenario = dubaiScenario;
+    mockReplanCount = 0;
+    mockLastDecisionNote = '';
+    mockProposalOverrides = {
+      tactical_summary: 'Dispatched DCD Rapid Response Unit 4 along safe bypass.',
+      guardrail_status: 'ALLOWED',
+    };
+    const html = renderToStaticMarkup(React.createElement(ApprovalModal));
+    expect(html).toContain('Proposed dispatch: DCD Rapid Response Unit 4 along safe bypass.');
+    expect(html).not.toContain('Dispatched DCD Rapid Response Unit 4');
   });
 });

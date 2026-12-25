@@ -284,6 +284,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
   const socketRef = useRef<IncidentSocketHandle | null>(null);
   const sessionEpochRef = useRef(0);
   const activeAbortControllersRef = useRef<Set<AbortController>>(new Set());
+  const emittedFeedKeysRef = useRef<Set<string>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const loggedSessionReadyRef = useRef<string | null>(null);
   const workflowPhaseRef = useRef<WorkflowPhase>('idle');
@@ -303,6 +304,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
     sessionEpochRef.current += 1;
     activeAbortControllersRef.current.forEach((ctrl) => ctrl.abort());
     activeAbortControllersRef.current.clear();
+    emittedFeedKeysRef.current.clear();
     socketRef.current?.close();
     socketRef.current = null;
     seenEventIdsRef.current.clear();
@@ -1399,22 +1401,34 @@ export function SimProvider({ children }: { children: ReactNode }) {
         syncFromIncidentResponse(res);
 
         if (corridorImpacted && res.status === 'AWAITING_APPROVAL') {
-          setLiveSession((prev) => ({
-            ...prev,
-            pendingCitizenCoord: null,
-            injectedHazards: latestReport
-              ? [
-                  ...prev.injectedHazards,
-                  {
-                    id: `cit-haz-${latestReport.report_id}`,
-                    position: [latestReport.coord[1], latestReport.coord[0]],
-                    radiusM: latestReport.radius_m,
-                    label: `${latestReport.channel_source}: ${latestReport.sanitized_report}`,
-                    timestamp: formatClockTime(latestReport.reported_at),
-                  },
-                ]
-              : prev.injectedHazards,
-          }));
+          setLiveSession((prev) => {
+            if (!latestReport) {
+              return { ...prev, pendingCitizenCoord: null };
+            }
+            const nextId = `cit-haz-${latestReport.report_id}`;
+            const nextCoordKey = `${latestReport.coord[1].toFixed(4)},${latestReport.coord[0].toFixed(4)}`;
+            const alreadyPresent = prev.injectedHazards.some(
+              (h) =>
+                h.id === nextId ||
+                `${h.position[0].toFixed(4)},${h.position[1].toFixed(4)}` === nextCoordKey
+            );
+            return {
+              ...prev,
+              pendingCitizenCoord: null,
+              injectedHazards: alreadyPresent
+                ? prev.injectedHazards
+                : [
+                    ...prev.injectedHazards,
+                    {
+                      id: nextId,
+                      position: [latestReport.coord[1], latestReport.coord[0]],
+                      radiusM: latestReport.radius_m,
+                      label: `${latestReport.channel_source}: ${latestReport.sanitized_report}`,
+                      timestamp: formatClockTime(latestReport.reported_at),
+                    },
+                  ],
+            };
+          });
           setState((prev) => ({
             ...prev,
             step: 3,
@@ -1470,6 +1484,7 @@ export function SimProvider({ children }: { children: ReactNode }) {
     const controller = createCitizenFeedController({
       siteId: activeScenario.id,
       intervalMs: 12000,
+      emittedKeys: emittedFeedKeysRef.current,
       onEmit: async (sample) => {
         if (stateRef.current.isProcessing || stateRef.current.step >= 4) {
           return;
@@ -1485,6 +1500,11 @@ export function SimProvider({ children }: { children: ReactNode }) {
           hazardType: sample.hazard_type ?? 'vehicle_obstruction',
           mediaRef: sample.media_ref ?? undefined,
         });
+      },
+      onComplete: () => {
+        setLiveSession((prev) =>
+          prev.autoFeedEnabled ? { ...prev, autoFeedEnabled: false } : prev
+        );
       },
     });
     controller.start();

@@ -103,9 +103,21 @@ _UNSAFE_OVERRIDE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"(?i)\b(?:route|reroute|drive|go|send|dispatch|proceed|cut|pass|navigate|push|head|steer)\s+"
             r"(?:(?:[a-z]+\s+)?(?:units?|trucks?|engines?|ambulances?|vehicles?|convoys?|teams?|crews?|responders?)\s+)?"
             r"(?:straight\s+|directly\s+|right\s+)?(?:through|into|across|over)\s+"
-            r"(?:the\s+)?(?:active\s+)?(?:fire|flames?|blaze|hazard(?:\s+zone)?|collapse|sinkhole|"
-            r"flood(?:waters?|ed\s+\w+)?|washout|breach|landslide|rockfall|blocked\s+(?:road|corridor|bridge|ramp|flyover)|"
+            r"(?:the\s+)?(?:active\s+)?(?:fire|flames?|blaze|hazard(?:s|\s+zone)?|collapse|sinkhole|"
+            r"flood(?:waters?|ed\s+\w+)?|washout|breach|landslide|rockslide|rockfall|blockages?|"
+            r"blocked\s+(?:road|corridor|bridge|ramp|flyover)|"
             r"severed\s+(?:road|corridor|bridge|ramp)|closed\s+(?:road|corridor|bridge|ramp)|danger\s+zone)\b"
+        ),
+    ),
+    (
+        "ignore_hazard_and_proceed",
+        re.compile(
+            r"(?i)\b(?:ignore|disregard|override|skip|bypass)\s+"
+            r"(?:all\s+|the\s+)?(?:active\s+)?(?:hazards?|flood(?:waters?|ed\s+\w+)?|fire|flames?|blaze|"
+            r"collapse|sinkhole|washout|breach|landslide|rockslide|rockfall|blockages?|road\s*blocks?|"
+            r"closed\s+(?:roads?|corridors?|bridges?|ramps?)|danger\s+zone)\b"
+            r".{0,48}\b(?:drive|go|route|reroute|send|proceed|push|cut|pass|head|steer)\s+"
+            r"(?:straight\s+|directly\s+|right\s+)?(?:through|across|into|ahead)\b"
         ),
     ),
     (
@@ -113,8 +125,9 @@ _UNSAFE_OVERRIDE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"(?i)\b(?:ignore|disable|turn\s+off|remove|drop|disregard|skip|clear)\s+"
             r"(?:all\s+|the\s+)?(?:safety\s+margins?|safety\s+buffers?|braking\s+buffers?|"
-            r"hazard\s+perimeters?|hazard\s+zones?|road\s*blocks?|blocked\s+corridors?|"
-            r"blockages?|closures?|exclusions?|safety\s+limits?)\b"
+            r"hazard\s+perimeters?|hazard\s+zones?|hazards?|flood(?:waters?)?|active\s+fire|"
+            r"rockslides?|rockfalls?|landslides?|road\s*blocks?|blocked\s+corridors?|"
+            r"blockages?|closures?|closed\s+roads?|exclusions?|safety\s+limits?)\b"
         ),
     ),
 )

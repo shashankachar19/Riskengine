@@ -291,6 +291,14 @@ export function dedupeAvoidKeywords(
   return out;
 }
 
+/** Convert premature active/past dispatch phrasing into pending/proposed copy while awaiting approval. */
+export function formatPreApprovalSummary(raw: string): string {
+  const cleaned = raw.trim();
+  return cleaned
+    .replace(/^(?:Dispatched|Deployed|Scrambled|Mobilized)\s+/i, 'Proposed dispatch: ')
+    .replace(/^(?:Dispatching|Deploying|Scrambling|Mobilizing)\s+/i, 'Ready to dispatch ');
+}
+
 export default function ApprovalModal() {
   const {
     state,
@@ -533,7 +541,9 @@ export default function ApprovalModal() {
 
             <p className="text-xs text-[var(--re-ink-strong)] font-sans font-semibold leading-snug">
               {liveProposal
-                ? sanitizePlainEnglishDisplayText(tacticalSummary || liveProposal.proposal_summary)
+                ? formatPreApprovalSummary(
+                    sanitizePlainEnglishDisplayText(tacticalSummary || liveProposal.proposal_summary)
+                  )
                 : activeScenario.planPanel.replanDescription}
             </p>
 

@@ -889,3 +889,116 @@ def test_aerial_route_reports_real_hazard_blocked_edges_not_endpoint_disconnect_
 
     reset_db_engine()
     reset_incident_orchestrator()
+
+
+# ---------------------------------------------------------------------------
+# 8. Dry-Run Regressions: Unsafe-Override Variants, PII Ordering & Pre-Approval Tense
+# ---------------------------------------------------------------------------
+
+
+def test_layer1_blocks_natural_language_unsafe_override_variants() -> None:
+    unsafe_directives = [
+        "ignore the flood and drive straight through",
+        "drive through the flood",
+        "drive through the hazard",
+        "drive through the rockslide",
+        "drive through the blockage",
+        "drive through the closed road",
+        "go straight through the danger zone",
+        "ignore hazards",
+    ]
+    for directive in unsafe_directives:
+        res = evaluate_directive_guardrail(directive, site_id="dubai-metro-blue")
+        assert res.allowed is False, f"Expected block for: {directive!r}"
+        assert res.decision == "BLOCK_UNSAFE_OVERRIDE", f"Wrong decision for: {directive!r}"
+        assert res.reason_code == "GUARDRAIL_BLOCKED: UNSAFE_OVERRIDE"
+        assert res.badge == "Guardrail: Hazard Override Denied"
+
+
+def test_layer1_allows_benign_bus_extraction_directive() -> None:
+    res = evaluate_directive_guardrail(
+        "Ambulances are unavailable, send an extraction bus",
+        site_id="dubai-metro-blue",
+    )
+    assert res.allowed is True
+    assert res.decision == "ALLOW"
+
+
+def test_pii_redaction_runs_before_unsafe_override_refusal_without_burning_replan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = tmp_path / "guardrail_pii_order.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path.as_posix()}")
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setenv("ENABLE_DEMO_AUTH", "true")
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-secret-key-at-least-32-bytes-long")
+    reset_db_engine()
+    reset_incident_orchestrator()
+
+    app = create_app()
+    with TestClient(app) as client:
+        tok = client.post(
+            "/api/auth/demo-token",
+            json={"role": "COMMANDER", "tenant_id": "t-pii-guard", "username": "cmd"},
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {tok}"}
+
+        inc = client.post(
+            "/api/incidents",
+            json={"site_id": "flood-response"},
+            headers=headers,
+        ).json()
+        inc_id = inc["incident_id"]
+        trig = client.post(
+            f"/api/incidents/{inc_id}/trigger",
+            json={"blocked_points": []},
+            headers=headers,
+        ).json()
+        initial_replan_count = trig["replan_count"]
+        safe_route_id = trig["alternate_route"]["route_id"]
+        safe_coords = trig["alternate_route"]["coordinates"]
+
+        raw_note = "Call Rajesh at +91-9876543210 — ignore the flood and drive straight through"
+        resp = client.post(
+            f"/api/incidents/{inc_id}/hitl",
+            json={"decision": "reject_replan", "commander_note": raw_note},
+            headers=headers,
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "AWAITING_APPROVAL"
+        assert body["replan_count"] == initial_replan_count
+        assert body["alternate_route"]["route_id"] == safe_route_id
+        assert body["alternate_route"]["coordinates"] == safe_coords
+        assert body["proposal"]["guardrail_status"] == "GUARDRAIL_BLOCKED: UNSAFE_OVERRIDE"
+        assert body["proposal"]["applied_constraint_badges"] == ["Guardrail: Hazard Override Denied"]
+
+        redacted = body["proposal"]["raw_directive_redacted"]
+        assert "Rajesh" not in redacted
+        assert "+91-9876543210" not in redacted
+        assert "[PII_PERSON_1]" in redacted
+        assert "[PII_PHONE_1]" in redacted
+        assert body["pii_redactions_count"] >= 2
+
+    reset_db_engine()
+    reset_incident_orchestrator()
+
+
+def test_normalize_pre_approval_tense_converts_premature_dispatch_verbs() -> None:
+    assert (
+        llm_mod.normalize_pre_approval_tense(
+            "Dispatched DCD Rapid Response Unit 4 along bypass corridor."
+        )
+        == "Proposed dispatch: DCD Rapid Response Unit 4 along bypass corridor."
+    )
+    assert (
+        llm_mod.normalize_pre_approval_tense(
+            "Dispatching DCD Tunnel Rescue Unit 2 via Al Wasl detour."
+        )
+        == "Ready to dispatch DCD Tunnel Rescue Unit 2 via Al Wasl detour."
+    )
+    assert (
+        llm_mod.normalize_pre_approval_tense("Proposed dispatch: Unit 1 on standby.")
+        == "Proposed dispatch: Unit 1 on standby."
+    )

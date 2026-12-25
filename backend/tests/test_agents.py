@@ -1355,7 +1355,7 @@ def test_unit_exclusion_reassignment_and_mine_replan_cycle(
         )
         assert "Ambulance 2" in proposal2["applied_constraints"]["excluded_units"]
         assert proposal2["applied_constraints"]["switch_resource"] is True
-        assert "Reassigned from Ambulance 2 to Ambulance 1" in proposal2["proposal_summary"]
+        assert "Proposed reassignment from Ambulance 2 to Ambulance 1" in proposal2["proposal_summary"]
         assert route2["mode"] == "ground"
         assert (
             snap2.values["alternate_route_edge_keys"]

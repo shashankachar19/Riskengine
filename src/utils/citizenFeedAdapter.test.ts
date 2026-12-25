@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_AUTO_FEED_ENABLED,
   createCitizenFeedController,
+  getCitizenFeedSampleKey,
   getDefaultChannelForSite,
   getSampleCitizenReportsForSite,
   shouldAutoFeedFire,
@@ -26,7 +27,17 @@ describe('citizenFeedAdapter decoupled field-report module', () => {
 
     for (const siteId of ['dubai-metro-blue', 'flood-response', 'mine-crisis']) {
       const samples = getSampleCitizenReportsForSite(siteId);
-      expect(samples.length).toBeGreaterThanOrEqual(2);
+      expect(samples.length).toBeGreaterThanOrEqual(3);
+      expect(samples.length).toBeLessThanOrEqual(5);
+      const uniqueKeys = new Set(samples.map((s) => getCitizenFeedSampleKey(siteId, s)));
+      expect(uniqueKeys.size).toBe(samples.length);
+      expect(
+        samples.some((s) => /\b(?:rumor|unconfirmed|maybe)\b/i.test(s.report_text))
+      ).toBe(true);
+      const credibleCount = samples.filter(
+        (s) => !/\b(?:rumor|unconfirmed|maybe)\b/i.test(s.report_text)
+      ).length;
+      expect(credibleCount).toBeGreaterThanOrEqual(2);
       for (const sample of samples) {
         expect(allowedChannelsBySite[siteId]).toContain(sample.channel_source);
         expect(sample.source_mode).toBe('auto_feed');
@@ -112,5 +123,46 @@ describe('citizenFeedAdapter decoupled field-report module', () => {
     ctrl.stop();
     vi.advanceTimersByTime(20000);
     expect(emitted).toHaveLength(1);
+  });
+
+  it('emits each distinct sample at most once, stops automatically when exhausted, and respects shared dedup set', () => {
+    vi.useFakeTimers();
+    const emittedKeys = new Set<string>();
+    const emitted: string[] = [];
+    const onComplete = vi.fn();
+    const samples = getSampleCitizenReportsForSite('dubai-metro-blue');
+
+    const ctrl = createCitizenFeedController({
+      siteId: 'dubai-metro-blue',
+      intervalMs: 2000,
+      emittedKeys,
+      onEmit: (sample) => {
+        emitted.push(sample.report_text);
+      },
+      onComplete,
+    });
+    ctrl.start();
+    vi.advanceTimersByTime(60000);
+
+    expect(emitted).toHaveLength(samples.length);
+    expect(new Set(emitted).size).toBe(samples.length);
+    expect(ctrl.isRunning()).toBe(false);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+
+    // Restarting with the same emittedKeys must not re-emit duplicates
+    const onCompleteAgain = vi.fn();
+    const ctrlRestart = createCitizenFeedController({
+      siteId: 'dubai-metro-blue',
+      intervalMs: 2000,
+      emittedKeys,
+      onEmit: (sample) => {
+        emitted.push(sample.report_text);
+      },
+      onComplete: onCompleteAgain,
+    });
+    ctrlRestart.start();
+    vi.advanceTimersByTime(10000);
+    expect(emitted).toHaveLength(samples.length);
+    expect(onCompleteAgain).toHaveBeenCalledTimes(1);
   });
 });
