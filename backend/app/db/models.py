@@ -199,3 +199,14 @@ class HitlDecisionRecord(Base):
     )
 
     incident: Mapped[Incident] = relationship(back_populates="hitl_decisions")
+
+
+class WarehouseRun(Base):
+    """One isolated logistics exercise. Revision is the approval concurrency guard."""
+
+    __tablename__ = "warehouse_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), ForeignKey("tenants.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)

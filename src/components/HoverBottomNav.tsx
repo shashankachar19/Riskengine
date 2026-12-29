@@ -15,13 +15,6 @@ export default function HoverBottomNav() {
     liveSession,
   } = useSimulation();
 
-  const [isExplainerOpen, setIsExplainerOpen] = useState(false);
-  const [dismissedUntilLeave, setDismissedUntilLeave] = useState(false);
-
-  useEffect(() => {
-    setIsExplainerOpen(false);
-  }, [state.step, activeScenario.id]);
-
   if (!missionStarted) return null;
 
   const currentStepConfig = activeScenario.steps[state.step] || activeScenario.steps[0];
@@ -32,8 +25,26 @@ export default function HoverBottomNav() {
     liveSession,
   });
 
+  const actions = [() => goToStep(1), () => goToStep(2), () => goToStep(3), openApprovalModal, openImpactReport];
+  return <StepControl state={state} currentStepConfig={currentStepConfig}
+    bottomNavText={bottomNavText} action={actions[state.step]} key={activeScenario.id} />;
+}
+
+export function StepControl({ state, currentStepConfig, bottomNavText, action, label }: {
+  state: { step: number; isProcessing: boolean; processingMessage?: string | null };
+  currentStepConfig: { explainerTitle?: string; explainerText?: string; navButton: string };
+  bottomNavText: string;
+  action: () => void;
+  label?: string;
+}) {
+  const [isExplainerOpen, setIsExplainerOpen] = useState(false);
+  const [dismissedUntilLeave, setDismissedUntilLeave] = useState(false);
+
+  useEffect(() => {
+    setIsExplainerOpen(false);
+  }, [state.step]);
+
   let icon = null;
-  let action = () => {};
   let textClass = 'text-[var(--re-ink)]';
   let buttonClass =
     'bg-[var(--re-surface-alt)] hover:bg-[var(--re-surface-hover)] text-[var(--re-ink)]';
@@ -48,7 +59,6 @@ export default function HoverBottomNav() {
       badgeClass = 're-pill-accent';
       buttonClass =
         'bg-[#CC9E4C] hover:bg-[#B88A3B] text-[#442C1B] border border-[#9E7326] shadow-[0_6px_18px_rgba(204,158,76,0.42)]';
-      action = () => goToStep(1);
       break;
     case 1:
       icon = <AlertTriangle className="w-4 h-4 text-[var(--re-danger-text)]" />;
@@ -57,7 +67,6 @@ export default function HoverBottomNav() {
       textClass = 'text-[var(--re-danger-text)] font-bold';
       buttonClass =
         're-btn-danger font-black animate-[pulse_2s_ease-in-out_infinite] ring-4 ring-[var(--re-danger)]/30 shadow-[0_0_25px_var(--re-danger-glow)]';
-      action = () => goToStep(2);
       break;
     case 2:
       icon = <ShieldAlert className="w-4 h-4 text-[var(--re-warn-text)]" />;
@@ -66,7 +75,6 @@ export default function HoverBottomNav() {
       textClass = 'text-[var(--re-warn-text)] font-bold';
       buttonClass =
         're-btn-warn font-black animate-[pulse_2s_ease-in-out_infinite] ring-4 ring-[var(--re-warn)]/30 shadow-[0_0_25px_var(--re-warn-glow)]';
-      action = () => goToStep(3);
       break;
     case 3:
       icon = <Cpu className="w-4 h-4 text-[var(--re-danger-text)]" />;
@@ -75,7 +83,6 @@ export default function HoverBottomNav() {
       textClass = 'text-[var(--re-danger-text)] font-bold';
       buttonClass =
         're-btn-danger font-black animate-[pulse_2s_ease-in-out_infinite] ring-4 ring-[var(--re-danger)]/30 shadow-[0_0_25px_var(--re-danger-glow)]';
-      action = () => openApprovalModal();
       break;
     case 4:
       icon = <ShieldCheck className="w-4 h-4 text-[var(--re-accent-text)]" />;
@@ -84,7 +91,6 @@ export default function HoverBottomNav() {
       textClass = 'text-[var(--re-accent-text)] font-bold';
       buttonClass =
         're-btn-accent font-black shadow-[0_4px_15px_var(--re-accent-glow)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer ring-4 ring-[var(--re-accent)]/25';
-      action = () => openImpactReport();
       break;
   }
 
@@ -124,7 +130,7 @@ export default function HoverBottomNav() {
           data-testid="bottom-nav-status-badge"
           className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md border text-[10px] font-sans font-bold tracking-wide ${badgeClass}`}
         >
-          {badgeLabel}
+          {label ?? badgeLabel}
         </span>
         <div className={`font-sans text-xs tracking-wide truncate ${textClass}`}>
           {state.isProcessing ? (state.processingMessage || 'Evaluating alert telemetry...') : bottomNavText}

@@ -1,0 +1,12 @@
+reference,sku,event,units,match,location
+BAL-20,HDP-11,opening,1000,,
+GRN-12,HDP-11,receipt,500,,
+SHP-17,HDP-11,dispatch,300,,
+TR-402,HDP-11,transfer,100,,
+DM-002,HDP-11,writeoff,20,,
+CNT-22,HDP-11,count,1050,,C-03-04
+SHP-41,HDP-11,late_dispatch,15,,
+POD-41,HDP-11,delivery_receipt,15,SHP-41,
+TR-499,HDP-11,late_transfer,10,,
+GRN-99,HDP-11,transfer_receipt,10,TR-499,
+QC-BT17,HDP-11,inspection_fail,8,,QC-01-02

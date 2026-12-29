@@ -53,6 +53,7 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
+    warehouse_drill_file: str = ""
     app_version: str = "0.1.0"
     llm_provider: LlmProvider = "ollama"
     llm_timeout_s: float = 60.0

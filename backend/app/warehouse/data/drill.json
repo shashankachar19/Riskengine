@@ -1,0 +1,40 @@
+{
+  "operator": "GulfLink Logistics",
+  "fire_site": "WH-04",
+  "count_site": "WH-02",
+  "alarm": "10:30",
+  "alarm_zone": "B",
+  "backlog_limit": 240,
+  "max_replans": 5,
+  "orders": {
+    "urgent": 120,
+    "express": 100,
+    "standard": 80
+  },
+  "sites": [
+    { "id": "WH-01", "name": "Dubai South", "value": 935000, "capacity": 90, "position": [24.903, 55.186], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-02", "name": "Ras Al Khor", "value": 648000, "capacity": 0, "position": [25.188, 55.361], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-03", "name": "Umm Ramool", "value": 476000, "capacity": 0, "position": [25.235, 55.383], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-04", "name": "Al Quoz", "capacity": 0, "position": [25.128, 55.233], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-05", "name": "Jebel Ali", "value": 1160000, "capacity": 75, "position": [25.011, 55.065], "jurisdiction": "Free Zone (JAFZA)", "storage_class": "Electronics / General" },
+    { "id": "WH-06", "name": "Al Qusais", "value": 540000, "capacity": 0, "position": [25.292, 55.405], "jurisdiction": "Mainland Dubai", "storage_class": "Cold-Partition" },
+    { "id": "WH-07", "name": "Dubai Investment Park", "value": 875000, "capacity": 55, "position": [24.972, 55.164], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-08", "name": "Dubai Industrial City", "value": 745000, "capacity": 0, "position": [24.85, 55.083], "jurisdiction": "Mainland Dubai", "storage_class": "Bulk Containment" },
+    { "id": "WH-09", "name": "Al Warsan", "value": 430000, "capacity": 0, "position": [25.16, 55.457], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-10", "name": "Jebel Ali South", "value": 695000, "capacity": 0, "position": [24.923, 55.043], "jurisdiction": "Free Zone (JAFZA)", "storage_class": "Electronics / General" }
+  ],
+  "stock": [
+    { "sku": "LP-01", "item": "Laptops", "units": 100, "unit_cost": 3000, "invoice": "INV-011", "owner": "Client A", "location": "A-01-01" },
+    { "sku": "PH-07", "item": "Smartphones", "units": 200, "unit_cost": 1500, "invoice": "INV-012", "owner": "Client A", "location": "A-02-01" },
+    { "sku": "HP-08", "item": "Headphones", "units": 500, "unit_cost": 200, "invoice": "INV-013", "owner": "Client B", "location": "B-01-02" },
+    { "sku": "MN-22", "item": "Monitors", "units": 150, "unit_cost": 800, "invoice": "INV-014", "owner": "Client B", "location": "B-02-01" }
+  ],
+  "movements": [
+    { "sku": "LP-01", "units": 20, "time": "09:42", "ref": "TR-721", "kind": "transfer" },
+    { "sku": "HP-08", "units": 50, "time": "10:08", "ref": "SHP-88", "kind": "dispatch" }
+  ],
+  "confirmations": [
+    { "ref": "TR-721", "sku": "LP-01", "units": 20, "proof": "WH-07 receipt GRN-412", "kind": "transfer", "time": "10:02" },
+    { "ref": "SHP-88", "sku": "HP-08", "units": 50, "proof": "Carrier pickup POD-88", "kind": "dispatch", "time": "10:09" }
+  ]
+}

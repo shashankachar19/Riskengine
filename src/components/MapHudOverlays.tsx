@@ -264,6 +264,13 @@ export function MapAlertStrip() {
     return null;
   }
 
+  return <GuidedStrip info={activeGuidedTooltip} />;
+}
+
+export function GuidedStrip({ info: activeGuidedTooltip }: {
+  info: NonNullable<ReturnType<typeof getLiveHudCopy>['guidedTooltip']>;
+}) {
+
   return (
     <div
       data-testid="guided-status-banner"
@@ -303,10 +310,12 @@ export function MapLegendCard({
   isOpen,
   onToggle,
   showTrigger = true,
+  logistics = false,
 }: {
   isOpen: boolean;
   onToggle: () => void;
   showTrigger?: boolean;
+  logistics?: boolean;
 }) {
   if (!showTrigger && !isOpen) {
     return null;
@@ -349,24 +358,24 @@ export function MapLegendCard({
         >
           <div className="flex items-center gap-2">
             <span className="w-5 h-1 rounded-full bg-[#CC9E4C] shrink-0" />
-            <span>Active Rescue Route</span>
+            <span>{logistics ? 'Backup order allocation' : 'Active Rescue Route'}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-5 border-t-2 border-dashed border-[#6B2717] shrink-0" />
-            <span>Blocked Road or Hazard</span>
+            <span className={logistics ? "w-5 border-t-2 border-dashed border-[#F6EFE2] shrink-0" : "w-5 border-t-2 border-dashed border-[#6B2717] shrink-0"} />
+            <span>{logistics ? 'Pending plan' : 'Blocked Road or Hazard'}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-3.5 h-3.5 rounded-full border-2 border-[#6B2717] bg-[#6B2717]/35 shrink-0 mx-0.5" />
-            <span>Alert / Danger Zone</span>
+            <span>{logistics ? 'Restricted facility' : 'Alert / Danger Zone'}</span>
           </div>
           <div className="flex items-center gap-2">
             <span
               className="w-5 flex items-center justify-center shrink-0"
               dangerouslySetInnerHTML={{
-                __html: getMarkerSvgHtml('ambulance', '#CC9E4C', 14),
+                __html: getMarkerSvgHtml(logistics ? 'truck' : 'ambulance', '#CC9E4C', 14),
               }}
             />
-            <span>Assigned Rescue Unit</span>
+            <span>{logistics ? 'Backup warehouse' : 'Assigned Rescue Unit'}</span>
           </div>
         </div>
       )}
@@ -411,7 +420,7 @@ export default function MapHudOverlays({
     getDefaultChannelForSite(activeScenario.id)
   );
   const [hazardType, setHazardType] = useState<CitizenHazardType>('vehicle_obstruction');
-  const [isLegendOpen, setIsLegendOpen] = useState(false);
+
 
   useEffect(() => {
     onSetCitizenPopoverOpen(false);
@@ -741,6 +750,21 @@ export default function MapHudOverlays({
 
       {state.step >= 1 && <SlopeDisplacementPanel defaultCompact={isNarrowMap} />}
 
+      <MapPlayback {...{ isPlaybackPaused, onTogglePlaybackPaused, playbackSpeed, onSetPlaybackSpeed }}
+        district={activeScenario.location.district} />
+    </>
+  );
+}
+
+export function MapPlayback({
+  district, logistics = false, isPlaybackPaused, onTogglePlaybackPaused, playbackSpeed, onSetPlaybackSpeed,
+}: Pick<MapHudOverlaysProps, 'isPlaybackPaused' | 'onTogglePlaybackPaused' | 'playbackSpeed' | 'onSetPlaybackSpeed'> & {
+  district: string;
+  logistics?: boolean;
+}) {
+  const [isLegendOpen, setIsLegendOpen] = useState(false);
+  return (
+    <>
       {/* Consolidated Top-Right Strip: Plain Location + Playback Speed + Collapsed Legend Toggle */}
       <div
         data-testid="map-top-right-strip"
@@ -752,7 +776,7 @@ export default function MapHudOverlays({
           data-testid="map-district-badge"
           className="px-2 py-1 text-[11px] font-sans font-bold tracking-wide text-[var(--re-map-hud-fg)] whitespace-nowrap truncate max-w-[140px]"
         >
-          {activeScenario.location.district}
+          {district}
         </span>
 
         <div className="h-3.5 w-px bg-[var(--re-map-hud-border)] shrink-0" />
@@ -831,6 +855,7 @@ export default function MapHudOverlays({
         isOpen={isLegendOpen}
         onToggle={() => setIsLegendOpen((prev) => !prev)}
         showTrigger={false}
+        logistics={logistics}
       />
     </>
   );

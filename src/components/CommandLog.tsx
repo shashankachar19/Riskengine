@@ -1,3 +1,4 @@
+import type { LogEntry } from '../scenarios/types';
 import { useEffect, useRef, useState } from 'react';
 import { useSimulation } from '../store/SimContext';
 import { formatOffsetClock } from '../utils/fleetSync';
@@ -55,6 +56,18 @@ export default function CommandLog({
   onToggleCollapse,
 }: CommandLogProps) {
   const { visibleLogs, state, engineMode, liveSession } = useSimulation();
+  return <ActivityDrawer {...{ isCollapsed, onToggleCollapse, visibleLogs, state, engineMode, liveSession }} />;
+}
+
+export function ActivityDrawer({
+  isCollapsed = false, onToggleCollapse, visibleLogs, state, engineMode, liveSession, audit,
+}: CommandLogProps & {
+  visibleLogs: LogEntry[];
+  state: { isProcessing: boolean; processingMessage?: string | null };
+  engineMode: 'live' | 'offline';
+  liveSession?: Pick<ReturnType<typeof useSimulation>['liveSession'], 'operationalTimeline' | 'piiRedactionsCount' | 'toolCallsCount'>;
+  audit?: { count: number; rows: React.ReactNode };
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [seenLogCount, setSeenLogCount] = useState(visibleLogs.length);
   const [activeTab, setActiveTab] = useState<'logs' | 'timeline'>('logs');
@@ -71,7 +84,7 @@ export default function CommandLog({
     if (!isCollapsed && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [isCollapsed, visibleLogs, liveSession.toolCallsCount]);
+  }, [isCollapsed, visibleLogs, liveSession?.toolCallsCount]);
 
   const unreadCount = isCollapsed
     ? Math.max(0, visibleLogs.length - seenLogCount)
@@ -146,7 +159,7 @@ export default function CommandLog({
           </h2>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {engineMode === 'live' && liveSession.piiRedactionsCount > 0 && (
+            {engineMode === 'live' && liveSession && liveSession.piiRedactionsCount > 0 && (
               <span
                 data-testid="pii-firewall-badge"
                 title="Personal contact details automatically hidden"
@@ -203,7 +216,7 @@ export default function CommandLog({
             }`}
           >
             <Clock className="w-3 h-3" />
-            <span>Timeline ({liveSession.operationalTimeline.length})</span>
+            <span>Timeline ({audit?.count ?? liveSession?.operationalTimeline.length ?? 0})</span>
           </button>
         </div>
       </div>
@@ -212,7 +225,7 @@ export default function CommandLog({
         ref={containerRef}
         className="flex-1 overflow-y-auto min-h-0 relative p-2.5 custom-scrollbar bg-[var(--re-surface-card)]"
       >
-        {activeTab === 'timeline' ? (
+        {activeTab === 'timeline' ? audit?.rows ?? (
           <div data-testid="dual-clock-timeline-pane" className="space-y-2">
             <div className="p-2 rounded-xl bg-[var(--re-surface-alt)] border border-[var(--re-border)] space-y-1 text-[10px] font-sans">
               <div className="font-bold text-[var(--re-ink)] uppercase tracking-wide">
@@ -223,7 +236,7 @@ export default function CommandLog({
               </div>
             </div>
 
-            {liveSession.operationalTimeline.length === 0 ? (
+            {!liveSession?.operationalTimeline.length ? (
               <div className="p-4 rounded-xl border border-dashed border-[var(--re-border)] text-center text-[11px] font-sans text-[var(--re-ink-subtle)]">
                 Trigger an alert to view AI timing and field rescue milestones.
               </div>
@@ -375,7 +388,7 @@ export default function CommandLog({
             }
 
             const levelClass = LOG_LEVEL_CLASS[log.level] ?? 're-log-system';
-            const humanized = humanizeActivityLog(log);
+            const humanized = audit ? { roleLabel: log.source, plainMessage: log.message } : humanizeActivityLog(log);
 
             return (
               <div

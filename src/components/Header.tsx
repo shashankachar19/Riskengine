@@ -48,6 +48,32 @@ export default function Header() {
     liveSession,
     switchRole,
   } = useSimulation();
+  return <CommandHeader {...{
+    state, activeScenario, selectScenario, resetSimulation, returnToHome,
+    engineMode, authRole, liveSession, switchRole,
+  }} scenarios={ALL_SCENARIOS} />;
+}
+
+type MenuOption = { id: string; name: string; location: { district: string } };
+type Role = 'COMMANDER' | 'OBSERVER';
+
+export function CommandHeader<T extends MenuOption>({
+  state, activeScenario, selectScenario, resetSimulation, returnToHome, scenarios,
+  engineMode, authRole, liveSession, switchRole, statusLabel, accessLabel,
+}: {
+  state: { siteStatus: string; isProcessing: boolean; processingMessage?: string | null; step: number };
+  activeScenario: T;
+  scenarios: readonly T[];
+  selectScenario: (scenario: T) => void;
+  resetSimulation: () => void;
+  returnToHome: () => void;
+  engineMode: 'live' | 'offline';
+  authRole: Role;
+  switchRole: (role: Role) => void;
+  liveSession: { tenantId: string | null };
+  statusLabel?: string;
+  accessLabel?: string;
+}) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isRbacOpen, setIsRbacOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -126,7 +152,7 @@ export default function Header() {
                 <div className="px-3.5 py-1.5 text-xs font-mono font-bold text-[var(--re-ink-subtle)] tracking-wider uppercase border-b border-[var(--re-border-subtle)]">
                   Switch Scenario
                 </div>
-                {ALL_SCENARIOS.map((s) => (
+                {scenarios.map((s) => (
                   <button
                     key={s.id}
                     type="button"
@@ -191,7 +217,7 @@ export default function Header() {
           <>
             <div className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
             <span className="text-xs font-bold truncate">
-              {formatClearStatusPill(state.step, state.siteStatus)}
+              {statusLabel ?? formatClearStatusPill(state.step, state.siteStatus)}
             </span>
           </>
         )}
@@ -252,7 +278,7 @@ export default function Header() {
                     <span className="text-[var(--re-ink-subtle)] uppercase">Access</span>
                     <span className="font-bold text-[var(--re-ink-strong)] text-right">
                       {authRole === 'COMMANDER'
-                        ? 'Dispatch & HITL Override'
+                        ? (accessLabel ?? 'Dispatch & HITL Override')
                         : 'Read-Only Audit'}
                     </span>
                   </div>
@@ -324,4 +350,29 @@ export default function Header() {
       </div>
     </header>
   );
+}
+
+/** Human-supervised V2 header. Keep V1's controls separate from the warehouse workflow. */
+export function WarehouseHeader<T extends MenuOption>({scenarios,scenario,choose,status,restricted,role,switchRole,reset,busy}:{
+  scenarios:readonly T[]; scenario:T; choose:(scenario:T)=>void; status:string; restricted:boolean
+  role:Role; switchRole:(r:Role)=>void; reset:()=>void; busy:boolean
+}) {
+  return <header className="ex-header">
+    <div className="ex-brand"><span><RiskEngineLogo size={26}/></span>
+      <div><b>RISK<span>ENGINE.</span></b><small>Human-supervised</small></div>
+    </div>
+    <label className="ex-scenario">
+      <small>Scenario</small>
+      <select aria-label="Scenario" value={scenario.id} disabled={busy}
+        onChange={event=>choose(scenarios.find(s=>s.id===event.target.value)!)}>
+        {scenarios.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>
+    <div className={'ex-status'+(restricted?' is-locked':'')} role="status"><i/>{status}</div>
+    <div className="ex-role" role="group" aria-label="Demo role">
+      {(['COMMANDER','OBSERVER'] as const).map(r=><button key={r} disabled={busy} aria-pressed={role===r}
+        data-testid={'role-toggle-'+r.toLowerCase()} onClick={()=>{if(role!==r)switchRole(r)}}>{r}</button>)}
+    </div>
+    <button className="ex-reset" onClick={reset} disabled={busy||role==='OBSERVER'}><RotateCcw size={15}/> Reset Demo</button>
+  </header>
 }

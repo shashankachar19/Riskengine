@@ -1,0 +1,178 @@
+{
+  "at": "2026-12-28T17:30:54.199928+00:00",
+  "provider": "gemini",
+  "preview": "gemini",
+  "sample": "Synthetic WH-02 and WH-04 local replay",
+  "results": [
+    {
+      "command": "investigate",
+      "wall_ms": 7942,
+      "stages": [
+        {
+          "agent": "Data & Incident",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Inventory Intelligence",
+          "action": "quality",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 1143
+        },
+        {
+          "agent": "Evidence Verification",
+          "action": "count_sheet",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 6749
+        },
+        {
+          "agent": "Risk & Recovery",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Commander Approval",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Audit & Insurance",
+          "source": "tool",
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "command": "incident",
+      "wall_ms": 2394,
+      "stages": [
+        {
+          "agent": "Data & Incident",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Inventory Intelligence",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Evidence Verification",
+          "action": "custody",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 1227
+        },
+        {
+          "agent": "Risk & Recovery",
+          "action": "deadline",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 1122
+        },
+        {
+          "agent": "Commander Approval",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Audit & Insurance",
+          "source": "tool",
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "command": "replan",
+      "wall_ms": 1418,
+      "stages": [
+        {
+          "agent": "Data & Incident",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Inventory Intelligence",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Evidence Verification",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Risk & Recovery",
+          "action": "deadline",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 1368
+        },
+        {
+          "agent": "Commander Approval",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Audit & Insurance",
+          "source": "tool",
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "command": "approve",
+      "wall_ms": 7489,
+      "stages": [
+        {
+          "agent": "Data & Incident",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Inventory Intelligence",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Evidence Verification",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Risk & Recovery",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Commander Approval",
+          "source": "tool",
+          "ms": 0
+        },
+        {
+          "agent": "Coordination",
+          "action": "scheduling",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 5921
+        },
+        {
+          "agent": "Audit & Insurance",
+          "action": "official",
+          "source": "gemini",
+          "model": "gemini-3.5-flash-lite",
+          "reason": "",
+          "ms": 1531
+        }
+      ]
+    }
+  ]
+}

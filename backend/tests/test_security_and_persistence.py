@@ -866,7 +866,11 @@ def test_alembic_0003_migration_and_downgrade_on_sqlite(
         cols_after_up = {col["name"] for col in inspect(engine).get_columns("incidents")}
         assert {"citizen_reports_json", "corridor_clearance_json"}.issubset(cols_after_up)
 
-        alembic_command.downgrade(alembic_cfg, "-1")
+        assert "warehouse_runs" in inspect(engine).get_table_names()
+        alembic_command.downgrade(alembic_cfg, "0003_citizen_reports_and_clearance")
+        assert "warehouse_runs" not in inspect(engine).get_table_names()
+        assert {col["name"] for col in inspect(engine).get_columns("incidents")} == cols_after_up
+        alembic_command.downgrade(alembic_cfg, "0002_fleet_and_timeline_json")
         cols_after_down = {col["name"] for col in inspect(engine).get_columns("incidents")}
         assert "citizen_reports_json" not in cols_after_down
         assert "corridor_clearance_json" not in cols_after_down
@@ -1200,7 +1204,3 @@ def test_inject_blockage_supports_cumulative_points_and_reopens_resolved_inciden
         assert alt_2 != alt_1
         assert reopen_data["alternate_route"]["blocked_edges_count"] >= blocked_1
         assert "edges avoided" not in reopen_data["alternate_route"]["route_label"].lower()
-
-
-
-

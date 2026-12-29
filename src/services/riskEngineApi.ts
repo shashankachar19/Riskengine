@@ -154,7 +154,7 @@ function extractErrorDetail(payload: unknown, fallbackStatus: number): string {
   return `Request failed with HTTP status ${fallbackStatus}`;
 }
 
-async function apiRequest<T>(
+export async function apiRequest<T>(
   path: string,
   init: {
     method: 'GET' | 'POST';

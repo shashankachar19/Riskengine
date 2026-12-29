@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { CommandCanvas, CommandWorkspace } from './CommandWorkspace';
 import Header from './Header';
 import GISMap from './GISMap';
 import WelcomeModal from './WelcomeModal';
@@ -53,25 +54,7 @@ export default function CommandCenter() {
   }, [missionStarted, state.step, state.showApprovalModal, state.showImpactReport]);
 
   return (
-    <div className="h-screen w-screen max-h-screen bg-[var(--re-canvas)] overflow-clip font-sans text-[var(--re-ink)] flex flex-col p-2.5 relative box-border transition-colors duration-200">
-      {/* Topographic Ambient Accents */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-30"
-        style={{
-          backgroundImage:
-            'radial-gradient(var(--re-grid-dot) 1px, transparent 1px)',
-          backgroundSize: '24px 24px',
-        }}
-      />
-      <div
-        className="absolute -top-24 right-1/4 w-96 h-96 rounded-full blur-3xl pointer-events-none"
-        style={{ background: 'var(--re-glow-1)' }}
-      />
-      <div
-        className="absolute -bottom-24 left-1/4 w-96 h-96 rounded-full blur-3xl pointer-events-none"
-        style={{ background: 'var(--re-glow-2)' }}
-      />
-
+    <CommandCanvas>
       {/* Pre-launch floating alerts (only before Command Center grid is mounted) */}
       {!missionStarted && rbacBanner && !state.showApprovalModal && (
         <div
@@ -157,12 +140,16 @@ export default function CommandCenter() {
 
       {/* Main Dashboard - Compact Bento Layout Fitting Windowed 1280x580+ */}
       {missionStarted && (
-        <div className="relative z-10 w-full h-full flex flex-col gap-2.5 min-h-0 flex-1">
-          {/* Header (Top Banner - spans full width) */}
-          <div className="h-14 flex-none re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl overflow-visible border z-30">
-            <Header />
-          </div>
-
+        <CommandWorkspace
+          header={<Header />}
+          resources={<ResourcePanel />}
+          strip={<MapAlertStrip />}
+          isLogsCollapsed={isLogsCollapsed}
+          sidebar={<RightSidebarResizable
+            isCollapsed={isLogsCollapsed}
+            onToggleCollapse={() => setIsLogsCollapsed((prev) => !prev)}
+          />}
+          banners={<>
           {/* Docked Status Banners (zero overlap with map controls or Legend) */}
           {rbacBanner && !state.showApprovalModal && (
             <div
@@ -239,44 +226,21 @@ export default function CommandCenter() {
             </div>
           )}
 
-          {/* 3-Column Work Area - Maximizes Map Canvas on 1280x580+ */}
-          <div
-            className={`flex-1 min-h-0 grid gap-2.5 transition-[grid-template-columns] duration-200 ease-out ${
-              isLogsCollapsed
-                ? 'grid-cols-[56px_minmax(0,1fr)_44px]'
-                : 'grid-cols-[56px_minmax(0,1fr)_clamp(320px,29vw,400px)]'
-            }`}
-          >
-            <div className="h-full re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl border z-20 overflow-visible">
-              <ResourcePanel />
-            </div>
-
-            <div className="h-full re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl relative border overflow-hidden flex flex-col">
-              <MapAlertStrip />
-              <div className="relative flex-1 min-h-0 overflow-hidden">
-                {activeScenario.id === 'mine-crisis' ? (
-                  <Suspense fallback={<Mine3DLoadingFallback />}>
-                    <Mine3DTwin />
-                  </Suspense>
-                ) : (
-                  <GISMap />
-                )}
-                <HoverBottomNav />
-              </div>
-            </div>
-
-            <div className="h-full min-h-0 re-panel transition-shadow duration-300 backdrop-blur-xl rounded-2xl overflow-hidden border">
-              <RightSidebarResizable
-                isCollapsed={isLogsCollapsed}
-                onToggleCollapse={() => setIsLogsCollapsed((prev) => !prev)}
-              />
-            </div>
-          </div>
-        </div>
+          </>}
+        >
+          {activeScenario.id === 'mine-crisis' ? (
+            <Suspense fallback={<Mine3DLoadingFallback />}>
+              <Mine3DTwin />
+            </Suspense>
+          ) : (
+            <GISMap />
+          )}
+          <HoverBottomNav />
+        </CommandWorkspace>
       )}
 
       <ImpactReportModal />
       <ApprovalModal />
-    </div>
+    </CommandCanvas>
   );
 }

@@ -23,6 +23,7 @@ from backend.app.agents.service import (
 from backend.app.config import Settings, get_settings
 from backend.app.db.session import get_session_factory, reset_db_engine
 from backend.app.routers.auth import router as auth_router
+from backend.app.routers.warehouse import router as warehouse_router
 from backend.app.routers.incidents import router as incidents_router
 from backend.app.routers.routing import router as routing_router, sites_router
 from backend.app.schemas.protocol import (
@@ -74,7 +75,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         title="RiskEngine Crisis Command API",
         version=settings.app_version,
         description=(
-            "Autonomous Multi-Agent Crisis Command Backend for "
+            "Human-supervised logistics and crisis command backend for "
             "Dubai AI Agents Championship."
         ),
         lifespan=lifespan,
@@ -89,6 +90,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     )
 
     fastapi_app.include_router(auth_router)
+    fastapi_app.include_router(warehouse_router)
     fastapi_app.include_router(routing_router)
     fastapi_app.include_router(sites_router)
     fastapi_app.include_router(incidents_router)

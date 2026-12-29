@@ -1,3 +1,4 @@
+import './index.css';
 import { SimProvider } from './store/SimContext';
 import CommandCenter from './components/CommandCenter';
 

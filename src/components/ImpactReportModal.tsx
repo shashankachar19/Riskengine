@@ -497,7 +497,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
             ${logoSvg}
             <div>
               <div class="logo-text">RISK<span>ENGINE.</span></div>
-              <div class="tagline">Autonomous Crisis Command &amp; Response Platform</div>
+              <div class="tagline">Human-Supervised Crisis Command &amp; Response Platform</div>
             </div>
           </div>
           <div class="meta">
@@ -511,7 +511,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
         <div class="banner">
           <div>
             <h2>MISSION ACCOMPLISHED // ZERO CASUALTIES</h2>
-            <p>${totalWorkers} of ${totalWorkers} site personnel successfully extracted via autonomous multi-agent dynamic bypass (${replanCount} replan cycles).</p>
+            <p>${totalWorkers} of ${totalWorkers} site personnel successfully extracted via human-supervised multi-agent dynamic bypass (${replanCount} replan cycles).</p>
           </div>
           <div class="stamp">VERIFIED: PASS</div>
         </div>
@@ -597,7 +597,7 @@ export function buildAuditReportPrintHtml(input: AuditPrintHtmlInput): string {
         }
 
         <div class="footer">
-          <div>RiskEngine Autonomous Command Platform — Verified Incident Audit Record · Simulated Telemetry &amp; Agency Broadcasts</div>
+          <div>RiskEngine Human-Supervised Command Platform — Verified Incident Audit Record · Simulated Telemetry &amp; Agency Broadcasts</div>
           <div>${escapeHtml(authority)} Compliant · Tool Invocations: ${toolTraces.length}</div>
         </div>
       </body>
@@ -778,7 +778,7 @@ export default function ImpactReportModal() {
                 {displayCoordTime}
               </div>
               <span className="text-[10px] text-[var(--re-accent-text)] font-bold block truncate">
-                {isLive ? 'Server-measured wall time' : 'Autonomous multi-agent eval'}
+                {isLive ? 'Server-measured wall time' : 'Human-Supervised multi-agent eval'}
               </span>
             </div>
 
