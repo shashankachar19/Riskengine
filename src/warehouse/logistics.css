@@ -136,6 +136,38 @@
   text-underline-offset: 2px; font-weight: 700;
 }
 .wh-dialog .ex-report-tabs { font-size: 13.5px }
+.wh-dialog .ex-subtabs {
+  display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; width: fit-content;
+  border-radius: 10px; border: 1px solid var(--re-border); background: var(--re-surface-alt);
+}
+.wh-dialog .ex-subtabs button {
+  padding: 6px 12px; border-radius: 7px; font-size: 12px; font-weight: 700;
+  color: var(--re-ink-muted); transition: 0.15s;
+}
+.wh-dialog .ex-subtabs button[aria-selected=true] {
+  background: var(--re-dark-bg); color: var(--re-dark-fg);
+}
+.wh-dialog .ex-subtab-pane { display: flex; flex-direction: column; gap: 12px }
+.wh-dialog .ex-subtab-pane.is-inactive { display: none }
+.wh-dialog .ex-source-ids { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--re-border-subtle) }
+.wh-dialog .ex-source-ids h3 { margin-bottom: 6px }
+.wh-dialog .ex-ref-chip.ex-ref { text-decoration: none }
+
+/* Compact above-the-fold layout for Review & Approve Plan modal */
+.wh-dialog .wh-body.is-recovery { padding: 10px 16px 12px; line-height: 1.38 }
+.wh-dialog .wh-body.is-recovery > * + * { margin-top: 8px }
+.wh-dialog .wh-body.is-recovery .ex-decision { gap: 12px }
+.wh-dialog .wh-body.is-recovery .ex-decision > div { padding: 2px 2px 5px }
+.wh-dialog .wh-body.is-recovery .ex-decision strong { font-size: 16px }
+.wh-dialog .wh-body.is-recovery .ex-lock { padding: 6px 10px; font-size: 12px }
+.wh-dialog .wh-body.is-recovery .bar { padding: 6px 10px }
+.wh-dialog .wh-body.is-recovery th, .wh-dialog .wh-body.is-recovery td { padding: 4px 10px }
+.wh-dialog .wh-body.is-recovery .ex-service-note { padding: 6px 10px; font-size: 11.5px; color: var(--re-ink-muted) }
+.wh-dialog .wh-body.is-recovery .ex-directive-form input:not([type=range]) { padding: 6px 10px; margin-bottom: 0; font-size: 12.5px }
+.wh-dialog .wh-body.is-recovery .ex-directive-form .btn { padding: 6px 12px; font-size: 12px }
+.wh-dialog .wh-body.is-recovery .ex-examples { margin-top: 5px; gap: 5px }
+.wh-dialog .wh-body.is-recovery .ex-examples button { padding: 3px 8px; font-size: 10.5px }
+.wh-dialog .wh-body.is-recovery .ex-inline-link { padding: 2px 4px; font-size: 11.5px }
 
 /* ── V2.1 Dune-Strict Badges, Constraints, Simulator, Readiness, Reverse Audit & Passport ── */
 .wh-dialog .ex-badge {
@@ -159,15 +191,29 @@
   background: var(--re-dark-bg); border-color: var(--re-dark-accent); color: var(--re-dark-fg);
 }
 .wh-dialog .ex-badge-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
-.wh-dialog .ex-site-cell { display: flex; flex-direction: column; gap: 2px; white-space: normal; min-width: 200px }
-.wh-dialog .ex-constraint-badge { margin-top: 2px; white-space: normal; border-radius: 6px; line-height: 14px }
+.wh-dialog .ex-site-cell { display: flex; flex-direction: column; gap: 2px; white-space: normal; min-width: 210px }
+.wh-dialog .ex-site-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px }
+.wh-dialog .ex-site-meta { font-size: 10px; color: var(--re-ink-subtle); font-weight: 600 }
+.wh-dialog .ex-constraint-badge { margin-top: 1px; padding: 1px 6px; white-space: normal; border-radius: 6px; line-height: 13px; font-size: 9.5px }
+.wh-dialog .ex-excluded-details {
+  border-top: 1px solid var(--re-border-subtle); background: var(--re-surface-alt);
+}
+.wh-dialog .ex-excluded-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 5px 10px; cursor: pointer; list-style: none;
+  font: 700 10.5px/16px var(--font-mono); color: var(--re-ink-muted);
+}
+.wh-dialog .ex-excluded-summary::-webkit-details-marker { display: none }
+.wh-dialog .ex-excluded-summary:hover { background: var(--re-surface-hover) }
+.wh-dialog .ex-excluded-hint { color: var(--re-accent-text); text-decoration: underline; text-underline-offset: 2px }
+.wh-dialog .ex-excluded-details[open] .ex-excluded-hint { display: none }
 .wh-dialog .ex-excluded-list {
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 10px 12px; border-top: 1px solid var(--re-border-subtle); background: var(--re-surface-alt);
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 6px 10px 8px; border-top: 1px solid var(--re-border-subtle); background: var(--re-surface-alt);
 }
 .wh-dialog .ex-excluded-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  padding: 6px 10px; border-radius: 8px; border: 1px solid var(--re-border-subtle); background: #fffaf080;
+  padding: 5px 9px; border-radius: 8px; border: 1px solid var(--re-border-subtle); background: #fffaf080;
 }
 .wh-dialog .ex-excluded-row strong { font-size: 12px }
 .wh-dialog .ex-custody-strip {
@@ -178,30 +224,34 @@
 .wh-dialog .ex-custody-strip small { color: var(--re-ink-subtle); margin-left: auto }
 
 .wh-dialog .ex-simulator {
-  display: flex; flex-direction: column; gap: 8px; padding: 11px 14px;
+  display: flex; flex-direction: column; gap: 5px; padding: 8px 12px;
   background: var(--re-surface-alt);
 }
 .wh-dialog .ex-sim-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
 }
-.wh-dialog .ex-sim-head h3 { margin: 0 }
+.wh-dialog .ex-sim-title h3 { margin: 0; font-size: 12.5px }
+.wh-dialog .ex-sim-title small { font-size: 10px }
+.wh-dialog .ex-sim-controls {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto;
+}
 .wh-dialog .ex-duration-group {
-  display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px;
+  display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px;
   border: 1px solid var(--re-border); background: var(--re-surface-solid);
 }
 .wh-dialog .ex-duration-group button {
-  padding: 4px 10px; border-radius: 7px; font: 700 11px/16px var(--font-mono); color: var(--re-ink-muted);
+  padding: 3px 9px; border-radius: 6px; font: 700 10.5px/15px var(--font-mono); color: var(--re-ink-muted);
 }
 .wh-dialog .ex-duration-group button[aria-pressed=true] {
   background: var(--re-dark-bg); color: var(--re-dark-fg);
 }
 .wh-dialog .ex-sim-metrics {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
-.wh-dialog .ex-sim-metrics strong { font-size: 16px; letter-spacing: -0.02em; color: var(--re-ink-strong) }
+.wh-dialog .ex-sim-metrics strong { font-size: 14px; letter-spacing: -0.02em; color: var(--re-ink-strong) }
 
 .wh-dialog .ex-progress-track {
-  width: 100%; height: 8px; border-radius: 999px; overflow: hidden;
+  width: 100%; height: 6px; border-radius: 999px; overflow: hidden;
   background: var(--re-surface-solid); border: 1px solid var(--re-border-subtle);
 }
 .wh-dialog .ex-progress-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease }
@@ -382,7 +432,20 @@
 .ex-nav button[aria-current] { background: #cc9e4c2e }
 .ex-nav .ex-primary { background: var(--re-accent); color: var(--re-ink-strong); font-weight: 750 }
 .ex-nav .ex-primary:hover { background: #d6ad62 }
+.ex-nav .ex-step {
+  display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 999px;
+  background: #442c1b18; color: var(--re-ink-strong); font: 700 10px/1 var(--font-mono); flex: none;
+}
+.ex-nav .ex-primary .ex-step { background: var(--re-dark-bg); color: var(--re-dark-fg) }
 .ex-primary small { font: 700 9.5px var(--font-mono); border-left: 1px solid #442c1b50; padding-left: 7px }
+.ex-guided-card { display: flex; flex-direction: column; gap: 6px }
+.ex-guided-steps {
+  list-style: none; margin: 4px 0 0; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 6px;
+  border-radius: 9px; border: 1px solid var(--re-border-subtle); background: var(--re-surface-alt);
+  font-size: 12px; color: var(--re-ink);
+}
+.ex-guided-steps b { font-family: var(--font-mono); color: var(--re-accent-text); margin-right: 4px }
 
 .ex-links { flex-wrap: wrap; gap: 6px }
 .ex-links button, .wh-dialog .ex-examples button {
@@ -503,7 +566,8 @@
     height: auto; width: auto; max-height: none; overflow: visible; display: block; padding: 0; background: white;
   }
   #root > div:has(.wh-dialog[open]) > :not(.wh-workspace), .wh-workspace > :not(dialog),
-  .wh-dialog button:not(.ex-ref), .wh-dialog .ex-tabs, .wh-dialog .wh-footer, .wh-dialog::backdrop { display: none !important }
+  .wh-dialog button:not(.ex-ref), .wh-dialog .ex-tabs, .wh-dialog .ex-subtabs, .wh-dialog .wh-footer, .wh-dialog::backdrop { display: none !important }
+  .wh-dialog .ex-subtab-pane, .wh-dialog .ex-subtab-pane.is-inactive { display: flex !important; flex-direction: column; gap: 10px }
   .wh-dialog[open], .wh-dialog fieldset, .wh-dialog .wh-body, .wh-dialog .panel, .wh-dialog .scroll {
     display: block; position: static; width: 100%; max-height: none; overflow: visible; border: 0; box-shadow: none; background: white;
   }

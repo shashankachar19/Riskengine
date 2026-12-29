@@ -18,12 +18,14 @@ type Props = {
   focus?: Focus
 }
 
+const isCompactViewport = () => typeof window !== 'undefined' && window.innerWidth <= 1400
+
 export default function WarehouseTwin({ run, scenario, selected, open, focus }: Props) {
   const [mode, setMode] = useState<View>(focus?.bin ? 'Interior' : 'Cutaway')
   const [opening, setOpening] = useState(false)
   const [agent, chooseAgent] = useState(0)
   const [manual, setManual] = useState<Selection>()
-  const [expanded, expand] = useState(true)
+  const [expanded, expand] = useState(() => !isCompactViewport())
   const [failed, fail] = useState(false)
 
   const model = useMemo(() => twinData(run, selected, scenario.id, opening), [run, selected, scenario.id, opening])
@@ -50,8 +52,9 @@ export default function WarehouseTwin({ run, scenario, selected, open, focus }: 
     setManual(undefined)
     chooseAgent(0)
     setOpening(false)
-    setMode(focus?.site === selected && focus.bin ? 'Interior' : 'Cutaway')
-    expand(true)
+    const hasBinFocus = !!(focus?.site === selected && focus.bin)
+    setMode(hasBinFocus ? 'Interior' : 'Cutaway')
+    expand(hasBinFocus || !isCompactViewport())
   }, [selected, run.revision, scenario.id, focus])
 
   useEffect(() => {

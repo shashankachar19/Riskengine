@@ -150,9 +150,9 @@ export function mountTwin(
     orbit.cursor.copy(interior ? orbit.target : new T.Vector3(0, 0, center))
     orbit.enablePan = !interior
     orbit.minDistance = interior ? 2.8 : 22
-    orbit.maxDistance = interior ? 8.5 : Math.max(220, w * 3.4)
-    orbit.minAzimuthAngle = interior ? -0.92 : -Infinity
-    orbit.maxAzimuthAngle = interior ? 0.92 : Infinity
+    orbit.maxDistance = interior ? 16 : Math.max(220, w * 3.4)
+    orbit.minAzimuthAngle = interior ? -1.05 : -Infinity
+    orbit.maxAzimuthAngle = interior ? 1.05 : Infinity
     orbit.minPolarAngle = interior ? 1.04 : 0.13
     orbit.maxPolarAngle = interior ? Math.PI * 0.585 : Math.PI * 0.465
   }
@@ -216,14 +216,22 @@ export function mountTwin(
     hall.outline(mode === 'Overview' ? undefined : selected)
     const inside = mode === 'Interior' && selected
     const isDockOrTransfer = selected?.kind === 'dock' || selected?.kind === 'transfer' || selected?.kind === 'receipt'
+    const isQc = selected?.kind === 'qc'
     const aim = inside ? inside.at.clone() : new T.Vector3(0, 2.8, center + 1.0)
     const eye = new T.Vector3()
     let fov = mode === 'Overview' ? 37 : 38
     if (inside) {
-      aim.z += isDockOrTransfer ? 0.4 : 0.55
-      aim.y = Math.min(3.5, Math.max(1.65, aim.y))
-      eye.copy(aim).add(new T.Vector3(isDockOrTransfer ? 2.4 : 1.35, 2.6 - aim.y * 0.4, isDockOrTransfer ? 6.8 : 5.4))
-      fov = 70
+      if (isQc) {
+        aim.z += 0.35
+        aim.y = Math.min(3.0, Math.max(1.75, aim.y))
+        eye.copy(aim).add(new T.Vector3(2.6, 3.2 - aim.y * 0.3, 10.2))
+        fov = 56
+      } else {
+        aim.z += isDockOrTransfer ? 0.4 : 0.55
+        aim.y = Math.min(3.5, Math.max(1.65, aim.y))
+        eye.copy(aim).add(new T.Vector3(isDockOrTransfer ? 2.4 : 1.8, 2.6 - aim.y * 0.4, isDockOrTransfer ? 6.8 : 7.2))
+        fov = 60
+      }
     } else {
       const direction =
         mode === 'Overview' ? new T.Vector3(-0.62, 0.62, 1.18) : new T.Vector3(0.48, 0.96, 1.24)

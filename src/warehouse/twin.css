@@ -83,6 +83,10 @@
   width: min(312px, calc(100% - 28px));
   overflow-wrap: anywhere;
 }
+.tw-inspector:has(.tw-toggle[aria-expanded='false']) {
+  width: fit-content;
+  max-width: min(312px, calc(100% - 28px));
+}
 .wh-twin .tw-toggle {
   width: 100%;
   gap: 7px;

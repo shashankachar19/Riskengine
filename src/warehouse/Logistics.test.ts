@@ -52,7 +52,14 @@ describe('warehouse demo',()=>{
     }))
     expect(html).toContain('grid-cols-[56px_minmax(0,1fr)_44px]')
     expect(html).toContain('resource-panel-rail')
-    expect(html).toContain('Import CSV')
+    expect(html).toContain('Upload CSV')
+    expect(html).not.toContain('Import CSV')
+    expect(html).toContain('Discrepancy Audit')
+    expect(html).toContain('Start Fire Drill')
+    expect(html).toContain('Insurance Evidence')
+    expect(html).toContain('ex-step">1</span>')
+    expect(html).toContain('ex-step">2</span>')
+    expect(html).toContain('ex-step">3</span>')
   })
   it('keeps ten sites accessible from the site list', () => {
     const html = renderToStaticMarkup(createElement(WarehouseDialog, {
@@ -516,5 +523,68 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     expect(feedHtml).toContain('title="Open QC-01-02 Evidence Passport"')
     expect(feedHtml).toContain('>Passport</button>')
     expect(feedHtml).not.toMatch(/Autonomous/i)
+  })
+
+  it('splits Insurer Evidence into 3 compact sub-tabs while keeping all panes in DOM for print', () => {
+    const html = renderToStaticMarkup(createElement(Report, {
+      run: v2Run, incident: v2Incident, proof: () => {},
+      activityLog: createElement('section', { className: 'panel pad' }, 'Activity log marker'),
+    }))
+    expect(html).toContain('data-testid="evidence-subtabs"')
+    expect(html).toContain('Summary &amp; Readiness')
+    expect(html).toContain('10:29 Snapshot')
+    expect(html).toContain('Checklist &amp; Sources')
+    expect(html).toContain('data-subtab="summary" aria-hidden="false" class="ex-subtab-pane"')
+    expect(html).toContain('data-subtab="snapshot" aria-hidden="true" class="ex-subtab-pane is-inactive"')
+    expect(html).toContain('data-subtab="checklist" aria-hidden="true" class="ex-subtab-pane is-inactive"')
+    expect(html).toContain('Activity log marker')
+    expect(html).toContain('Supporting source IDs')
+  })
+
+  it('collapses Excluded & Jurisdiction Constraints by default and places Commander instruction directly after allocation', () => {
+    const html = renderToStaticMarkup(createElement(Recovery, {
+      run: v2Run, incident: v2Incident, approve: () => {}, change: () => {},
+    }))
+    expect(html).toContain('<details class="ex-excluded-details" data-testid="excluded-sites-section">')
+    expect(html).not.toContain('<details class="ex-excluded-details" data-testid="excluded-sites-section" open')
+    expect(html).toContain('Excluded &amp; Jurisdiction Constraints (3 sites: WH-06 Cold, WH-08 Bulk, WH-10 JAFZA)')
+    expect(html).toContain('data-testid="constraint-badge-WH-05"')
+    const excludedIdx = html.indexOf('data-testid="excluded-sites-section"')
+    const formIdx = html.indexOf('data-testid="commander-instruction-form"')
+    expect(excludedIdx).toBeGreaterThan(-1)
+    expect(formIdx).toBeGreaterThan(excludedIdx)
+  })
+
+  it('shows single Guided Demo Ready card on fresh landing and plain-English Needs Approval badge on dock', () => {
+    const freshHtml = renderToStaticMarkup(createElement(WarehouseLog, {
+      run, page: 'network', progress: [], busy: false, inspect: () => {}, proof: () => {}, open: () => {},
+    }))
+    expect(freshHtml).toContain('data-testid="guided-demo-ready-card"')
+    expect(freshHtml).toContain('Guided Demo Ready')
+    expect(freshHtml).toContain('1.</b> Audit WH-02 Discrepancy')
+    expect(freshHtml).toContain('2.</b> Run WH-04 Fire Recovery')
+    expect(freshHtml).toContain('3.</b> Generate Insurance Evidence')
+    expect(freshHtml).not.toContain('Network overview')
+    expect(freshHtml).not.toContain('Site directory')
+    expect(freshHtml).not.toContain('Simulate fire')
+
+    const railActive = renderToStaticMarkup(createElement(WarehouseRail, { run: v2Run, open: () => {} }))
+    expect(railActive).toContain('Review Plan')
+    expect(railActive).toContain('Needs Approval')
+    expect(railActive).not.toContain('HITL-409')
+
+    const railApproved = renderToStaticMarkup(createElement(WarehouseRail, {
+      run: { ...v2Run, incident: { ...v2Incident, version: 2, approved: true } },
+      open: () => {},
+    }))
+    expect(railApproved).toContain('Plan Approved v2')
+    expect(railApproved).not.toContain('Needs Approval')
+
+    const invDialog = renderToStaticMarkup(createElement(WarehouseDialog, {
+      mode: 'inventory', run: v2Run, selected: 'WH-02', observer: false,
+      close: () => {}, open: () => {}, select: () => {}, busy: false, error: '', change: () => {}, home: () => {},
+    }))
+    expect(invDialog).toContain('Upload CSV')
+    expect(invDialog).not.toContain('Import CSV')
   })
 })

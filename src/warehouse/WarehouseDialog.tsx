@@ -111,7 +111,7 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
     incident: 'Simulate a fire at ' + fire + '?',
     reset: 'Start a new simulation?',
     site: site.id + ' · ' + site.name,
-    import: 'Import ' + count + ' records',
+    import: 'Upload ' + count + ' records',
     plan: c?.approved ? 'Approved recovery plan' : observer ? 'Recovery plan' : 'Review & Approve Plan',
     inventory: 'Discrepancy Audit',
     network: 'Warehouse network',
@@ -172,17 +172,23 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
       <>
         <div key={tab} className="wh-body custom-scrollbar">
           {report && c && tab !== 'Insurer Evidence' && <StakeholderBrief run={run} incident={c} operations={tab === 'Operations Tasks'}/>}
-          {report && c && tab === 'Insurer Evidence' && <>
-            <Report run={run} incident={c} proof={proof}/>
-            <section className="panel pad">
-              <h3>Activity log · Dubai time</h3>
-              {run.timeline.filter(event => Object.keys(event.caps).length > 0).map((event, i) =>
-                <div className="border-t border-[var(--re-border-subtle)] py-1" key={i}>
-                  <strong>{new Date(event.at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })} · {event.title} · {event.actor}</strong>
-                  <p>{event.detail} · {capacityText(event.caps)}</p>
-                </div>)}
-            </section>
-          </>}
+          {report && c && tab === 'Insurer Evidence' && (
+            <Report
+              run={run}
+              incident={c}
+              proof={proof}
+              activityLog={
+                <section className="panel pad">
+                  <h3>Activity log · Dubai time</h3>
+                  {run.timeline.filter(event => Object.keys(event.caps).length > 0).map((event, i) =>
+                    <div className="border-t border-[var(--re-border-subtle)] py-1" key={i}>
+                      <strong>{new Date(event.at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })} · {event.title} · {event.actor}</strong>
+                      <p>{event.detail} · {capacityText(event.caps)}</p>
+                    </div>)}
+                </section>
+              }
+            />
+          )}
           {mode === 'inventory' && <Inventory run={run} change={change} observer={observer} prior={prior} proof={proof}/>}
           {mode === 'site' && <div className="panel pad">
             <dl>
@@ -239,7 +245,7 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
           {mode === 'reset' && <button className="btn" onClick={() => change('reset')}>Start fresh</button>}
           {mode === 'incident' && <button className="btn" onClick={() => change({ action: 'incident' })}>Start fire drill</button>}
           {mode === 'import' && <button className="btn" disabled={!csv} onClick={() => change({ action: 'import', csv })}>Load records</button>}
-          {mode === 'inventory' && !observer && <button className="btn outline" onClick={() => open('import')}>Import CSV</button>}
+          {mode === 'inventory' && !observer && <button className="btn outline" onClick={() => open('import')}>Upload CSV</button>}
           {mode === 'site' && <button className="btn" onClick={() => open(site.id === count ? 'inventory' : site.id === fire || site.capacity ? 'plan' : 'network')}>
             {site.id === count ? 'Review inventory' : site.id === fire || site.capacity ? 'Review recovery' : 'Site list'}
           </button>}

@@ -9,13 +9,15 @@ export function WarehouseRail({ run, open, page = 'network', busy, observer = fa
   run: Run; open: (p: Page) => void; page?: Page; busy?: boolean; observer?: boolean; upload?: () => void
 }) {
   const c = run.incident
-  const title = !c ? 'Start Fire Drill' : c.approved ? 'Plan Approved v' + c.version : observer ? 'Review Plan' : 'Review & Approve Plan'
+  const title = !c ? 'Start Fire Drill' : c.approved ? 'Plan Approved v' + c.version : 'Review Plan'
   return <nav data-testid="resource-panel-rail" className="ex-nav" aria-label="Executive workflow">
-    <button disabled={busy} aria-current={page === 'inventory' ? 'page' : undefined} onClick={() => open('inventory')}><Boxes size={16}/>Discrepancy Audit</button>
+    <button disabled={busy} aria-current={page === 'inventory' ? 'page' : undefined} onClick={() => open('inventory')}>
+      <span className="ex-step">1</span><Boxes size={15}/>Discrepancy Audit</button>
     <button className="ex-primary" disabled={busy || observer && !c} onClick={() => open('plan')}>
-      <ClipboardCheck size={16}/>{title}{c && !c.approved && <small>HITL-409</small>}</button>
-    <button disabled={busy} aria-current={page === 'report' ? 'page' : undefined} onClick={() => open('report')}><FileText size={16}/>Insurance Evidence</button>
-    <button disabled={busy || observer} title="Import CSV" onClick={upload}><Upload size={15}/>Upload CSV</button>
+      <span className="ex-step">2</span><ClipboardCheck size={15}/>{title}{c && !c.approved && <small>Needs Approval</small>}</button>
+    <button disabled={busy} aria-current={page === 'report' ? 'page' : undefined} onClick={() => open('report')}>
+      <span className="ex-step">3</span><FileText size={15}/>Insurance Evidence</button>
+    <button disabled={busy || observer} title="Upload CSV" onClick={upload}><Upload size={14}/>Upload CSV</button>
   </nav>
 }
 
@@ -37,6 +39,7 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
   const [tech, showTech] = useState(false)
   const { incident: c, stock: s, exercise: e } = run
   const summary = engineSummary(run), m = metrics(run)
+  const isFreshLanding = !c && !run.reviewed && !run.imported && run.timeline.length === 0
   const event = (type: string) => run.timeline.filter(t => t.action === type).slice(-1)[0]
   const investigation = run.reviewed ? event('investigate') : undefined
   const imported = event('import'), alarm = event('incident'), approval = event('approve'), plan = event('replan') ?? alarm
@@ -111,7 +114,17 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
               {a.action && ' · ' + a.action.replace(/_/g, ' ')}{a.evidence && ' · ' + a.evidence.replace(/_/g, ' ')} {a.locations?.join(', ')}</p>)}
           </details>
         </article>)}
-      </> : <>
+      </> : isFreshLanding ? (
+        <article className="ex-card ex-guided-card" data-testid="guided-demo-ready-card">
+          <header><i/><strong>Guided Demo Ready</strong></header>
+          <p>{run.sites.length} simulated Dubai sites · {money(m.value)} book value. Use steps 1–3 on the bottom dock to run the demo.</p>
+          <ol className="ex-guided-steps">
+            <li><b>1.</b> Audit {e.count_site} Discrepancy</li>
+            <li><b>2.</b> Run {e.fire_site} Fire Recovery</li>
+            <li><b>3.</b> Generate Insurance Evidence</li>
+          </ol>
+        </article>
+      ) : <>
         {page === 'network' && !c && card('Network overview', undefined, <><b>{run.sites.length} simulated sites</b> across Dubai. {e.operator} has {money(m.value)} in book inventory.</>,
           <button onClick={() => open('network')}><Warehouse size={13}/>Site directory</button>)}
         {page === 'inventory' || page === 'network' && !c ? <>{variance}{recovery}</> : <>{recovery}{variance}</>}

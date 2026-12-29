@@ -391,7 +391,7 @@ export function buildHall(scene: T.Scene, model: TwinData, bays: Bay[], maxAniso
       box(fx, 3.11, z1, 2.72, 0.12, 0.14, yellow)
     }
     const qcSignText = model.count && model.hold > 0 ? 'QC HOLD · ' + format(model.hold) + ' UNITS' : 'QC HOLD BAY'
-    sign(cageX, 2.95, z1 + 0.1, qcSignText, 4.4, 0.64, 0x8a5614, 0, '#fff5d9', '#f0b84e')
+    sign(cageX, 3.12, z1 + 0.1, qcSignText, 2.3, 0.34, 0x8a5614, 0, '#fff5d9', '#f0b84e')
   }
 
   // Feature-specific interior architectural equipment
@@ -748,9 +748,9 @@ export function buildHall(scene: T.Scene, model: TwinData, bays: Bay[], maxAniso
     if (!bay) return
     target(qc ? 'qc' : 'rack', idx, x, height / 2, z, 8.72, height + 0.2, 2.26, code, bay.detail)
     if (!neutral) {
-      sign(x, height - 0.15, z + 1.09, code, 3.8, 0.76, tint)
-      sign(x + 4.38, height - 0.55, z, code, 1.85, 0.44, tint, Math.PI / 2)
-      sign(x, 1.98, z + 1.07, receivingBay ? format(bay.count) + ' / DAY' : format(bay.count) + ' UNITS', 2.25, 0.38, iron)
+      sign(x, height - 0.15, z + 1.09, code, qc ? 2.05 : 3.8, qc ? 0.4 : 0.76, tint)
+      sign(x + 4.38, height - 0.55, z, code, qc ? 1.05 : 1.85, qc ? 0.24 : 0.44, tint, Math.PI / 2)
+      sign(x, 1.98, z + 1.07, receivingBay ? format(bay.count) + ' / DAY' : format(bay.count) + ' UNITS', qc ? 1.35 : 2.25, qc ? 0.24 : 0.38, iron)
     }
 
     // Verified pre-alarm departure indicator in Insurance Evidence mode

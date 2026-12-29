@@ -218,6 +218,13 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
     .filter(s => s.id !== originSite.id && s.capacity === 0)
     .map(s => ({ site: s, constraint: getSiteRecoveryConstraint(originSite, s) }))
     .filter(entry => entry.constraint.customsRequired && !entry.constraint.incompatible)
+  const constraintSummaryParts = [
+    ...incompatibleSites.map(({ site, constraint }) =>
+      `${site.id} ${constraint.storageClass.replace(/-Partition$/i, '').replace(/\s+Containment$/i, '')}`
+    ),
+    ...customsStandbySites.map(({ site }) => `${site.id} JAFZA`),
+  ]
+  const totalConstrained = incompatibleSites.length + customsStandbySites.length
 
   const [refused, setRefused] = useState(false)
   const newLimit = example ? (caps[example.id] === Math.floor(example.capacity / 2) ? example.capacity : Math.floor(example.capacity / 2)) : 0
@@ -257,53 +264,55 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
   }
 
   return <>
-    <div className="wh-body custom-scrollbar">
+    <div className="wh-body custom-scrollbar is-recovery">
       <div className="ex-decision">
         <div><small>Exposure after verified exits</small><strong>{money(c.original)} → {money(c.value)}</strong></div>
         <div><small>Daily coverage</small><strong>{covered} / {c.demand} orders</strong></div>
         <div><small>Backlog runway</small><strong>{runway(c.limit, deficit)}</strong></div>
       </div>
-      <div className="ex-lock"><LockKeyhole size={16}/><span>{c.site} · {originSite.name} excluded until Civil Defence clearance.</span>
+      <div className="ex-lock"><LockKeyhole size={15}/><span>{c.site} · {originSite.name} excluded until Civil Defence clearance.</span>
         <strong>{deficit} orders/day uncovered</strong></div>
 
       <section className="panel pad ex-simulator" data-testid="survival-simulator">
         <div className="ex-sim-head">
-          <div>
+          <div className="ex-sim-title">
             <h3>Business Survival Simulator</h3>
-            <small>Deterministic backlog projection from {units(survival.dailyShortfall)} orders/day shortfall · threshold {units(survival.backlogLimit)} orders</small>
+            <small>{units(survival.dailyShortfall)}/day shortfall · {units(survival.backlogLimit)}-order threshold</small>
           </div>
-          <div className="ex-duration-group" role="group" aria-label="Closure Duration">
-            {CLOSURE_DURATIONS.map(d => (
-              <button
-                key={d}
-                type="button"
-                data-testid={`duration-${d}d`}
-                aria-pressed={durationDays === d}
-                onClick={() => setDurationDays(d)}
-              >{d}d</button>
-            ))}
+          <div className="ex-sim-controls">
+            <div className="ex-sim-metrics">
+              <strong data-testid="survival-backlog-value">
+                {units(survival.accumulatedBacklog)} / {units(survival.backlogLimit)} orders
+              </strong>
+              <span className={survival.breachesThreshold
+                ? 'ex-badge ex-badge-affected'
+                : survival.dailyShortfall > 0 && survival.accumulatedBacklog === survival.backlogLimit
+                  ? 'ex-badge ex-badge-missing'
+                  : 'ex-badge ex-badge-verified'}
+                data-testid="survival-status-badge"
+              >
+                {survival.statusLabel}
+                {survival.dailyShortfall > 0
+                  ? survival.breachesThreshold
+                    ? ` · +${units(Math.abs(survival.headroomOrExcess))} over`
+                    : survival.headroomOrExcess > 0
+                      ? ` · ${units(survival.headroomOrExcess)} headroom`
+                      : ''
+                  : ''}
+              </span>
+            </div>
+            <div className="ex-duration-group" role="group" aria-label="Closure Duration">
+              {CLOSURE_DURATIONS.map(d => (
+                <button
+                  key={d}
+                  type="button"
+                  data-testid={`duration-${d}d`}
+                  aria-pressed={durationDays === d}
+                  onClick={() => setDurationDays(d)}
+                >{d}d</button>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="ex-sim-metrics">
-          <strong data-testid="survival-backlog-value">
-            {units(survival.accumulatedBacklog)} / {units(survival.backlogLimit)} orders
-          </strong>
-          <span className={survival.breachesThreshold
-            ? 'ex-badge ex-badge-affected'
-            : survival.dailyShortfall > 0 && survival.accumulatedBacklog === survival.backlogLimit
-              ? 'ex-badge ex-badge-missing'
-              : 'ex-badge ex-badge-verified'}
-            data-testid="survival-status-badge"
-          >
-            {survival.statusLabel}
-            {survival.dailyShortfall > 0
-              ? survival.breachesThreshold
-                ? ` · +${units(Math.abs(survival.headroomOrExcess))} over`
-                : survival.headroomOrExcess > 0
-                  ? ` · ${units(survival.headroomOrExcess)} headroom`
-                  : ''
-              : ''}
-          </span>
         </div>
         <div className="ex-progress-track" aria-hidden="true">
           <div className={'ex-progress-fill ' + survivalBarTone} style={{ width: `${survivalPct}%` }}/>
@@ -318,8 +327,10 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
             <tbody>{proposed.map(site => <tr key={site.id}>
               <td>
                 <div className="ex-site-cell">
-                  <strong>{site.id} · {site.name}</strong>
-                  <small>{site.meta.jurisdiction} · {site.meta.storageClass}</small>
+                  <div className="ex-site-line">
+                    <strong>{site.id} · {site.name}</strong>
+                    <span className="ex-site-meta">{site.meta.jurisdiction} · {site.meta.storageClass}</span>
+                  </div>
                   {site.constraint.badge && (
                     <span className="ex-badge ex-badge-affected ex-constraint-badge" data-testid={`constraint-badge-${site.id}`}>
                       <ShieldAlert size={12}/>{site.constraint.badge}
@@ -333,34 +344,39 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
             </tr>)}</tbody>
           </table>
         </div>
-        {(incompatibleSites.length > 0 || customsStandbySites.length > 0) && (
-          <div className="ex-excluded-list" data-testid="excluded-sites-section">
-            <small className="eyebrow">Excluded Incompatible Sites &amp; Dubai Jurisdiction Constraints</small>
-            {incompatibleSites.map(({ site, constraint }) => (
-              <div className="ex-excluded-row" key={site.id}>
-                <div>
-                  <strong>{site.id} · {site.name}</strong>
-                  <small>{constraint.jurisdiction} · {constraint.storageClass}</small>
+        {totalConstrained > 0 && (
+          <details className="ex-excluded-details" data-testid="excluded-sites-section">
+            <summary className="ex-excluded-summary">
+              <span>Excluded &amp; Jurisdiction Constraints ({totalConstrained} {totalConstrained === 1 ? 'site' : 'sites'}: {constraintSummaryParts.join(', ')})</span>
+              <span className="ex-excluded-hint">Show details</span>
+            </summary>
+            <div className="ex-excluded-list">
+              {incompatibleSites.map(({ site, constraint }) => (
+                <div className="ex-excluded-row" key={site.id}>
+                  <div>
+                    <strong>{site.id} · {site.name}</strong>
+                    <small>{constraint.jurisdiction} · {constraint.storageClass}</small>
+                  </div>
+                  <span className="ex-badge ex-badge-missing" data-testid={`excluded-badge-${site.id}`}>
+                    {constraint.badge}
+                  </span>
                 </div>
-                <span className="ex-badge ex-badge-missing" data-testid={`excluded-badge-${site.id}`}>
-                  {constraint.badge}
-                </span>
-              </div>
-            ))}
-            {customsStandbySites.map(({ site, constraint }) => (
-              <div className="ex-excluded-row" key={site.id}>
-                <div>
-                  <strong>{site.id} · {site.name}</strong>
-                  <small>{constraint.jurisdiction} · {constraint.storageClass} · 0 / 0 backup slots</small>
+              ))}
+              {customsStandbySites.map(({ site, constraint }) => (
+                <div className="ex-excluded-row" key={site.id}>
+                  <div>
+                    <strong>{site.id} · {site.name}</strong>
+                    <small>{constraint.jurisdiction} · {constraint.storageClass} · 0 / 0 backup slots</small>
+                  </div>
+                  <span className="ex-badge ex-badge-affected" data-testid={`constraint-badge-${site.id}`}>
+                    <ShieldAlert size={12}/>{constraint.badge}
+                  </span>
                 </div>
-                <span className="ex-badge ex-badge-affected" data-testid={`constraint-badge-${site.id}`}>
-                  <ShieldAlert size={12}/>{constraint.badge}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </details>
         )}
-        <div className="pad">{changed ? 'Save a replan before approving this allocation.' :
+        <div className="pad ex-service-note">{changed ? 'Save a replan before approving this allocation.' :
           c.service && <><b>Service mix</b> · {c.service.urgent}/{due.urgent} urgent, {c.service.express}/{due.express} express, {c.service.standard}/{due.standard} standard. {c.rationale}</>}</div>
       </section>
       {c.approved ? <div className="panel pad"><h3>Simulated assignments</h3>
@@ -371,7 +387,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
       confirm ? <div className="notice"><CheckCheck size={16}/><strong>
         Create local assignments for {covered} orders per day{deficit ? ' and escalate ' + deficit + ' orders per day' : ''}? No bookings or messages will be sent.
       </strong></div> :
-      editable ? <form onSubmit={e => { e.preventDefault(); void preview() }}>
+      editable ? <form className="ex-directive-form" data-testid="commander-instruction-form" onSubmit={e => { e.preventDefault(); void preview() }}>
         <label htmlFor="directive" className="font-bold">Commander instruction</label>
         <div className="flex gap-2 mt-1">
           <input id="directive" aria-label="Capacity instruction" maxLength={260} required placeholder={example ? 'Limit ' + example.id + ' to ' + Math.floor(example.capacity / 2) : 'Capacity limit'}
@@ -384,7 +400,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
         {refused && input.includes('MASKED') && <small>Personal contact masked locally. No provider request.</small>}
         {(changed || refused) && <button type="button" className="textbtn" onClick={() => { setCaps(c.caps); setFeedback(''); setRefused(false); setInput('') }}>Discard preview</button>}
       </form> : <p>Revision limit reached. Review the latest proposal.</p>}
-      <button className="textbtn" onClick={report}>View insurer evidence</button>
+      <button className="textbtn ex-inline-link" onClick={report}>View insurer evidence</button>
     </div>
     <div className="wh-footer" data-testid="approval-modal-footer">
       <button data-testid="inspect-map-btn" className="textbtn" onClick={confirm ? () => setConfirm(false) : close}>{confirm ? 'Back' : 'Inspect Map'}</button>
@@ -403,11 +419,16 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
   </>
 }
 
-export function Report({ run, incident: c, proof }: Props) {
+type ReportSubTab = 'summary' | 'snapshot' | 'checklist'
+
+export function Report({ run, incident: c, proof, activityLog }: Props & { activityLog?: React.ReactNode }) {
+  const [subTab, setSubTab] = useState<ReportSubTab>('summary')
   const readiness = computeEvidenceReadiness(run)
   const owners = uniqueClientOwners(run, c)
   const originSite = siteFor(run, c.site)
   const incompatibleSites = getIncompatibleSites(originSite, run.sites)
+  const preAlarmMatch = formatPreAlarmLabel(c.site, run.exercise.alarm).match(/(\d{1,2}:\d{2})/)
+  const snapshotTabLabel = `${preAlarmMatch ? preAlarmMatch[1] : '10:29'} Snapshot`
   const readinessBars = [
     ...readiness.metrics.map(m => ({
       key: m.key,
@@ -425,78 +446,145 @@ export function Report({ run, incident: c, proof }: Props) {
     },
   ]
 
+  const sourceRefs = Array.from(new Set([
+    ...c.stock.map(r => r.invoice),
+    ...c.stock.flatMap(r => r.movements.flatMap(mv => {
+      const code = mv.proof.match(/\b(?:GRN|POD|DN|TR|SHP)-\d+\b/i)?.[0]
+      return code ? [mv.ref, code] : [mv.ref]
+    })),
+    ...(run.stock.holds ?? []).map(h => h.ref),
+    ...run.stock.matches.flatMap(m => [m.ref, m.proof]),
+  ]))
+
+  const refChip = (id: string) => {
+    const target = makePassportProof(run, id)
+    return target && proof ? (
+      <button key={id} type="button" className="ex-ref-chip ex-ref mono" onClick={() => proof(target)}>{id}</button>
+    ) : <span key={id} className="ex-ref-chip mono">{id}</span>
+  }
+
   return <div className="stack report">
     <div className="ex-decision">
       <div><small>Recorded Exposure</small><strong>{money(c.original)}</strong></div>
       <div><small>Reconciled Exposure</small><strong>{money(c.value)}</strong></div>
       <div><small>Physical Assessment</small><strong>Pending assessment</strong></div>
     </div>
-    <section className="panel pad">
-      <div className="eyebrow">{run.exercise.operator} · Synthetic exercise · {run.id.slice(0, 8)}</div>
-      <h2>Preliminary insurance evidence</h2>
-      <p>Warehouse fire · {c.site} {originSite.name} · Alarm at {run.exercise.alarm} GST, simulated business day. Commercial access restricted until authorised clearance.</p>
-      <dl>
-        <dt>Reconciled inventory exposure</dt><dd>{money(c.value)}</dd>
-        <dt>Confirmed physical loss</dt><dd>Pending assessment</dd>
-        <dt>3PL Operator (Custodian)</dt><dd>{run.exercise.operator}</dd>
-        <dt>3PL Client Owners</dt><dd>{owners.length ? owners.join(', ') : 'None listed'}</dd>
-        <dt>Insurance notification</dt><dd>Unverified · check policy immediately</dd>
-        <dt>Recovery plan v{c.version}</dt><dd>{c.approved ? 'Approved by ' + c.approved_by : 'Pending commander review'}</dd>
-      </dl>
-      <p>Internal draft only. Use the policyholder’s established notification process independently. Coverage, liability and settlement are undetermined.</p>
-    </section>
 
-    <section className="panel pad ex-readiness" data-testid="evidence-readiness-panel">
-      <div className="ex-readiness-head">
-        <div>
-          <span className="eyebrow">Deterministic Audit Breakdown</span>
-          <h2>Evidence Readiness</h2>
-        </div>
-        <span className="ex-badge ex-badge-verified">{readiness.overallPct}% overall</span>
-      </div>
-      <div className="ex-readiness-bars">
-        {readinessBars.map(item => (
-          <div className={'ex-readiness-row' + (item.overall ? ' is-overall' : '')} key={item.key}>
-            <div className="ex-readiness-label">
-              <span>{item.label}</span>
-              <b>{item.pct}%</b>
-            </div>
-            <div className="ex-progress-track" aria-hidden="true">
-              <div
-                className={'ex-progress-fill ' + (item.overall ? 'is-dark' : item.pct < 50 ? 'is-danger' : 'is-accent')}
-                style={{ width: `${item.pct}%` }}
-              />
-            </div>
-            <small>{item.detail}</small>
+    <div className="ex-subtabs" role="tablist" aria-label="Insurer evidence sections" data-testid="evidence-subtabs">
+      {([
+        ['summary', 'Summary & Readiness'],
+        ['snapshot', snapshotTabLabel],
+        ['checklist', 'Checklist & Sources'],
+      ] as [ReportSubTab, string][]).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          data-testid={`evidence-subtab-${id}`}
+          aria-selected={subTab === id}
+          aria-controls={`evidence-pane-${id}`}
+          onClick={() => setSubTab(id)}
+        >{label}</button>
+      ))}
+    </div>
+
+    <div
+      id="evidence-pane-summary"
+      role="tabpanel"
+      data-subtab="summary"
+      aria-hidden={subTab !== 'summary'}
+      className={'ex-subtab-pane' + (subTab !== 'summary' ? ' is-inactive' : '')}
+    >
+      <section className="panel pad">
+        <div className="eyebrow">{run.exercise.operator} · Synthetic exercise · {run.id.slice(0, 8)}</div>
+        <h2>Preliminary insurance evidence</h2>
+        <p>Warehouse fire · {c.site} {originSite.name} · Alarm at {run.exercise.alarm} GST, simulated business day. Commercial access restricted until authorised clearance.</p>
+        <dl>
+          <dt>Reconciled inventory exposure</dt><dd>{money(c.value)}</dd>
+          <dt>Confirmed physical loss</dt><dd>Pending assessment</dd>
+          <dt>3PL Operator (Custodian)</dt><dd>{run.exercise.operator}</dd>
+          <dt>3PL Client Owners</dt><dd>{owners.length ? owners.join(', ') : 'None listed'}</dd>
+          <dt>Insurance notification</dt><dd>Unverified · check policy immediately</dd>
+          <dt>Recovery plan v{c.version}</dt><dd>{c.approved ? 'Approved by ' + c.approved_by : 'Pending commander review'}</dd>
+        </dl>
+        <p>Internal draft only. Use the policyholder’s established notification process independently. Coverage, liability and settlement are undetermined.</p>
+      </section>
+
+      <section className="panel pad ex-readiness" data-testid="evidence-readiness-panel">
+        <div className="ex-readiness-head">
+          <div>
+            <span className="eyebrow">Deterministic Audit Breakdown</span>
+            <h2>Evidence Readiness</h2>
           </div>
-        ))}
-      </div>
-      <p className="ex-disclaimer" data-testid="evidence-disclaimer">{EVIDENCE_READINESS_DISCLAIMER}</p>
-    </section>
+          <span className="ex-badge ex-badge-verified">{readiness.overallPct}% overall</span>
+        </div>
+        <div className="ex-readiness-bars">
+          {readinessBars.map(item => (
+            <div className={'ex-readiness-row' + (item.overall ? ' is-overall' : '')} key={item.key}>
+              <div className="ex-readiness-label">
+                <span>{item.label}</span>
+                <b>{item.pct}%</b>
+              </div>
+              <div className="ex-progress-track" aria-hidden="true">
+                <div
+                  className={'ex-progress-fill ' + (item.overall ? 'is-dark' : item.pct < 50 ? 'is-danger' : 'is-accent')}
+                  style={{ width: `${item.pct}%` }}
+                />
+              </div>
+              <small>{item.detail}</small>
+            </div>
+          ))}
+        </div>
+        <p className="ex-disclaimer" data-testid="evidence-disclaimer">{EVIDENCE_READINESS_DISCLAIMER}</p>
+      </section>
+    </div>
 
-    <Exposure incident={c} run={run} proof={proof}/>
+    <div
+      id="evidence-pane-snapshot"
+      role="tabpanel"
+      data-subtab="snapshot"
+      aria-hidden={subTab !== 'snapshot'}
+      className={'ex-subtab-pane' + (subTab !== 'snapshot' ? ' is-inactive' : '')}
+    >
+      <Exposure incident={c} run={run} proof={proof}/>
+    </div>
 
-    <section className="panel pad">
-      <h2>Evidence still required</h2>
-      {c.evidence_request && <p>{c.evidence_request}</p>}
-      {c.disputed?.length ? <p>Unconfirmed movements retained in exposure · {c.disputed.join(', ')}</p> : null}
-      <ul>{(run.checklist ?? ['Official incident reference and current access restrictions', 'Original invoices and ownership agreements', 'Independent transfer and pickup confirmations', 'Authorised damage survey after clearance']).map(item => <li key={item}>{item}</li>)}</ul>
-      <p>References are simulated. No original documents are attached.</p>
-      <h3>Business continuity</h3>
-      <p>{c.demand - c.uncovered} of {c.demand} daily orders allocated in plan v{c.version}. {c.uncovered} daily orders uncovered. {!c.uncovered ? 'Backlog does not grow at steady demand.' : 'Time to a ' + c.limit + '-order backlog from zero at steady demand and capacity is ' + runway(c.limit, c.uncovered) + '.'}</p>
-      <ul>{Object.entries(c.allocation).map(([id, n]) => {
-        const site = siteFor(run, id)
-        const constraint = getSiteRecoveryConstraint(originSite, site)
-        return <li key={id}>
-          {id} · {n} compatible orders per day ({constraint.jurisdiction} · {constraint.storageClass}){constraint.customsRequired ? ' — ' + constraint.badge : ''}
-        </li>
-      })}</ul>
-      {incompatibleSites.length > 0 && (
-        <p>Excluded incompatible sites: {incompatibleSites.map(({ site, constraint }) => `${site.id} (${constraint.storageClass})`).join(', ')}.</p>
-      )}
-      {c.service && <p>Daily allocation · {c.service.urgent} urgent, {c.service.express} express and {c.service.standard} standard. {c.rationale}</p>}
-      <p>{run.exercise.count_site} inventory variances are a separate exercise and excluded from this valuation.</p>
-    </section>
+    <div
+      id="evidence-pane-checklist"
+      role="tabpanel"
+      data-subtab="checklist"
+      aria-hidden={subTab !== 'checklist'}
+      className={'ex-subtab-pane' + (subTab !== 'checklist' ? ' is-inactive' : '')}
+    >
+      <section className="panel pad">
+        <h2>Evidence still required</h2>
+        {c.evidence_request && <p>{c.evidence_request}</p>}
+        {c.disputed?.length ? <p>Unconfirmed movements retained in exposure · {c.disputed.join(', ')}</p> : null}
+        <ul>{(run.checklist ?? ['Official incident reference and current access restrictions', 'Original invoices and ownership agreements', 'Independent transfer and pickup confirmations', 'Authorised damage survey after clearance']).map(item => <li key={item}>{item}</li>)}</ul>
+        <p>References are simulated. No original documents are attached.</p>
+        <h3>Business continuity</h3>
+        <p>{c.demand - c.uncovered} of {c.demand} daily orders allocated in plan v{c.version}. {c.uncovered} daily orders uncovered. {!c.uncovered ? 'Backlog does not grow at steady demand.' : 'Time to a ' + c.limit + '-order backlog from zero at steady demand and capacity is ' + runway(c.limit, c.uncovered) + '.'}</p>
+        <ul>{Object.entries(c.allocation).map(([id, n]) => {
+          const site = siteFor(run, id)
+          const constraint = getSiteRecoveryConstraint(originSite, site)
+          return <li key={id}>
+            {id} · {n} compatible orders per day ({constraint.jurisdiction} · {constraint.storageClass}){constraint.customsRequired ? ' — ' + constraint.badge : ''}
+          </li>
+        })}</ul>
+        {incompatibleSites.length > 0 && (
+          <p>Excluded incompatible sites: {incompatibleSites.map(({ site, constraint }) => `${site.id} (${constraint.storageClass})`).join(', ')}.</p>
+        )}
+        {c.service && <p>Daily allocation · {c.service.urgent} urgent, {c.service.express} express and {c.service.standard} standard. {c.rationale}</p>}
+        <p>{run.exercise.count_site} inventory variances are a separate exercise and excluded from this valuation.</p>
+        {sourceRefs.length > 0 && (
+          <div className="ex-source-ids">
+            <h3>Supporting source IDs</h3>
+            <div className="ex-badge-row">{sourceRefs.map(refChip)}</div>
+          </div>
+        )}
+      </section>
+      {activityLog}
+    </div>
   </div>
 }
 
