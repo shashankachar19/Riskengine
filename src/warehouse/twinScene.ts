@@ -91,6 +91,7 @@ export function mountTwin(
   let sampleStart = 0
   let frames = 0
   let lastFrame = 0
+  let elapsed = 0
   let flight: { start: number; from: Pose; to: Pose } | undefined
 
   function pose(): Pose {
@@ -186,7 +187,9 @@ export function mountTwin(
     const door = motion.matches ? 1 : easeInOutCubic(Math.min(1, Math.max(0, (now - doorStart) / 1300)))
     const effects = !motion.matches && (hall.animated || (hall.receiving && door < 1))
     if (moving || effects || dirty) {
-      hall.animate(motion.matches ? 0 : now / 1000, door)
+      const delta = lastFrame ? Math.min(0.05, Math.max(0, (now - lastFrame) / 1000)) : 0.016
+      if (!motion.matches && effects) elapsed += delta
+      hall.animate(motion.matches ? 0.35 : elapsed, door)
       renderer.render(scene, camera)
       if (moving || dirty) display(hovered)
       if (!lastFrame || now - lastFrame > 500) {

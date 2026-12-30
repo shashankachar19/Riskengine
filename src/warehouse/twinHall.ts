@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { materials, texture, painter, type Finishes } from './twinMaterials'
 import { floorPlan, profiles, type Bay, type FloorPlan, type TwinData } from './twinData'
+import { createBayFire, type BayFire } from './twinFire'
 
 export const sectionSize = 6
 export type View = 'Overview' | 'Cutaway' | 'Interior'
@@ -621,14 +622,19 @@ export function buildHall(scene: T.Scene, model: TwinData, bays: Bay[], maxAniso
     }
   }
 
-  // Thermal exclusion volume + rising smoke/heat particles for WH-04 reported alarm zone
+  // Thermal exclusion volume + layered Zone B fire, soot smoke, embers & flickering firelight
   const thermal: T.Mesh<T.BoxGeometry, T.MeshBasicMaterial>[] = []
-  const vapor: T.Points[] = []
-  function alarm(x: number, z: number, height: number) {
+  const fires: BayFire[] = []
+  const hasB0102 = bays.some((b) => b.status === 'alarm' && b.location === 'B-01-02')
+  let alarmCount = 0
+  function alarm(x: number, z: number, height: number, bay?: Bay) {
+    const isPrimary = hasB0102 ? bay?.location === 'B-01-02' : alarmCount === 0
+    const seed = 409 + alarmCount * 97
+    alarmCount++
     const material = new T.MeshBasicMaterial({
       color: hazard,
       transparent: true,
-      opacity: 0.27,
+      opacity: 0.08,
       depthWrite: false,
       toneMapped: false,
     })
@@ -648,23 +654,9 @@ export function buildHall(scene: T.Scene, model: TwinData, bays: Bay[], maxAniso
     }
     box(x, 0.04, z, 9.51, 0.035, 3.26, 0x6b2717)
     box(x, 0.07, z + 1.64, 9.55, 0.053, 0.095, hazard, 'glow')
-    const pts = new T.BufferGeometry()
-    const p = Array.from({ length: 28 }, () => [(r() - 0.5) * 7.2, r() * 4.2, (r() - 0.5) * 1.5]).flat()
-    pts.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-    const mist = texture(64, 64, (c) => {
-      const g = c.createRadialGradient(32, 32, 0, 32, 32, 32)
-      g.addColorStop(0, '#ceb8a8c4')
-      g.addColorStop(1, '#75685900')
-      c.fillStyle = g
-      c.fillRect(0, 0, 64, 64)
-    })
-    const smoke = new T.Points(
-      pts,
-      new T.PointsMaterial({ map: mist, size: 3.1, transparent: true, opacity: 0.48, depthWrite: false })
-    )
-    smoke.position.set(x, height - 0.5, z)
-    haze.add(smoke)
-    vapor.push(smoke)
+    const bayFire = createBayFire({ x, z, height, primary: isPrimary, seed })
+    haze.add(bayFire.group)
+    fires.push(bayFire)
   }
 
   // Two-zone forensic perimeter frame on WH-04 in Insurance Evidence mode
@@ -769,7 +761,7 @@ export function buildHall(scene: T.Scene, model: TwinData, bays: Bay[], maxAniso
       fixed.add(outline)
     }
 
-    if (alarmed) alarm(x, z, height)
+    if (alarmed) alarm(x, z, height, bay)
     if (flag) {
       const geometry = new T.BoxGeometry(8.9, height + 0.18, 2.44)
       const outline = new T.LineSegments(
@@ -906,21 +898,17 @@ export function buildHall(scene: T.Scene, model: TwinData, bays: Bay[], maxAniso
       leaf.scale.y = i < activeDoors ? 1 - 0.92 * part : 1
     })
     thermal.forEach((v, i) => {
-      v.material.opacity = 0.28 + 0.08 * Math.sin(time * 2.1 + i)
+      v.material.opacity = 0.075 + 0.025 * Math.sin(time * 2.1 + i)
     })
-    vapor.forEach((p) => {
-      const pos = p.geometry.attributes.position
-      for (let i = 0; i < pos.count; i++) {
-        const y = (time * 0.56 + i * 0.671) % 4.9
-        pos.setY(i, y)
-        pos.setZ(i, Math.sin(i * 3 + y * 0.6) * 0.54)
-      }
-      pos.needsUpdate = true
-    })
+    fires.forEach((f) => f.update(time))
   }
 
   function dispose() {
     const assets = new Set<{ dispose: () => void }>(Object.values(m))
+    fires.forEach((f) => {
+      f.dispose()
+      haze.remove(f.group)
+    })
     for (const mat of Object.values(m)) {
       for (const v of Object.values(mat)) {
         if (v instanceof T.Texture) assets.add(v)
