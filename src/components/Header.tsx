@@ -365,7 +365,7 @@ export function WarehouseHeader<T extends MenuOption>({scenarios,scenario,choose
       <small>Scenario</small>
       <select aria-label="Scenario" value={scenario.id} disabled={busy}
         onChange={event=>choose(scenarios.find(s=>s.id===event.target.value)!)}>
-        {scenarios.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+        {scenarios.map((s, index)=><option key={s.id} value={s.id}>{index + 1} · {s.name}</option>)}
       </select>
     </label>
     <div className={'ex-status'+(restricted?' is-locked':'')} role="status"><i/>{status}</div>

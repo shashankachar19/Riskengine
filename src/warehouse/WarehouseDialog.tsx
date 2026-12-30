@@ -122,7 +122,7 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
     reset: operator + ' · Dubai',
     site: operator + ' · ' + siteMeta.jurisdiction + ' · ' + siteMeta.storageClass,
     import: 'Inventory · ' + siteFor(run, count).name + ', Dubai',
-    plan: 'HITL-409 · Human approval required for every saved revision',
+    plan: 'A commander must approve the latest revision. If the plan changes, review it again (HITL-409).',
     inventory: count + ' · ' + siteFor(run, count).name + ', Dubai',
     network: operator + ' · ' + money(run.sites.reduce((sum, x) => sum + x.value, 0)) + ' book value',
     report: 'Warehouse Fire Recovery · ' + district + ', Dubai',
@@ -152,10 +152,11 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
           <button
             type="button"
             data-testid="download-evidence-report-btn"
+            aria-label="Download Preliminary Evidence Report"
             className="btn outline font-mono"
             onClick={() => downloadEvidenceReport(run)}
           >
-            <FileDown size={14}/>Download Preliminary Evidence Report
+            <FileDown size={14}/>Download report
           </button>
           <button data-testid="print-audit-pdf-btn" className="btn uppercase font-mono" onClick={() => window.print()}>
             <Download size={14}/>Print / PDF

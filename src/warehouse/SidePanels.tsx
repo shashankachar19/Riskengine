@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, Box, Boxes, ClipboardCheck, FileText, LockKeyhole, Upload, Warehouse } from 'lucide-react'
+import { Activity, Box, Check, LockKeyhole, Upload, Warehouse } from 'lucide-react'
 import { backups, money, sourceLabel, units, type Run, type Stage } from './client'
 import { clock, type Panel } from './scenarios'
 import { countProofs, engineSummary, fireProofs, metrics, selectedBin, type OpenProof, type Page, type Proof } from './executive'
@@ -9,14 +9,21 @@ export function WarehouseRail({ run, open, page = 'network', busy, observer = fa
   run: Run; open: (p: Page) => void; page?: Page; busy?: boolean; observer?: boolean; upload?: () => void
 }) {
   const c = run.incident
-  const title = !c ? 'Start Fire Drill' : c.approved ? 'Plan Approved v' + c.version : 'Review Plan'
+  const title = !c ? 'Start Fire Drill' : c.approved ? 'Plan Approved v' + c.version : 'Review & Approve'
+  const primary = c?.approved ? 'report' : !c && !run.reviewed && page === 'inventory' ? 'inventory' : 'plan'
+  const current = page === 'network' ? 'plan' : page
+  const step = (id: Page, number: number, label: string, done = false) =>
+    <button disabled={busy || observer && id !== 'inventory' && !c}
+      className={primary === id ? 'ex-primary' : done ? 'is-done' : undefined}
+      aria-current={current === id ? 'page' : undefined} onClick={() => open(id)}>
+      <span className="ex-step">{number}</span>{label}
+      {done && <Check size={16} strokeWidth={3} aria-label="Completed"/>}
+      {id === 'plan' && c && !c.approved && <small>Needs Approval</small>}
+    </button>
   return <nav data-testid="resource-panel-rail" className="ex-nav" aria-label="Executive workflow">
-    <button disabled={busy} aria-current={page === 'inventory' ? 'page' : undefined} onClick={() => open('inventory')}>
-      <span className="ex-step">1</span><Boxes size={15}/>Discrepancy Audit</button>
-    <button className="ex-primary" disabled={busy || observer && !c} onClick={() => open('plan')}>
-      <span className="ex-step">2</span><ClipboardCheck size={15}/>{title}{c && !c.approved && <small>Needs Approval</small>}</button>
-    <button disabled={busy} aria-current={page === 'report' ? 'page' : undefined} onClick={() => open('report')}>
-      <span className="ex-step">3</span><FileText size={15}/>Insurance Evidence</button>
+    {step('inventory', 1, 'Discrepancy Audit', run.reviewed)}
+    {step('plan', 2, title, c?.approved)}
+    {step('report', 3, 'Insurance Evidence')}
     <button disabled={busy || observer} title="Upload CSV" onClick={upload}><Upload size={14}/>Upload CSV</button>
   </nav>
 }
@@ -24,10 +31,10 @@ export function WarehouseRail({ run, open, page = 'network', busy, observer = fa
 export function Metrics({ run }: { run: Run }) {
   const m = metrics(run)
   const rows = [
-    ['Inventory Value', money(m.value), run.sites.length + ' sites · book value'],
+    ['Inventory', money(m.value), run.sites.length + ' sites · book value'],
     ['Backup Coverage', m.covered + ' / ' + run.exercise.demand, m.score + '% of daily orders covered'],
     ['Unresolved', units(m.unresolved) + ' units', m.explained + ' matched · ' + (run.stock.held ?? 0) + ' held'],
-    ['Backlog Runway', m.runway, 'From zero to ' + run.exercise.backlog_limit + ' orders at +' + m.gap + '/day'],
+    ['Runway', m.runway, 'From zero to ' + run.exercise.backlog_limit + ' orders at +' + m.gap + '/day'],
   ]
   return <div className="ex-metrics">{rows.map(([label, value, detail]) =>
     <div className="ex-measure" title={detail} key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
@@ -55,38 +62,38 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
       aria-label={label ? `Open ${id} Evidence Passport` : undefined} onClick={() => proof(p)}>{label ?? id}</button>
   }
   const pin = (site: string, location?: string) => <button key={site + location} onClick={() => inspect(site, location)}><Box size={12}/>{location || site}</button>
-  const card = (name: string, when: string | undefined, text: React.ReactNode, links: React.ReactNode, alert = false) =>
+  const card = (name: string, when: string | undefined, text: React.ReactNode, links: React.ReactNode, alert = false, detail?: string) =>
     <article className="ex-card">
       <header><i className={alert ? 'warn' : ''}/><strong>{name}</strong>{when && <time>{clock(when)}</time>}</header>
-      <p>{text}</p><div className="ex-links">{links}</div>
+      <p title={detail}><strong>{text}</strong></p><div className="ex-links">{links}</div>
     </article>
   const variance = <>
     {card('Inventory Intelligence', stage(investigation, 'Inventory Intelligence')?.at ?? imported?.at,
-      <><b>{units(s.expected)} expected · {units(s.counted)} counted.</b> {s.priorities?.[0] ?? (m.unresolved ? 'Review the remaining ' + m.unresolved + ' units.' : 'Count matches after receipts.')}</>,
-      <>{pin(e.count_site, selectedBin(run))}{passportRef(selectedBin(run), 'Passport')}{ref(count.find(p => p.ref === s.holds?.[0]?.ref))}<button onClick={() => open('inventory')}>Ledger</button></>, !!m.unresolved)}
+      <>{units(s.expected)} expected · {units(s.counted)} counted</>,
+      <>{pin(e.count_site, selectedBin(run))}{passportRef(selectedBin(run), 'Passport')}<button onClick={() => open('inventory')}>Ledger</button></>, !!m.unresolved, s.priorities?.[0])}
     {card('Evidence Verification', stage(investigation, 'Evidence Verification')?.at,
-      <><b>{units(m.explained)} matched</b> against a {units(Math.abs(s.gap))}-unit difference. {s.evidence_request ?? (s.conflicts.length ? 'Check disputed movements.' : 'Review supporting receipts.')}</>,
+      <>{units(m.explained)} matched · {units(m.unresolved)} unresolved</>,
       <>
-        {s.matches.slice(0, 4).map(match => ref(count.find(p => p.ref === match.ref)))}
-        {s.matches.slice(0, 4).map(match => passportRef(match.proof))}
-      </>)}
+        {s.matches.slice(0, 2).map(match => ref(count.find(p => p.ref === match.ref)))}
+        {passportRef((s.matches.find(match => match.event === 'late_transfer') ?? s.matches[s.matches.length - 1])?.proof)}
+      </>, !!s.conflicts.length, s.evidence_request)}
   </>
   const recovery = c ? <>
     {approval && card('Coordination', stage(approval, 'Coordination')?.at,
-      <><b>Plan v{c.version} approved.</b> {stage(approval, 'Coordination')?.message}</>,
-      <button onClick={() => open('plan')}>Review tasks</button>)}
+      <>Plan v{c.version} approved · {run.tasks.length} tasks</>,
+      <button onClick={() => open('plan')}>Review tasks</button>, false, stage(approval, 'Coordination')?.message)}
     {card('Risk & Recovery', stage(plan, 'Risk & Recovery')?.at,
-      <><b>{m.covered} of {e.demand} orders covered.</b> {c.rationale}</>,
-      backups(run).map(x => pin(x.id)), !!m.gap)}
+      <>{m.covered} / {e.demand} orders · {m.gap} uncovered</>,
+      backups(run).slice(0, 3).map(x => pin(x.id)), !!m.gap, c.rationale)}
     {card('Evidence Verification', stage(alarm, 'Evidence Verification')?.at,
-      <><b>{money(c.original)} → {money(c.value)}.</b> {c.evidence_request}</>,
-      c.stock.flatMap(r => r.movements).slice(0, 4).map(mv => ref(fire.find(p => p.ref === mv.ref))))}
+      <>{money(c.original)} → {money(c.value)}</>,
+      c.stock.flatMap(r => r.movements).slice(0, 3).map(mv => ref(fire.find(p => p.ref === mv.ref))), false, c.evidence_request)}
     {card('Audit & Insurance', stage(approval ?? alarm, 'Audit & Insurance')?.at,
-      <><b>Physical damage pending.</b> {run.checklist?.[0] ?? 'Reconcile original invoices and ownership agreements.'}</>,
-      <><button onClick={() => open('report')}>Evidence package</button>{pin(e.fire_site, stage(approval, 'Audit & Insurance')?.locations?.[0])}</>)}
-    {card('Data & Incident', alarm?.at, <>The reported alarm at <b>{e.alarm} GST</b> excludes {e.fire_site} from recovery.</>,
+      'Physical assessment pending',
+      <><button onClick={() => open('report')}>Evidence package</button>{pin(e.fire_site, stage(approval, 'Audit & Insurance')?.locations?.[0])}</>, false, run.checklist?.[0])}
+    {card('Data & Incident', alarm?.at, <>{e.alarm} GST · {e.fire_site} restricted</>,
       pin(e.fire_site), true)}
-  </> : card('Risk & Recovery', undefined, <><b>{backups(run).length} backup facilities</b> can take {m.covered} orders daily. Test a closure at {e.fire_site}.</>,
+  </> : card('Risk & Recovery', undefined, <>{backups(run).length} backup sites · {m.covered} orders/day</>,
     <>{pin(e.fire_site)}<button disabled={busy} onClick={() => open('incident')}>Simulate fire</button></>)
   return <aside className="ex-feed">
     <div className="ex-engine">
@@ -125,7 +132,7 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
           </ol>
         </article>
       ) : <>
-        {page === 'network' && !c && card('Network overview', undefined, <><b>{run.sites.length} simulated sites</b> across Dubai. {e.operator} has {money(m.value)} in book inventory.</>,
+        {page === 'network' && !c && card('Network overview', undefined, <>{run.sites.length} sites · {money(m.value)}</>,
           <button onClick={() => open('network')}><Warehouse size={13}/>Site directory</button>)}
         {page === 'inventory' || page === 'network' && !c ? <>{variance}{recovery}</> : <>{recovery}{variance}</>}
       </>}

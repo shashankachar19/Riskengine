@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { ScenarioLauncher } from '../components/WelcomeModal'
 import { CommandCanvas, CommandWorkspace } from '../components/CommandWorkspace'
 import { activity, guide, scenariosFor, type Scenario } from './scenarios'
+import { roadLinks } from './roadNetwork'
 import { Metrics, WarehouseLog, WarehouseRail } from './SidePanels'
 import { ProofDialog, WarehouseDialog } from './WarehouseDialog'
 import { days, money, readProgress, sourceLabel, status } from './client'
@@ -411,6 +412,18 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     incident: v2Incident,
   }
 
+  it('shows named receipts, actual allocations and explicitly requested previews only', () => {
+    const roads = roadLinks(v2Run, false)
+    expect(roads.find(p => p.site.id === 'WH-07')).toMatchObject({ kind: 'transfer', detail: expect.stringContaining('TR-721') })
+    expect(roads.find(p => p.site.id === 'WH-05')?.detail).toContain('JAFZA Customs')
+    expect(roadLinks(v2Run, true)).toEqual([])
+    expect(roadLinks(v2Run, true, 'WH-03')[0]).toMatchObject({ kind: 'preview', detail: 'Preview only' })
+    const approved = { ...v2Incident, approved: true, allocation: { 'WH-01': 45 } }
+    const revised = roadLinks({ ...v2Run, incident: approved }, false)
+    expect(revised.find(p => p.site.id === 'WH-01')?.detail).toContain('45 orders/day approved')
+    expect(revised.some(p => p.site.id === 'WH-05')).toBe(false)
+  })
+
   it('renders Dubai jurisdiction, storage classes, JAFZA customs badges on WH-05/WH-10, and incompatible site exclusions', () => {
     const html = renderToStaticMarkup(createElement(Recovery, {
       run: v2Run, incident: v2Incident, approve: () => {}, change: () => {},
@@ -486,6 +499,12 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     expect(html).toContain('class="ex-ref">TR-721</button>')
     expect(html).toContain('class="ex-ref">SHP-88</button>')
     expect(html).toContain('Zone B · Reported alarm')
+    expect(html.match(/aria-label="Passport for /g)).toHaveLength(v2Incident.stock.length)
+    expect(html.match(/<tbody>/g)).toHaveLength(1)
+    expect(html).toContain('80 · Verified')
+    expect(html).toContain('20 · Excluded / In Transit')
+    expect(html).toContain('450 · Potentially Affected')
+    expect(html).toContain('−AED 70,000 verified exits')
   })
 
   it('renders full Inventory Evidence Passport for TR-721, SHP-88, GRN-99, C-03-04, and QC-01-02 and makes refs clickable across panels', () => {
@@ -516,6 +535,11 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     const feedHtml = renderToStaticMarkup(createElement(WarehouseLog, {
       run: v2Run, page: 'report', progress: [], busy: false, inspect: () => {}, proof: () => {}, open: () => {},
     }))
+    for (const card of feedHtml.split('<article class="ex-card">').slice(1)) {
+      const body = card.split('</article>')[0]
+      expect(body.match(/<button/g)?.length ?? 0).toBeLessThanOrEqual(3)
+      expect(body).toMatch(/<p[^>]*><strong>/)
+    }
     expect(feedHtml).toContain('>TR-721</button>')
     expect(feedHtml).toContain('>SHP-88</button>')
     expect(feedHtml).toContain('>GRN-99</button>')
@@ -568,8 +592,14 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     expect(freshHtml).not.toContain('Site directory')
     expect(freshHtml).not.toContain('Simulate fire')
 
+    for (const page of ['inventory', 'plan'] as const) {
+      const rail = renderToStaticMarkup(createElement(WarehouseRail, { run, page, open: () => {} }))
+      expect(rail.match(/class="ex-primary"/g)).toHaveLength(1)
+      expect(rail.split('class="ex-primary"')[1].split('</button>')[0]).toContain(
+        page === 'inventory' ? 'Discrepancy Audit' : 'Start Fire Drill')
+    }
     const railActive = renderToStaticMarkup(createElement(WarehouseRail, { run: v2Run, open: () => {} }))
-    expect(railActive).toContain('Review Plan')
+    expect(railActive).toContain('Review &amp; Approve')
     expect(railActive).toContain('Needs Approval')
     expect(railActive).not.toContain('HITL-409')
 
@@ -578,6 +608,11 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
       open: () => {},
     }))
     expect(railApproved).toContain('Plan Approved v2')
+    for (const [markup, primary] of [[railActive, 'Review &amp; Approve'], [railApproved, 'Insurance Evidence']]) {
+      expect(markup.match(/class="ex-primary"/g)).toHaveLength(1)
+      expect(markup.split('class="ex-primary"')[1].split('</button>')[0]).toContain(primary)
+    }
+    expect(railApproved.match(/aria-label="Completed"/g)).toHaveLength(2)
     expect(railApproved).not.toContain('Needs Approval')
 
     const invDialog = renderToStaticMarkup(createElement(WarehouseDialog, {

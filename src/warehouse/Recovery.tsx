@@ -79,21 +79,9 @@ export function zoneTotals(incident: Incident) {
 }
 
 export function Exposure({ incident: c, run, proof }: Props) {
-  const snapshotLabel = formatPreAlarmLabel(c.site, run.exercise.alarm)
-  const owners = uniqueClientOwners(run, c)
-  const reverseRows = buildReverseInvestigationRows(run)
-  const categoryOrder: AuditCategory[] = [
-    'Verified',
-    'Excluded / In Transit',
-    'Previously Missing',
-    'Potentially Affected',
-  ]
-  const categoryCounts = new Map<AuditCategory, number>()
-  for (const cat of categoryOrder) categoryCounts.set(cat, 0)
-  for (const row of reverseRows) {
-    categoryCounts.set(row.category, (categoryCounts.get(row.category) ?? 0) + 1)
-  }
-
+  const rows = buildReverseInvestigationRows(run)
+  const variance = rows.find(row => row.category === 'Previously Missing' && row.units > 0)
+  const exits = c.stock.flatMap(line => line.movements.map(move => ({ ...move, sku: line.sku })))
   const refButton = (id: string, sku?: string) => {
     const target = makePassportProof(run, id, sku)
     return target && proof ? (
@@ -101,83 +89,51 @@ export function Exposure({ incident: c, run, proof }: Props) {
     ) : id
   }
 
-  return <section className="panel">
+  return <section className="panel ex-snapshot" data-testid="reverse-investigation-section">
     <div className="bar bar-wrap">
-      <h2>Stock at the time of the alarm</h2>
-      <span className="ex-badge ex-badge-snapshot" data-testid="pre-alarm-snapshot-badge">{snapshotLabel}</span>
+      <span className="ex-badge ex-badge-snapshot" data-testid="pre-alarm-snapshot-badge">
+        {formatPreAlarmLabel(c.site, run.exercise.alarm)}
+      </span>
+      <span>Custodian · <b>{run.exercise.operator}</b></span>
     </div>
-    <div className="ex-custody-strip">
-      <span><b>Operator (Custodian):</b> {run.exercise.operator}</span>
-      <span><b>Client owners:</b> {owners.length ? owners.join(', ') : 'None listed'}</span>
-      <small>3PL operator holds custody, not legal title to client inventory.</small>
-    </div>
-    <div className="scroll"><table><thead><tr><th>Item / owner</th><th>Invoice</th><th>Ledger</th><th>Remaining</th><th>AED / unit</th><th>Exposure</th></tr></thead>
-      <tbody>{c.stock.map(r => <tr key={r.sku}>
-        <td>
-          <strong>{r.item}</strong>
-          <small>{r.sku} · {r.owner}{r.location ? <> · {refButton(r.location, r.sku)}</> : null}</small>
-        </td>
-        <td>{refButton(r.invoice, r.sku)}</td>
-        <td>{r.units}</td>
-        <td>{r.remaining}</td>
-        <td>{units(r.unit_cost)}</td>
-        <td>{money(r.amount)}</td>
-      </tr>)}</tbody></table></div>
-    <div className="pad pb-6 ex-zone-summary">
-      {zoneTotals(c).map(([zone, amount]) => <p key={zone}>
-        {zone ? 'Zone ' + zone : 'Unassigned'}{zone && zone === run.exercise.alarm_zone ? ' · Reported alarm' : ''} · {money(amount)} exposure
-      </p>)}
-      <h3>Confirmed movements before {run.exercise.alarm} GST</h3>
-      {c.stock.flatMap(s => s.movements.map(m => <div className="evidence" key={m.ref}>
-        <span className="mono">{m.time}</span>
-        <div>
-          <strong>{m.units} {s.item.toLowerCase()} · {refButton(m.ref, s.sku)}</strong>
-          <p>{refButton(m.proof, s.sku)}{m.confirmed_at && ' · ' + m.confirmed_at + ' GST'}</p>
-        </div>
-        <strong>−{money(s.unit_cost * m.units)}</strong>
-      </div>))}
-      <dl><dt>Original ledger value</dt><dd>{money(c.original)}</dd>
-        <dt>Excluded movements</dt><dd>−{money(c.original - c.value)}</dd>
-        <dt>Preliminary inventory exposure</dt><dd>{money(c.value)}</dd></dl>
-      <p>Recorded cost after verified transfers and dispatches. Actual damage and insured valuation remain undetermined.</p>
-
-      <div className="ex-reverse" data-testid="reverse-investigation-section">
-        <div className="ex-reverse-head">
-          <h3>Reverse Investigation View</h3>
-          <div className="ex-badge-row">
-            {categoryOrder.map(cat => (
-              <span key={cat} className={categoryBadgeClass(cat)}>
-                {cat} · {categoryCounts.get(cat) ?? 0}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="ex-reverse-list">
-          {reverseRows.map(row => (
-            <div className="ex-rev-row" key={row.id}>
-              <div className="ex-rev-top">
-                <span className={categoryBadgeClass(row.category)}>{row.category}</span>
-                <strong>{row.item}</strong>
-                <span className="mono">{row.site}{row.location && row.location !== 'Unassigned' && row.location !== 'Not supplied' ? ' · ' + row.location : ''}</span>
-                <span className="ex-rev-val">
-                  {row.units > 0 ? units(row.units) + ' units' : '—'}{row.amountAed > 0 ? ' · ' + money(row.amountAed) : ''}
-                </span>
-              </div>
-              <p className="ex-rev-reason">{row.reason}</p>
-              <div className="ex-rev-meta">
-                <span>Owner: <b>{row.owner}</b> · Operator: {row.operator}</span>
-                <div className="ex-rev-refs">
-                  {refButton(row.supportingRef, row.sku)}
-                  {row.secondaryRefs.slice(0, 2).map(sec => (
-                    <span key={sec}>{refButton(sec, row.sku)}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+    <div className="scroll"><table aria-label="Stock and reverse investigation">
+      <thead><tr><th>Item / owner</th><th>Invoice / bin</th><th>Ledger → remaining</th>
+        <th>AED / unit</th><th>Exposure</th><th>Reverse investigation</th><th>Evidence</th></tr></thead>
+      <tbody>{c.stock.map(r => {
+        const passport = makePassportProof(run, r.invoice, r.sku)
+        return <tr key={r.sku}>
+          <td><strong>{r.item}</strong><small>{r.sku} · {r.owner}</small></td>
+          <td>{refButton(r.invoice, r.sku)}{r.location && <small>{refButton(r.location, r.sku)}</small>}</td>
+          <td>{units(r.units)} → <b>{units(r.remaining)}</b></td>
+          <td>{units(r.unit_cost)}</td>
+          <td><b>{money(r.amount)}</b></td>
+          <td><div className="ex-stock-status">{rows.filter(row => row.site === c.site && row.sku === r.sku)
+            .map(row => <span key={row.id} className={categoryBadgeClass(row.category)} title={row.reason}>
+              {units(row.units)} · {row.category}
+            </span>)}</div></td>
+          <td>{passport && proof && <button type="button" className="ex-passport-link"
+            aria-label={'Passport for ' + r.sku} onClick={() => proof(passport)}>Passport</button>}</td>
+        </tr>
+      })}</tbody>
+    </table></div>
+    <div className="ex-reconcile">
+      <div>Opening <b>{money(c.original)}</b> → −{money(c.original - c.value)} verified exits
+        {exits.length > 0 && <> ({exits.map((m, i) =>
+          <span key={m.ref} title={m.time + ' GST · ' + m.proof + (m.confirmed_at ? ' · ' + m.confirmed_at + ' GST' : '')}>
+            {i > 0 && ', '}{refButton(m.ref, m.sku)}
+          </span>)})</>} → <strong>Reconciled {money(c.value)}</strong>
       </div>
+      <div className="ex-zones">{zoneTotals(c).map(([zone, amount]) => <span key={zone}>
+        {zone ? 'Zone ' + zone : 'Unassigned'}{zone && zone === run.exercise.alarm_zone ? ' · Reported alarm' : ''} · {money(amount)}
+      </span>)}<span>Physical damage unverified</span></div>
     </div>
+    {rows.filter(row => row.sku === 'UNCONFIRMED').map(row => <p key={row.id}>
+      {refButton(row.supportingRef)} · {row.reason}</p>)}
+    <p><b>{run.exercise.count_site} Previously Missing</b> · {variance
+      ? <>{units(variance.units)} units {run.reviewed ? 'unresolved' : 'difference awaiting review'} · {refButton(variance.supportingRef)} · </>
+      : 'Count balanced · '}
+      {run.stock.conflicts.map(id => <span key={id}>Disputed {refButton(id)} · </span>)}
+      Separate from {c.site} exposure</p>
   </section>
 }
 
@@ -398,12 +354,13 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
           onClick={() => void preview(label.startsWith('Include ') ? label + ' · demo@example.invalid' : label)}>{label}</button>)}</div>
         {feedback && <p className={refused ? 'warn' : 'notice'} role="status">{feedback}</p>}
         {refused && input.includes('MASKED') && <small>Personal contact masked locally. No provider request.</small>}
-        {(changed || refused) && <button type="button" className="textbtn" onClick={() => { setCaps(c.caps); setFeedback(''); setRefused(false); setInput('') }}>Discard preview</button>}
       </form> : <p>Revision limit reached. Review the latest proposal.</p>}
-      <button className="textbtn ex-inline-link" onClick={report}>View insurer evidence</button>
     </div>
     <div className="wh-footer" data-testid="approval-modal-footer">
       <button data-testid="inspect-map-btn" className="textbtn" onClick={confirm ? () => setConfirm(false) : close}>{confirm ? 'Back' : 'Inspect Map'}</button>
+      {editable && (changed || refused) && <button type="button" className="textbtn"
+        onClick={() => { setCaps(c.caps); setFeedback(''); setRefused(false); setInput('') }}>Discard preview</button>}
+      {!c.approved && !observer && <button className="textbtn" onClick={report}>View insurer evidence</button>}
       {c.approved || observer ? <button className="btn" onClick={report}>View impact report</button> :
       <div className="flex gap-2 flex-wrap">
         {!confirm && <button data-testid="reject-replan-btn" className="btn outline"

@@ -4,7 +4,7 @@ import { BasemapToggle, installTiles, type BasemapMode } from '../components/Bas
 import { getMarkerSvgHtml } from '../components/icons/SvgIcons'
 import { money, type Run } from './client'
 import type { Scenario } from './scenarios'
-import { inbound } from './twinData'
+import { roadLinks } from './roadNetwork'
 
 type Props = {
   run: Run
@@ -21,15 +21,22 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
   const [mode, setMode] = useState<BasemapMode>('satellite')
   const [noTiles, setNoTiles] = useState(false)
   const inventory = scenario.id === 'stock-variance'
+  const origin = inventory ? count : fire
+  const [selection, setSelection] = useState(() => ({
+    origin, id: selected !== origin && !roadLinks(run, inventory).some(r => r.site.id === selected) ? selected : '',
+  }))
+  const preview = origin === selection.origin ? selection.id : ''
+  const routes = roadLinks(run, inventory, preview)
   const onSelect = useRef(select)
   onSelect.current = select
 
   useEffect(() => {
     const el = container.current!
-    const instance = L.map(el, { zoomControl: false, attributionControl: false, zoomSnap: 0.1, minZoom: 7, maxZoom: 19 })
+    const instance = L.map(el, { trackResize: false, zoomControl: false, attributionControl: false, zoomSnap: 0.1, minZoom: 7, maxZoom: 19 })
     L.control.zoom({ position: 'bottomright' }).addTo(instance)
     const fit = () => {
-      instance.invalidateSize({ animate: false })
+      // ResizeObserver owns sizing. Wait for the new bounds before requesting tiles.
+      instance.invalidateSize({ animate: false, debounceMoveend: true })
       instance.fitBounds(Object.values(locations), {
         paddingTopLeft: [50,123],
         paddingBottomRight: [65,160], maxZoom: 12, animate: false,
@@ -44,12 +51,16 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
 
   useEffect(() => {
     if (!map) return
-    const layer = L.layerGroup().addTo(map)
+    const layer = L.layerGroup()
     setNoTiles(false)
     const tiles = installTiles(layer, mode)
+    layer.eachLayer(tile => {
+      if (tile instanceof L.TileLayer) tile.options.updateWhenIdle = true
+    })
     let rendered = false
     tiles.on('tileload', () => { rendered = true; setNoTiles(false) })
     tiles.on('tileerror', () => { if (!rendered) setNoTiles(true) })
+    layer.addTo(map)
     return () => { tiles.off('tileload tileerror'); layer.remove() }
   }, [map, mode])
 
@@ -57,22 +68,45 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
     if (!map) return
     const layer = L.layerGroup().addTo(map)
     const c = run.incident
-    // Lines represent order allocations. They never instruct people to approach the affected site.
-    const links = new Map<string, L.Polyline[]>()
-    if (!inventory) {
-      for (const site of run.sites) {
-        const id = site.id
-        const slots = c ? c.allocation[id]??0 : site.capacity
-        const received = inbound(run,id)
-        if (!slots && !received.length) continue
-        const path = [locations[fire], locations[id]]
-        const border = L.polyline(path, { weight: 7, opacity: .7, color: '#442C1B', interactive: false }).addTo(layer)
-        const link = L.polyline(path, { weight: 3, color: received.length ? '#8B9EA5' : !c || c.approved ? '#CC9E4C' : '#F6EFE2', opacity: 1,
-          dashArray: received.length ? undefined : !c ? '11 7' : c.approved ? '16 5' : '5 9', className: 'warehouse-flow' })
-          .bindTooltip(id + ' · ' + (slots??0) + ' orders/day · ' + (!c ? 'available' : c.approved ? 'approved' : 'proposed')+
-            (received.length?' · '+received.length+' confirmed transfers':'')).addTo(layer)
-        links.set(id, [border, link])
+    // Render the fixed road geometry in geographic coordinates. Marker collision
+    // offsets must never pull road vertices away from the underlying basemap.
+    const paths = routes.map(({ road, site, origin, detail, kind }) => {
+      const points = road.coordinates as [number, number][]
+      const startGap = map.distance(origin.position, points[0])
+      const endGap = map.distance(site.position, points[points.length - 1])
+      const gap = Math.max(startGap, endGap)
+      // A custom exercise may reuse an ID for a different location.
+      if (gap > 1600) return null
+      const tooltip = document.createElement('div')
+      const title = document.createElement('strong')
+      title.textContent = origin.id + ' → ' + site.id + ' · ' + road.primaryCorridor
+      const stats = document.createElement('div')
+      stats.textContent = road.distanceKm.toFixed(1) + ' km · ~' + road.durationMin + ' min driving estimate'
+      tooltip.append(title, stats, document.createTextNode(detail))
+      if (gap > 250) {
+        const note = document.createElement('div')
+        note.textContent = 'Road ends ' + (gap / 1000).toFixed(1) + ' km from site pin'
+        tooltip.append(note)
       }
+      L.polyline(points, { smoothFactor: 0, weight: 8, opacity: .88, color: '#261b13', interactive: false }).addTo(layer)
+      return { points, tooltip, kind, id: site.id, label: [title.textContent, stats.textContent, detail].join(' · ') }
+    })
+    for (const path of paths) {
+      if (!path) continue
+      const { points, kind, tooltip, id } = path
+      const color = kind === 'transfer' ? '#4E9F7E' : kind === 'allocation' ? '#CC9E4C' : '#BBD1D9'
+      L.polyline(points, { smoothFactor: 0, weight: 4, color, opacity: 1, interactive: false,
+        className: 'wh-road is-' + kind, dashArray: kind === 'preview' ? '3 6' : undefined }).addTo(layer)
+      if (kind === 'allocation') {
+        L.polyline(points, { smoothFactor: 0, weight: 2, color: '#fff3c5', opacity: .95,
+          dashArray: '7 13', className: 'warehouse-flow', interactive: false }).addTo(layer)
+      }
+      const hit = L.polyline(points, { smoothFactor: 0, weight: 14, opacity: 0, className: 'wh-road-hit' })
+        .bindTooltip(tooltip, { className: 'wh-road-tip', sticky: true, direction: 'top', offset: [0, -7] })
+        .addTo(layer)
+      hit.getElement()?.setAttribute('data-destination', id)
+      hit.getElement()?.setAttribute('aria-label', path.label)
+      hit.getElement()?.setAttribute('tabindex', '0')
     }
     const markers: L.Marker[] = []
     for (const site of run.sites) {
@@ -104,7 +138,6 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
     // Keep nearby sites separately selectable at low zoom, including short laptop windows.
     const separate = () => {
       const used: L.Point[] = []
-      const anchors = new Map<string,L.Point>()
       const size=map.getSize()
       const small = size.x <= 315
       const legendHeight=container.current?.parentElement?.querySelector('.ex-key')?.clientHeight??0
@@ -124,37 +157,30 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
         }
         const position = anchor.add([dx, dy])
         used.push(position)
-        const site = run.sites[markers.indexOf(marker)]
-        anchors.set(site.id,position)
         const el = marker.getElement()
         if (el) {
           el.style.marginLeft = (dx - 17) + 'px'
           el.style.marginTop = (dy - 17) + 'px'
         }
       }
-      const from=anchors.get(fire)!
-      links.forEach((lines,id)=>{
-        const position=anchors.get(id)!
-        const dx=position.x-from.x, dy=position.y-from.y
-        const arc=Array.from({length:33},(_,j)=>{
-          const t=j/32, bend=.64*t*(1-t)
-          return map.containerPointToLatLng([from.x+t*dx-dy*bend,from.y+t*dy+dx*bend])
-        })
-        lines.forEach(line=>line.setLatLngs(arc))
-      })
     }
     separate()
     map.on('zoomend resize', separate)
     return () => { map.off('zoomend resize', separate); layer.remove() }
-  }, [map, run, selected, inventory])
+  }, [map, run, selected, inventory, preview])
 
   return <div className="wh-map absolute inset-0">
     <div ref={container} className="absolute inset-0 z-0"/>
     <div className="ex-layers"><BasemapToggle basemapMode={mode} setBasemapMode={setMode}/></div>
     <div className="ex-key">
-      <span><i/>{inventory?'Stock audit':run.incident?.approved?'Approved allocation':run.incident?'Proposed allocation':'Backup capacity'}</span>
-      {run.incident&&!inventory && run.sites.some(s=>inbound(run,s.id).length>0) && <span><i className="transfer"/>Verified transfer</span>}
-      <small>{noTiles?'Map unavailable · ':''}Esri · Simulated sites</small>
+      {routes.some(r => r.kind === 'allocation') && <span><i/>Road allocation</span>}
+      {routes.some(r => r.kind === 'transfer') && <span><i className="transfer"/>Verified transfer</span>}
+      {inventory && !routes.some(r => r.kind === 'transfer') && <span>{count} · No named partner</span>}
+      <select aria-label={'Preview road from ' + origin} value={preview} onChange={e => setSelection({ origin, id: e.target.value })}>
+        <option value="">Preview road</option>
+        {run.sites.filter(s => s.id !== origin).map(s => <option value={s.id} key={s.id}>{origin} → {s.id}</option>)}
+      </select>
+      <small>{noTiles?'Map unavailable · ':''}Esri · Simulated sites · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · OSRM</small>
     </div>
   </div>
 }

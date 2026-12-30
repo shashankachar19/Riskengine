@@ -15,9 +15,9 @@ const NetworkMap = lazy(() => import('./NetworkMap').then(module => ({default: m
 export default function Logistics() {
   const [run, setRun] = useState<Run>()
   const scenarios = useMemo(() => scenariosFor(run), [run])
-  const [activeId, setActiveId] = useState<Scenario['id']>(scenarios[0].id)
-  const active = scenarios.find(item => item.id === activeId)!
   const [page,setPage]=useState<Page>('network')
+  const [fire, audit, evidence] = scenarios
+  const active = page === 'inventory' ? audit : page === 'report' ? evidence : fire
   const [proof,showProof]=useState<Proof>()
   const [focus,setFocus]=useState<Focus>()
   const [prior,setPrior]=useState<Run['stock']>()
@@ -31,17 +31,23 @@ export default function Logistics() {
   const [modal, setModal] = useState<Panel>()
   const observer = role === 'OBSERVER'
 
+  function restore(session: Run) {
+    setRun(session)
+    setPage(session.incident?.approved ? 'report' : session.incident ? 'plan' :
+      session.imported && !session.reviewed ? 'inventory' : 'network')
+    setSelected(undefined)
+    setFocus(undefined)
+  }
   async function connect() {
     setBusy(true)
     setError('')
-    try { setRun(await loadRun()) }
+    try { restore(await loadRun()) }
     catch { setError('Could not connect to the warehouse service. Check FastAPI and demo sign-in.') }
     finally { setBusy(false) }
   }
   useEffect(() => {void connect()}, [])
   function choose(scenario: Scenario) {
     if (busy) return
-    setActiveId(scenario.id)
     setPage(scenario.id==='stock-variance'?'inventory':scenario.id==='insurance-evidence'?'report':'plan')
     setSelected(undefined)
     setModal(undefined)
@@ -54,20 +60,18 @@ export default function Logistics() {
     setError('')
     setSelected(undefined)
     setFocus(undefined)
-    setActiveId('warehouse-fire')
     setPage('network')
     showTwin(false)
   }
   function navigate(next:Page) {
     if (next==='network') return home()
-    choose(scenarios[next==='inventory'?1:next==='report'?2:0])
-    if (next==='inventory' || run?.incident || !observer) open(next)
+    open(next)
   }
   function open(panel?: Panel) {
     if (busy || !run) return
-    if(panel==='inventory'&&active.id!=='stock-variance')choose(scenarios[1])
-    if(panel==='report'&&active.id!=='insurance-evidence')choose(scenarios[2])
-    if((panel==='plan'||panel==='incident')&&active.id!=='warehouse-fire')choose(scenarios[0])
+    if (panel === 'inventory' || panel === 'import') choose(audit)
+    if (panel === 'report') choose(evidence)
+    if (panel === 'plan' || panel === 'incident') choose(fire)
     if ((panel === 'report' || panel === 'plan') && !run.incident) panel = 'incident'
     if (observer && panel && ['import','incident','reset'].includes(panel)) {
       setModal(undefined)
@@ -83,8 +87,8 @@ export default function Logistics() {
   }
   function inspectTwin(id: string, bin?: string) {
     if (busy) return
-    if(id===run?.exercise.count_site && active.id!=='stock-variance')choose(scenarios[1])
-    if((id===run?.exercise.fire_site||run?.sites.some(s=>s.id===id&&s.capacity))&&active.id==='stock-variance')choose(scenarios[0])
+    if(id===run?.exercise.count_site && active.id!=='stock-variance')choose(audit)
+    if((id===run?.exercise.fire_site||run?.sites.some(s=>s.id===id&&s.capacity))&&active.id==='stock-variance')choose(fire)
     setSelected(id)
     setModal(undefined)
     setError('')
@@ -116,26 +120,23 @@ export default function Logistics() {
         setSelected(undefined)
         setModal(undefined)
         setPrior(undefined)
-        setActiveId('warehouse-fire')
         setPage('network')
         showTwin(false)
       } else if (action.action === 'import' || action.action === 'investigate') {
         if(action.action==='import')setPrior(run.stock)
         setPage('inventory')
-        setActiveId('stock-variance')
         setSelected(undefined)
         setModal('inventory')
       } else {
-        const evidence = active.id === 'insurance-evidence' && action.action === 'incident'
-        setPage(evidence?'report':'plan')
-        setActiveId(evidence ? 'insurance-evidence' : 'warehouse-fire')
-        if (!twin || !selected || next.incident?.caps[selected] == null) setSelected(undefined)
-        setModal(action.action === 'replan' ? 'plan' : evidence ? 'report' : undefined)
+        const showReport = page === 'report' && action.action === 'incident'
+        setPage(next.incident?.approved || showReport ? 'report' : 'plan')
+        if (next.incident?.approved || !twin || !selected || next.incident?.caps[selected] == null) setSelected(undefined)
+        setModal(action.action === 'replan' ? 'plan' : showReport ? 'report' : undefined)
       }
     } catch (e) {
       if ((e as {status: number}).status === 409) {
         setModal(undefined)
-        try { setRun(await refresh(run.id)) }
+        try { restore(await refresh(run.id)) }
         catch { setError('The plan has changed. Reload to retrieve the current version.'); return }
       }
       setError(e instanceof Error ? e.message : 'Operation failed. Please retry.')
@@ -147,7 +148,7 @@ export default function Logistics() {
       {!busy && <button onClick={connect}>Reconnect</button>}</div>
   </CommandCanvas>
   const c=run.incident, e=run.exercise
-  const status=c ? e.fire_site+' · ACCESS RESTRICTED · CIVIL DEFENCE CLEARANCE REQUIRED' :
+  const status=c ? e.fire_site+' · Restricted · Awaiting Civil Defence clearance' :
     page==='inventory' ? run.reviewed?'Count reviewed':'Audit pending':'Network operational'
   const toolbar=<div className="ex-tool">
     <div className="ex-switch" role="group" aria-label="Stage view">
@@ -162,7 +163,7 @@ export default function Logistics() {
   return <CommandCanvas full>
     <div className="wh-workspace contents">
       <ExecutiveWorkspace
-        header={<WarehouseHeader scenarios={scenarios} scenario={active} choose={choose} status={status}
+        header={<WarehouseHeader scenarios={[audit, fire, evidence]} scenario={active} choose={choose} status={status}
           restricted={!!c} role={role} switchRole={switchRole} reset={()=>open('reset')} busy={busy}/>}
         navigation={<WarehouseRail page={page} run={run} open={navigate} busy={busy} upload={()=>open('import')} observer={observer}/>}
         banners={error&&!modal&&<div className="ex-alert" role="alert">{error}<button aria-label="Dismiss" onClick={()=>setError('')}><X size={15}/></button></div>}
