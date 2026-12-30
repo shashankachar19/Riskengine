@@ -1,5 +1,7 @@
 import { money, units, type Entry, type Run, type Site, type WarehouseItem } from './client'
 
+import { operatorName } from './executive'
+
 export type WarehouseMeta = {
   jurisdiction: string
   storageClass: string
@@ -256,7 +258,7 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
   const metrics: EvidenceReadinessMetric[] = [
     {
       key: 'invoice',
-      label: 'Invoice matching',
+      label: 'Invoice matching · ' + run.exercise.fire_site,
       pct: invoiceMatchingPct,
       verifiedCount: invoiceMatched,
       totalCount: totalLines,
@@ -266,7 +268,7 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     },
     {
       key: 'ownership',
-      label: 'Ownership verification',
+      label: 'Ownership verification · ' + run.exercise.fire_site,
       pct: ownershipVerificationPct,
       verifiedCount: ownerVerified,
       totalCount: totalLines,
@@ -276,7 +278,7 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     },
     {
       key: 'transfer',
-      label: 'Transfer reconciliation',
+      label: 'Transfer reconciliation · ' + run.exercise.fire_site + ' & ' + run.exercise.count_site,
       pct: transferReconciliationPct,
       verifiedCount: verifiedMoves,
       totalCount: totalMoves,
@@ -286,7 +288,7 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     },
     {
       key: 'physical',
-      label: 'Physical count verification',
+      label: 'Physical count verification · ' + run.exercise.count_site,
       pct: physicalCountVerificationPct,
       verifiedCount: physicalVerified,
       totalCount: physicalTotal,
@@ -843,7 +845,7 @@ export function buildEvidenceReportMarkdown(run: Run): string {
     `- **Run ID:** ${run.id}`,
     `- **Incident Snapshot:** ${snapshotBanner} (${ctx.preAlarmLabel})`,
     `- **Reported Alarm:** ${run.exercise.alarm} GST`,
-    `- **Recovery Plan Status:** ${ctx.incident ? (ctx.incident.approved ? `Approved v${ctx.incident.version} by ${ctx.incident.approved_by}` : `Proposed v${ctx.incident.version} (pending human approval)`) : 'No active incident plan'}`,
+    `- **Recovery Plan Status:** ${ctx.incident ? (ctx.incident.approved ? `Approved v${ctx.incident.version} by ${operatorName(ctx.incident.approved_by)}` : `Proposed v${ctx.incident.version} (pending human approval)`) : 'No active incident plan'}`,
     '',
     `> ${EVIDENCE_READINESS_DISCLAIMER}`,
     '',
@@ -868,7 +870,8 @@ export function buildEvidenceReportMarkdown(run: Run): string {
   }
 
   lines.push(
-    '## Evidence Readiness Breakdown',
+    '## Network Record Readiness',
+    ctx.fireSite + ' physical survey pending',
     '',
     '| Category | Score | Verified / Total | Detail |',
     '| --- | ---: | ---: | --- |'
@@ -876,7 +879,7 @@ export function buildEvidenceReportMarkdown(run: Run): string {
   for (const m of ctx.readiness.metrics) {
     lines.push(`| ${m.label} | ${m.pct}% | ${m.verifiedCount}/${m.totalCount} | ${m.detail} |`)
   }
-  lines.push(`| **Overall evidence readiness** | **${ctx.readiness.overallPct}%** | — | Weighted equal average across 4 evidence pillars |`, '')
+  lines.push(`| **Network Record Readiness** | **${ctx.readiness.overallPct}%** | — | Weighted equal average across 4 evidence pillars |`, '')
   if (ctx.sourceRefs.length) {
     lines.push(`**Supporting Document References:** ${ctx.sourceRefs.join(', ')}`, '')
   }
@@ -1157,14 +1160,9 @@ export function buildEvidenceReportHtml(run: Run): string {
       </section>
 
       <section>
-        <h2>Evidence Readiness Breakdown · Overall ${ctx.readiness.overallPct}%</h2>
+        <h2>Network Record Readiness · ${ctx.readiness.overallPct}% · ${e(ctx.fireSite)} physical survey pending</h2>
         <div class="meter-grid">
           ${readinessBars}
-          <div class="meter-row">
-            <div class="meter-head"><strong>Overall evidence readiness</strong><span class="mono">${ctx.readiness.overallPct}%</span></div>
-            <div class="meter-track"><div class="meter-fill" style="width:${ctx.readiness.overallPct}%"></div></div>
-            <div class="muted small">Equal average of the four deterministic evidence checks above.</div>
-          </div>
         </div>
         <h3>Supporting Document References</h3>
         <div class="refs">${ctx.sourceRefs.map((ref) => `<span class="ref-chip">${e(ref)}</span>`).join('')}</div>

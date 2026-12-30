@@ -8,11 +8,11 @@ import { roadLinks } from './roadNetwork'
 import { Metrics, WarehouseLog, WarehouseRail } from './SidePanels'
 import { ProofDialog, WarehouseDialog } from './WarehouseDialog'
 import { days, money, readProgress, sourceLabel, status } from './client'
-import { countProofs, engineSummary, fireProofs, metrics, screenInstruction, selectedBin } from './executive'
+import { auditBaseline, operationError, servicePreview, countProofs, engineSummary, fireProofs, metrics, screenInstruction, selectedBin } from './executive'
 import { inbound, profiles, floorPlan, twinData } from './twinData'
 import { arrangement } from './twinHall'
 import WarehouseTwin from './WarehouseTwin'
-import { Exposure, Recovery, Report, makePassportProof, zoneTotals } from './Recovery'
+import { ApprovalProgress, StakeholderBrief, Exposure, Recovery, Report, makePassportProof, zoneTotals } from './Recovery'
 import {
   CUSTOMS_BADGE_LABEL,
   EVIDENCE_READINESS_DISCLAIMER,
@@ -55,12 +55,11 @@ describe('warehouse demo',()=>{
     expect(html).toContain('resource-panel-rail')
     expect(html).toContain('Upload CSV')
     expect(html).not.toContain('Import CSV')
-    expect(html).toContain('Discrepancy Audit')
-    expect(html).toContain('Start Fire Drill')
-    expect(html).toContain('Insurance Evidence')
-    expect(html).toContain('ex-step">1</span>')
-    expect(html).toContain('ex-step">2</span>')
-    expect(html).toContain('ex-step">3</span>')
+    expect(html).toContain('Inventory Audit')
+    expect(html).toContain('Simulate Closure')
+    expect(html).toContain('Reports &amp; Evidence')
+    expect(html).not.toContain('ex-step')
+    expect(html.match(/class="ex-primary"/g)).toHaveLength(1)
   })
   it('keeps ten sites accessible from the site list', () => {
     const html = renderToStaticMarkup(createElement(WarehouseDialog, {
@@ -92,8 +91,8 @@ describe('warehouse demo',()=>{
   it('shows tasks only after human approval',()=>{
     const view=(approved:boolean)=>renderToStaticMarkup(createElement(Recovery,{incident:{...incident,approved},run,approve:()=>{},change:()=>{}}))
     expect(view(false)).toContain('Approve recovery')
-    expect(view(false)).not.toContain('Simulated assignments')
-    expect(view(true)).toContain('Simulated assignments')
+    expect(view(false)).not.toContain('Recovery assignments')
+    expect(view(true)).toContain('Recovery assignments')
     expect(view(true)).not.toContain('Approve recovery')
   })
   it('distinguishes short, over and balanced balances and unbounded runway',()=>{
@@ -203,7 +202,8 @@ describe('digital twin linked to the run',()=>{
       run:review,scenario:scenarios[1],selected:review.exercise.count_site,select:()=>{},map:()=>{},open:()=>{},
     }))
     expect(view).toContain('HOLD-X-1')
-    expect(view).toContain('Live · gemini · trial')
+    expect(view).not.toContain('Live · gemini · trial')
+    expect(view).toContain('Check hold')
     expect(view).toContain('7 held within count')
   })
   it('hides stale recommendations after import and invents no location on old exports',()=>{
@@ -472,7 +472,9 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     expect(reportHtml).toContain('Ownership verification')
     expect(reportHtml).toContain('Transfer reconciliation')
     expect(reportHtml).toContain('Physical count verification')
-    expect(reportHtml).toContain('Overall evidence readiness')
+    expect(reportHtml).toContain('Network Record Readiness')
+    expect(reportHtml).toContain('WH-04 physical survey pending')
+    expect(reportHtml.match(/class="ex-readiness-row"/g)).toHaveLength(4)
     expect(reportHtml).toContain(EVIDENCE_READINESS_DISCLAIMER)
     expect(reportHtml).toContain('GulfLink Logistics')
     expect(reportHtml).toContain('Client A')
@@ -579,15 +581,70 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     expect(formIdx).toBeGreaterThan(excludedIdx)
   })
 
-  it('shows single Guided Demo Ready card on fresh landing and plain-English Needs Approval badge on dock', () => {
+  it('distinguishes standby capacity from active recovery and retains the starting variance on recount', () => {
+    const baseline = auditBaseline(run)
+    const fresh = renderToStaticMarkup(createElement(Metrics, {run, baseline}))
+    expect(fresh).toContain('Backup Capacity')
+    expect(fresh).toContain('Standby')
+    expect(fresh).toContain('5 of 30')
+    expect(fresh).toContain('>—</strong>')
+    const imported = {...run, imported:true, stock:{...run.stock, counted:1053, gap:27, remaining:2}}
+    expect(renderToStaticMarkup(createElement(Metrics, {run:imported, baseline}))).toContain('2 of 30')
+    expect(auditBaseline({...imported,id:'another'}, baseline).gap).toBe(27)
+    expect(auditBaseline({...imported, stock:{...imported.stock,sku:'OTHER'}},baseline).gap).toBe(27)
+    expect(metrics(v2Run).runway).toBe('3 days')
+  })
+
+  it('opens an empty report before closure without offering an incident or a download', () => {
+    const html = renderToStaticMarkup(createElement(WarehouseDialog, {
+      mode:'report', run, selected:'WH-04', observer:false, busy:false, error:'',
+      home:()=>{}, close:()=>{}, open:()=>{}, select:()=>{}, change:()=>{},
+    }))
+    const rail = renderToStaticMarkup(createElement(WarehouseRail, { run, page: 'inventory', open: () => {} }))
+    expect(rail).toContain('Run WH-04 Closure Simulation to generate preliminary reports')
+    expect(html).toContain('No active closure incident')
+    expect(html).not.toMatch(/Simulate WH-04 Closure|download-evidence-report-btn/)
+    expect(guide(run,scenarios[2]).panel).toBe('report')
+  })
+
+  it('shows the saved service mix and a display name without changing the actor', () => {
+    const mixes = servicePreview(175, v2Run.exercise.orders)
+    expect(mixes.deadline).toEqual({urgent:120, express:55, standard:0})
+    expect(mixes.balanced).toEqual({urgent:120, express:31, standard:24})
+    expect(servicePreview(1, {urgent:0,express:1,standard:1}).balanced.express).toBe(0)
+    for(const service of Object.values(mixes)) {
+      const plan = {...v2Incident,approved:true,approved_by:'demo-commander', service,uncovered:125}
+      const html = renderToStaticMarkup(createElement(StakeholderBrief, {
+        incident:plan, run:{...v2Run,incident:plan},operations:false,
+      }))
+      expect(html).toContain('Approved service mix')
+      expect(html).toContain('120 urgent · '+service.express+' express · '+service.standard+' standard')
+      expect(html).toContain('Operations Commander')
+      expect(html).not.toContain('demo-commander')
+      expect(plan.approved_by).toBe('demo-commander')
+    }
+  })
+
+  it('marks only acknowledged approval events as saved and excludes provider details', () => {
+    const stage = {agent:'Coordination',message:'OK',source:'gemini',model:'model-id',ms:520,at:'now'}
+    const html = renderToStaticMarkup(createElement(ApprovalProgress, {progress:[stage]}))
+    expect(html).toContain('Coordination tasks saved')
+    expect(html).toContain('Audit &amp; Insurance assembling evidence package')
+    expect(html).toContain('2/2')
+    expect(html).not.toMatch(/gemini|model-id|520 ms/)
+    expect(operationError(new Error('Live · gemini · model-id'), 'Retry')).toBe('Retry')
+  })
+
+  it('shows an operations brief and one primary action per workflow state', () => {
     const freshHtml = renderToStaticMarkup(createElement(WarehouseLog, {
       run, page: 'network', progress: [], busy: false, inspect: () => {}, proof: () => {}, open: () => {},
     }))
-    expect(freshHtml).toContain('data-testid="guided-demo-ready-card"')
-    expect(freshHtml).toContain('Guided Demo Ready')
-    expect(freshHtml).toContain('1.</b> Audit WH-02 Discrepancy')
-    expect(freshHtml).toContain('2.</b> Run WH-04 Fire Recovery')
-    expect(freshHtml).toContain('3.</b> Generate Insurance Evidence')
+    expect(freshHtml).toContain('Operations Brief')
+    expect(freshHtml).toContain('Inventory Audit')
+    expect(freshHtml).toContain('Closure Recovery')
+    expect(freshHtml).toContain('Reports &amp; Evidence')
+    expect(freshHtml).toContain('Sandbox Mode · External integrations read-only')
+    expect(freshHtml).not.toMatch(/Guided Demo|7-Agent|bottom dock/i)
     expect(freshHtml).not.toContain('Network overview')
     expect(freshHtml).not.toContain('Site directory')
     expect(freshHtml).not.toContain('Simulate fire')
@@ -596,10 +653,10 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
       const rail = renderToStaticMarkup(createElement(WarehouseRail, { run, page, open: () => {} }))
       expect(rail.match(/class="ex-primary"/g)).toHaveLength(1)
       expect(rail.split('class="ex-primary"')[1].split('</button>')[0]).toContain(
-        page === 'inventory' ? 'Discrepancy Audit' : 'Start Fire Drill')
+        page === 'inventory' ? 'Inventory Audit' : 'Simulate Closure')
     }
     const railActive = renderToStaticMarkup(createElement(WarehouseRail, { run: v2Run, open: () => {} }))
-    expect(railActive).toContain('Review &amp; Approve')
+    expect(railActive).toContain('Review Recovery')
     expect(railActive).toContain('Needs Approval')
     expect(railActive).not.toContain('HITL-409')
 
@@ -607,8 +664,8 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
       run: { ...v2Run, incident: { ...v2Incident, version: 2, approved: true } },
       open: () => {},
     }))
-    expect(railApproved).toContain('Plan Approved v2')
-    for (const [markup, primary] of [[railActive, 'Review &amp; Approve'], [railApproved, 'Insurance Evidence']]) {
+    expect(railApproved).toContain('Recovery Approved v2')
+    for (const [markup, primary] of [[railActive, 'Review Recovery'], [railApproved, 'Reports &amp; Evidence']]) {
       expect(markup.match(/class="ex-primary"/g)).toHaveLength(1)
       expect(markup.split('class="ex-primary"')[1].split('</button>')[0]).toContain(primary)
     }

@@ -1,4 +1,4 @@
-import { days, money, spareSlots, units, type Run, type Stage } from './client'
+import { days, money, spareSlots, units, type Run, type Stage, type QueueSplit } from './client'
 
 export type Page = 'network' | 'inventory' | 'plan' | 'report'
 export type Focus = { site:string; bin?:string; serial:number }
@@ -7,6 +7,28 @@ export type OpenProof = (proof:Proof)=>void
 
 export const runway=(limit:number,gap:number)=>days(gap>0?limit/gap:null)
 
+export const operatorName = (actor?: string) =>
+  actor === 'demo-commander' ? 'Operations Commander' :
+  actor === 'demo-observer' ? 'Operations Observer' : actor || 'Commander'
+
+export type PreviewSource = { provider: string; model?: string; reason?: string }
+
+export function operationError(error: unknown, fallback: string) {
+  return error instanceof Error && !/gemini|openai|ollama|api.key|https?:|provider|model|\blive\s*·/i.test(error.message)
+    ? error.message : fallback
+}
+
+// Preserve the first count difference for like-for-like recounts. The current
+// gap and the remaining quantity always come from the latest server ledger.
+export type AuditBaseline = Pick<Run['stock'], 'expected' | 'gap' | 'sku'> & { id: string }
+export function auditBaseline(run: Run, previous?: AuditBaseline): AuditBaseline {
+  const { expected, gap, sku } = run.stock
+  if (run.imported && previous?.id === run.id && previous.sku === sku && previous.expected === expected &&
+      Number.isSafeInteger(previous.gap) && Math.abs(previous.gap) >= Math.abs(gap) &&
+      (!gap || Math.sign(previous.gap) === Math.sign(gap))) return previous
+  return { id: run.id, expected, gap, sku }
+}
+
 export function metrics(run:Run) {
   const {exercise:e,incident:c,stock:s}=run
   const covered=c ? c.demand-c.uncovered : Math.min(spareSlots(run),e.demand)
@@ -14,9 +36,23 @@ export function metrics(run:Run) {
   return {
     value:run.sites.reduce((sum,site)=>sum+site.value,0),
     score:Math.round(1000*covered/e.demand)/10,
-    covered, gap, runway:runway(c?.limit??e.backlog_limit,gap),
+    covered, gap, runway:c ? runway(c.limit,gap) : '—',
     unresolved:Math.abs(s.remaining), explained:s.matches.reduce((n,m)=>n+m.units,0)
   }
+}
+
+// Mirror service_options for the unsaved preview only. The saved split is
+// always read from the server, including when the selected policy changes.
+export function servicePreview(covered: number, due: QueueSplit) {
+  const urgent = Math.min(covered, due.urgent)
+  const spare = covered - urgent
+  const total = due.express + due.standard
+  const share = total ? spare * due.express / total : 0
+  const base = Math.floor(share)
+  // Python round() ties go to the nearest even integer.
+  const balanced = share - base === 0.5 ? base + (base % 2) : Math.round(share)
+  const split = (express: number) => ({ urgent, express, standard: spare - express })
+  return { deadline: split(Math.min(spare, due.express)), balanced: split(balanced) }
 }
 
 export function engineSummary(run:Run) {
@@ -35,7 +71,7 @@ export function countProofs(run:Run):Proof[] {
       title:r.event.replace(/_/g,' '),
       fields:[['Product',r.sku],['Quantity',units(r.units)+' units'],
         ['Linked record',link?.reference??'None'],['Bin',r.location??'Not supplied'],
-        ['Source',run.imported?'Uploaded CSV':'Sample ledger']]}
+        ['Source',run.imported?'Uploaded CSV':run.exercise.count_site + ' Ledger']]}
   })
 }
 export function fireProofs(run:Run):Proof[] {

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { X, Box, Map as MapIcon, List } from 'lucide-react'
 import { CommandCanvas, ExecutiveWorkspace } from '../components/CommandWorkspace'
 import { WarehouseHeader } from '../components/Header'
-import { type Page, type Proof, type Focus } from './executive'
+import { auditBaseline, operationError, type AuditBaseline, type PreviewSource, type Page, type Proof, type Focus } from './executive'
 import { loadRun, refresh, signIn, start, submit, type Change, type Run, type Role, type Stage } from './client'
 import { scenariosFor, type Scenario, type Panel } from './scenarios'
 import { WarehouseLog, WarehouseRail, Metrics } from './SidePanels'
@@ -12,15 +12,32 @@ import './logistics.css'
 const WarehouseTwin = lazy(() => import('./WarehouseTwin'))
 const NetworkMap = lazy(() => import('./NetworkMap').then(module => ({default: module.NetworkMap})))
 
+const baselineKey = 'riskengine-v2-audit-baseline'
+
+function readBaseline(): AuditBaseline | undefined {
+  try { return JSON.parse(localStorage.getItem(baselineKey) ?? 'null') ?? undefined }
+  catch { return undefined }
+}
+
 export default function Logistics() {
   const [run, setRun] = useState<Run>()
   const scenarios = useMemo(() => scenariosFor(run), [run])
-  const [page,setPage]=useState<Page>('network')
+  const [page,setPage]=useState<Page>('inventory')
   const [fire, audit, evidence] = scenarios
   const active = page === 'inventory' ? audit : page === 'report' ? evidence : fire
   const [proof,showProof]=useState<Proof>()
   const [focus,setFocus]=useState<Focus>()
   const [prior,setPrior]=useState<Run['stock']>()
+  const [baseline, setBaseline] = useState<AuditBaseline | undefined>(readBaseline)
+  const [previewSource, setPreviewSource] = useState<PreviewSource>()
+  const [approving, setApproving] = useState(false)
+  const [confirmation, setConfirmation] = useState('')
+  useEffect(() => {
+    if (!confirmation) return
+    const timer = window.setTimeout(() => setConfirmation(''), 5500)
+    return () => window.clearTimeout(timer)
+  }, [confirmation])
+
   const [role, setRole] = useState<Role>('COMMANDER')
   const [twin, showTwin] = useState(false)
   const [selected, setSelected] = useState<string>()
@@ -31,10 +48,17 @@ export default function Logistics() {
   const [modal, setModal] = useState<Panel>()
   const observer = role === 'OBSERVER'
 
-  function restore(session: Run) {
+  function accept(session: Run) {
     setRun(session)
+    const nextBaseline = auditBaseline(session, baseline)
+    setBaseline(nextBaseline)
+    try { localStorage.setItem(baselineKey, JSON.stringify(nextBaseline)) }
+    catch { /* In-memory comparison still works when storage is unavailable. */ }
+  }
+  function restore(session: Run) {
+    accept(session)
     setPage(session.incident?.approved ? 'report' : session.incident ? 'plan' :
-      session.imported && !session.reviewed ? 'inventory' : 'network')
+      session.reviewed ? 'plan' : 'inventory')
     setSelected(undefined)
     setFocus(undefined)
   }
@@ -42,7 +66,7 @@ export default function Logistics() {
     setBusy(true)
     setError('')
     try { restore(await loadRun()) }
-    catch { setError('Could not connect to the warehouse service. Check FastAPI and demo sign-in.') }
+    catch { setError('Could not connect to the warehouse service. Check your connection and sign in again.') }
     finally { setBusy(false) }
   }
   useEffect(() => {void connect()}, [])
@@ -60,7 +84,7 @@ export default function Logistics() {
     setError('')
     setSelected(undefined)
     setFocus(undefined)
-    setPage('network')
+    setPage(run?.incident?.approved ? 'report' : run?.incident || run?.reviewed ? 'plan' : 'inventory')
     showTwin(false)
   }
   function navigate(next:Page) {
@@ -72,7 +96,7 @@ export default function Logistics() {
     if (panel === 'inventory' || panel === 'import') choose(audit)
     if (panel === 'report') choose(evidence)
     if (panel === 'plan' || panel === 'incident') choose(fire)
-    if ((panel === 'report' || panel === 'plan') && !run.incident) panel = 'incident'
+    if (panel === 'plan' && !run.incident) panel = 'incident'
     if (observer && panel && ['import','incident','reset'].includes(panel)) {
       setModal(undefined)
       setError('Observer access is read-only. Switch to Commander to make changes.')
@@ -103,24 +127,27 @@ export default function Logistics() {
     try {
       await signIn(next)
       setRole(next)
-      setRun(await refresh(run.id))
+      accept(await refresh(run.id))
     } catch { setError('Unable to refresh role or session. Check the backend and try again.') }
     finally { setBusy(false) }
   }
   async function change(action: Change | 'reset') {
     if (busy || !run || observer) return
     setProgress([])
+    setConfirmation('')
+    setApproving(action !== 'reset' && action.action === 'approve')
     setBusy(true)
     setError('')
     try {
       const next = action === 'reset' ? await start() : await submit(run, action, stage => setProgress(items => [...items, stage]))
-      setRun(next)
+      accept(next)
       setFocus(undefined)
       if (action === 'reset') {
         setSelected(undefined)
         setModal(undefined)
         setPrior(undefined)
-        setPage('network')
+        setPreviewSource(undefined)
+        setPage('inventory')
         showTwin(false)
       } else if (action.action === 'import' || action.action === 'investigate') {
         if(action.action==='import')setPrior(run.stock)
@@ -128,10 +155,12 @@ export default function Logistics() {
         setSelected(undefined)
         setModal('inventory')
       } else {
-        const showReport = page === 'report' && action.action === 'incident'
-        setPage(next.incident?.approved || showReport ? 'report' : 'plan')
+        if (action.action === 'approve' && next.incident?.approved) {
+          setConfirmation('Plan v' + next.incident.version + ' approved · ' + next.tasks.length + ' tasks & evidence package saved')
+        }
+        setPage(next.incident?.approved ? 'report' : 'plan')
         if (next.incident?.approved || !twin || !selected || next.incident?.caps[selected] == null) setSelected(undefined)
-        setModal(action.action === 'replan' ? 'plan' : showReport ? 'report' : undefined)
+        setModal(action.action === 'replan' ? 'plan' : undefined)
       }
     } catch (e) {
       if ((e as {status: number}).status === 409) {
@@ -139,8 +168,8 @@ export default function Logistics() {
         try { restore(await refresh(run.id)) }
         catch { setError('The plan has changed. Reload to retrieve the current version.'); return }
       }
-      setError(e instanceof Error ? e.message : 'Operation failed. Please retry.')
-    } finally { setBusy(false); setProgress([]) }
+      setError(operationError(e, 'Could not save the operation. Please retry.'))
+    } finally { setBusy(false); setApproving(false); setProgress([]) }
   }
 
   if (!run || !selectedSite) return <CommandCanvas>
@@ -149,11 +178,11 @@ export default function Logistics() {
   </CommandCanvas>
   const c=run.incident, e=run.exercise
   const status=c ? e.fire_site+' · Restricted · Awaiting Civil Defence clearance' :
-    page==='inventory' ? run.reviewed?'Count reviewed':'Audit pending':'Network operational'
+    'Network operational'
   const toolbar=<div className="ex-tool">
     <div className="ex-switch" role="group" aria-label="Stage view">
-      <button aria-pressed={!twin} onClick={()=>showTwin(false)}><MapIcon size={15}/>2D Dubai Network</button>
-      <button aria-pressed={twin} onClick={()=>{if(!twin)inspectTwin(selectedSite)}}><Box size={16}/>3D Facility Twin</button>
+      <button aria-pressed={!twin} onClick={()=>showTwin(false)}><MapIcon size={15}/>2D Network</button>
+      <button aria-pressed={twin} onClick={()=>{if(!twin)inspectTwin(selectedSite)}}><Box size={16}/>3D Twin</button>
     </div>
     {twin&&<select aria-label="Twin warehouse" value={selectedSite} onChange={event=>inspectTwin(event.target.value)}>
       {run.sites.map(s=><option key={s.id} value={s.id}>{s.id} · {s.name}</option>)}
@@ -163,13 +192,14 @@ export default function Logistics() {
   return <CommandCanvas full>
     <div className="wh-workspace contents">
       <ExecutiveWorkspace
-        header={<WarehouseHeader scenarios={[audit, fire, evidence]} scenario={active} choose={choose} status={status}
+        header={<WarehouseHeader scenarios={[audit, fire, evidence]} scenario={active}
+          choose={view => view.id === 'insurance-evidence' ? open('report') : choose(view)} status={status}
           restricted={!!c} role={role} switchRole={switchRole} reset={()=>open('reset')} busy={busy}/>}
         navigation={<WarehouseRail page={page} run={run} open={navigate} busy={busy} upload={()=>open('import')} observer={observer}/>}
-        banners={error&&!modal&&<div className="ex-alert" role="alert">{error}<button aria-label="Dismiss" onClick={()=>setError('')}><X size={15}/></button></div>}
-        metrics={<Metrics run={run}/>}
+        banners={confirmation ? <div className="ex-saved" role="status">{confirmation}</div> : error&&!modal&&<div className="ex-alert" role="alert">{error}<button aria-label="Dismiss" onClick={()=>setError('')}><X size={15}/></button></div>}
+        metrics={<Metrics run={run} baseline={baseline}/>}
         controls={toolbar}
-        feed={<WarehouseLog key={run.id} run={run} page={page} progress={progress} busy={busy} inspect={inspectTwin} open={open} proof={showProof}/>}>
+        feed={<WarehouseLog key={run.id} run={run} page={page} previewSource={previewSource} progress={progress} busy={busy} inspect={inspectTwin} open={open} proof={showProof}/>}>
         <Suspense fallback={<div className="ex-loading">Loading view…</div>}>
           {twin ? <WarehouseTwin key={run.id} run={run} scenario={active} selected={selectedSite}
             focus={focus} select={inspectTwin} map={()=>showTwin(false)} open={open}/> :
@@ -177,7 +207,14 @@ export default function Logistics() {
         </Suspense>
       </ExecutiveWorkspace>
       {modal && <WarehouseDialog key={run.id+'-'+run.revision+modal} mode={modal} run={run} selected={selectedSite}
-        inspect={inspectTwin} prior={prior} proof={showProof} close={()=>open()} open={open} select={select} home={home}
+        inspect={inspectTwin} prior={prior} proof={showProof} open={open} select={select} home={home}
+        close={()=>{
+          if (modal === 'inventory' && run.reviewed && !c && !twin) choose(fire)
+          else open()
+        }}
+        routeFrom={active.id === 'stock-variance' ? e.count_site : e.fire_site}
+        showRoute={()=>{setModal(undefined);showTwin(false)}}
+        approving={approving} recordSource={setPreviewSource}
         observer={observer} busy={busy} progress={progress} error={error} change={change}/>}
       {proof && <ProofDialog proof={proof} close={()=>showProof(undefined)} inspect={inspectTwin}/>}
     </div>

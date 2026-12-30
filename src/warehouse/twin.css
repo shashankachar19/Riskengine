@@ -19,7 +19,7 @@
   cursor: grabbing;
 }
 
-/* Camera pill tucked neatly below the top-right slim KPI pill — zero duplicate site bar */
+/* Camera controls sit below the metrics. */
 .tw-camera-bar {
   position: absolute;
   top: 72px;
@@ -34,7 +34,7 @@
   pointer-events: auto;
   background: rgba(28, 25, 22, 0.92);
   border: 1px solid #ead3ab48;
-  border-radius: 11px;
+  border-radius: 8px;
   box-shadow: 0 6px 18px #0b080744;
   backdrop-filter: blur(14px);
 }
@@ -57,7 +57,7 @@
   padding: 5px 8.5px;
   min-width: 0;
   cursor: pointer;
-  border-radius: 7px;
+  border-radius: 4px;
   transition: color 0.15s, background-color 0.15s;
 }
 .wh-twin button:hover,
@@ -74,7 +74,7 @@
   color: #f6efe2;
 }
 
-/* Bottom-left focus chip cleared above the bottom-center command dock (ex-nav) */
+/* Facility details stay above the command bar. */
 .tw-inspector {
   position: absolute;
   bottom: 78px;
@@ -94,7 +94,7 @@
   font-weight: 700;
   padding: 8px 11px;
   text-align: left;
-  border-radius: 10px;
+  border-radius: 6px;
 }
 .tw-toggle svg {
   flex: none;
@@ -170,7 +170,7 @@
   justify-items: center;
   gap: 8px;
 }
-@container twin (max-width: 845px) {
+@container twin (max-width: 875px) {
   .tw-camera-bar {
     top: 106px;
     right: 9px;

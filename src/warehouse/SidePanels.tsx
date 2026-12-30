@@ -1,47 +1,55 @@
 import { useState } from 'react'
-import { Activity, Box, Check, LockKeyhole, Upload, Warehouse } from 'lucide-react'
+import { Activity, Check, ChevronDown, LockKeyhole, Upload, Warehouse } from 'lucide-react'
 import { backups, money, sourceLabel, units, type Run, type Stage } from './client'
 import { clock, type Panel } from './scenarios'
-import { countProofs, engineSummary, fireProofs, metrics, selectedBin, type OpenProof, type Page, type Proof } from './executive'
+import { auditBaseline, operatorName, type AuditBaseline, type PreviewSource, countProofs, engineSummary, fireProofs, metrics, selectedBin, type OpenProof, type Page, type Proof } from './executive'
 import { attachPassport, makePassportProof } from './Recovery'
 
 export function WarehouseRail({ run, open, page = 'network', busy, observer = false, upload }: {
   run: Run; open: (p: Page) => void; page?: Page; busy?: boolean; observer?: boolean; upload?: () => void
 }) {
   const c = run.incident
-  const title = !c ? 'Start Fire Drill' : c.approved ? 'Plan Approved v' + c.version : 'Review & Approve'
-  const primary = c?.approved ? 'report' : !c && !run.reviewed && page === 'inventory' ? 'inventory' : 'plan'
-  const current = page === 'network' ? 'plan' : page
-  const step = (id: Page, number: number, label: string, done = false) =>
-    <button disabled={busy || observer && id !== 'inventory' && !c}
+  const title = !c ? 'Simulate Closure' : c.approved ? 'Recovery Approved v' + c.version : 'Review Recovery'
+  const current = page === 'network' ? 'inventory' : page
+  const primary = c?.approved ? 'report' : !c && !run.reviewed && current !== 'plan' ? 'inventory' : 'plan'
+  const command = (id: Page, label: string, done = false) =>
+    <button disabled={busy || observer && id === 'plan' && !c}
+      title={id === 'plan' && !c ? 'Simulate ' + run.exercise.fire_site + ' Closure' :
+        id === 'report' && !c ? 'Run ' + run.exercise.fire_site + ' Closure Simulation to generate preliminary reports' : undefined}
       className={primary === id ? 'ex-primary' : done ? 'is-done' : undefined}
       aria-current={current === id ? 'page' : undefined} onClick={() => open(id)}>
-      <span className="ex-step">{number}</span>{label}
-      {done && <Check size={16} strokeWidth={3} aria-label="Completed"/>}
+      {done && <Check size={13} strokeWidth={3} aria-label="Completed"/>}{label}
       {id === 'plan' && c && !c.approved && <small>Needs Approval</small>}
     </button>
   return <nav data-testid="resource-panel-rail" className="ex-nav" aria-label="Executive workflow">
-    {step('inventory', 1, 'Discrepancy Audit', run.reviewed)}
-    {step('plan', 2, title, c?.approved)}
-    {step('report', 3, 'Insurance Evidence')}
+    {command('inventory', 'Inventory Audit', run.reviewed)}
+    {command('plan', title, c?.approved)}
+    {command('report', 'Reports & Evidence')}
     <button disabled={busy || observer} title="Upload CSV" onClick={upload}><Upload size={14}/>Upload CSV</button>
   </nav>
 }
 
-export function Metrics({ run }: { run: Run }) {
+export function Metrics({ run, baseline }: { run: Run; baseline?: AuditBaseline }) {
   const m = metrics(run)
+  const initial = Math.abs(auditBaseline(run, baseline).gap)
+  const active = !!run.incident
   const rows = [
     ['Inventory', money(m.value), run.sites.length + ' sites · book value'],
-    ['Backup Coverage', m.covered + ' / ' + run.exercise.demand, m.score + '% of daily orders covered'],
-    ['Unresolved', units(m.unresolved) + ' units', m.explained + ' matched · ' + (run.stock.held ?? 0) + ' held'],
-    ['Runway', m.runway, 'From zero to ' + run.exercise.backlog_limit + ' orders at +' + m.gap + '/day'],
+    [active ? 'Backup Coverage' : 'Backup Capacity', m.covered + ' / ' + run.exercise.demand,
+      m.score + '% of daily demand ' + (active ? 'covered' : 'available on standby')],
+    ['Unresolved', units(m.unresolved) + ' of ' + units(initial),
+      'Original count difference · ' + units(initial) + ' units. Current difference · ' + units(Math.abs(run.stock.gap)) +
+      ' units. ' + m.explained + ' matched · ' + (run.stock.held ?? 0) + ' held'],
+    ['Runway', m.runway, active ? 'Time to ' + run.exercise.backlog_limit + ' pending orders from zero' : 'No active closure'],
   ]
   return <div className="ex-metrics">{rows.map(([label, value, detail]) =>
-    <div className="ex-measure" title={detail} key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    <div className="ex-measure" title={detail} key={label}>
+      <small>{label}</small><strong>{value}</strong>{label === 'Backup Capacity' && <span>Standby</span>}
+    </div>)}</div>
 }
 
-type LogProps = { run: Run; page: Page; progress: Stage[]; busy: boolean; inspect: (id: string, location?: string) => void; proof: OpenProof; open: (p: Panel) => void }
-export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }: LogProps) {
+type LogProps = { run: Run; previewSource?: PreviewSource; page: Page; progress: Stage[]; busy: boolean; inspect: (id: string, location?: string) => void; proof: OpenProof; open: (p: Panel) => void }
+export function WarehouseLog({ run, previewSource, page, progress, busy, inspect, proof, open }: LogProps) {
   const [audit, setAudit] = useState(false)
   const [tech, showTech] = useState(false)
   const { incident: c, stock: s, exercise: e } = run
@@ -61,10 +69,10 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
     return p && <button key={'pp-' + id} title={label ? `Open ${id} Evidence Passport` : undefined}
       aria-label={label ? `Open ${id} Evidence Passport` : undefined} onClick={() => proof(p)}>{label ?? id}</button>
   }
-  const pin = (site: string, location?: string) => <button key={site + location} onClick={() => inspect(site, location)}><Box size={12}/>{location || site}</button>
+  const pin = (site: string, location?: string) => <button key={site + location} onClick={() => inspect(site, location)}>{location || site}</button>
   const card = (name: string, when: string | undefined, text: React.ReactNode, links: React.ReactNode, alert = false, detail?: string) =>
     <article className="ex-card">
-      <header><i className={alert ? 'warn' : ''}/><strong>{name}</strong>{when && <time>{clock(when)}</time>}</header>
+      <header><i className={alert ? 'warn' : ''}/><strong>{name}</strong>{when && <time>{clock(when)} GST</time>}</header>
       <p title={detail}><strong>{text}</strong></p><div className="ex-links">{links}</div>
     </article>
   const variance = <>
@@ -94,17 +102,17 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
     {card('Data & Incident', alarm?.at, <>{e.alarm} GST · {e.fire_site} restricted</>,
       pin(e.fire_site), true)}
   </> : card('Risk & Recovery', undefined, <>{backups(run).length} backup sites · {m.covered} orders/day</>,
-    <>{pin(e.fire_site)}<button disabled={busy} onClick={() => open('incident')}>Simulate fire</button></>)
+    <>{pin(e.fire_site)}<button disabled={busy} onClick={() => open('incident')}>Simulate {e.fire_site} Closure</button></>)
   return <aside className="ex-feed">
     <div className="ex-engine">
       <button aria-expanded={tech} onClick={() => showTech(!tech)} title="Inspect provider and decision latency">
-        <Activity size={15}/>7-Agent Pipeline · {busy ? 'Processing' : summary.label}</button>
-      <small>GST</small>
+        <Activity size={15}/>Pipeline · {busy ? 'Processing' : summary.label}<ChevronDown size={14}/></button>
     </div>
     {tech && <div className="ex-technical">
       <strong>{summary.live} live · {summary.fallback} fallback · {summary.rules} rules only</strong>
+      {previewSource && <p>Last instruction · {sourceLabel(previewSource.provider, previewSource.model, previewSource.reason)}</p>}
       {!summary.decisions.length && <p>No model decisions in this run yet.</p>}
-      {summary.decisions.slice().reverse().map((s, i) => <p key={i}>{s.agent} · {sourceLabel(s.source, s.model, s.reason)} · {s.ms} ms</p>)}
+      {summary.decisions.slice().reverse().map((s, i) => <p key={i}>{s.agent} · {sourceLabel(s.source, s.model, s.reason)} · {s.model_ms ?? s.ms} ms</p>)}
     </div>}
     <div className="ex-tabs"><button aria-pressed={!audit} onClick={() => setAudit(false)}>Agent Feed</button>
       <button aria-pressed={audit} onClick={() => setAudit(true)}>Audit Timeline</button></div>
@@ -113,23 +121,26 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
       {audit ? <>
         {!run.timeline.length && <p>Saved decisions will appear here after your first action.</p>}
         {run.timeline.slice().reverse().map((t, i) => <article className="ex-card" key={i}>
-          <header><strong>{t.title}</strong><time>{clock(t.at)}</time></header>
-          <p>{t.detail} · {t.actor}</p>
+          <header><strong>{t.title}</strong><time>{clock(t.at)} GST</time></header>
+          <p>{t.detail} · {operatorName(t.actor)}</p>
           {Object.keys(t.caps).length > 0 && <p>{Object.entries(t.caps).map(([id, n]) => id + ' ' + n).join(' / ')}</p>}
           <details><summary>Decision trace</summary>
-            {t.agents?.map(a => <p key={a.agent}><b>{a.agent}</b> · {sourceLabel(a.source, a.model, a.reason)} · {a.ms} ms
+            {t.agents?.map(a => <p key={a.agent}><b>{a.agent}</b> · {a.message}
               {a.action && ' · ' + a.action.replace(/_/g, ' ')}{a.evidence && ' · ' + a.evidence.replace(/_/g, ' ')} {a.locations?.join(', ')}</p>)}
           </details>
         </article>)}
       </> : isFreshLanding ? (
-        <article className="ex-card ex-guided-card" data-testid="guided-demo-ready-card">
-          <header><i/><strong>Guided Demo Ready</strong></header>
-          <p>{run.sites.length} simulated Dubai sites · {money(m.value)} book value. Use steps 1–3 on the bottom dock to run the demo.</p>
-          <ol className="ex-guided-steps">
-            <li><b>1.</b> Audit {e.count_site} Discrepancy</li>
-            <li><b>2.</b> Run {e.fire_site} Fire Recovery</li>
-            <li><b>3.</b> Generate Insurance Evidence</li>
-          </ol>
+        <article className="ex-brief" data-testid="operations-brief">
+          <h2>Operations Brief</h2>
+          <p>{run.sites.length} Dubai facilities operational · {money(m.value)} in inventory</p>
+          <dl>
+            <dt>Inventory Audit</dt>
+            <dd>{e.count_site} · {units(Math.abs(s.gap))} units differ from the ledger. {units(m.unresolved)} unresolved after matching receipts.</dd>
+            <dt>Closure Recovery</dt>
+            <dd>{backups(run).length} backup sites can cover {m.covered} of {e.demand} daily orders if {e.fire_site} closes.</dd>
+            <dt>Reports &amp; Evidence</dt>
+            <dd>CEO brief, operations tasks and insurance records become available during a closure.</dd>
+          </dl>
         </article>
       ) : <>
         {page === 'network' && !c && card('Network overview', undefined, <>{run.sites.length} sites · {money(m.value)}</>,
@@ -137,6 +148,6 @@ export function WarehouseLog({ run, page, progress, busy, inspect, proof, open }
         {page === 'inventory' || page === 'network' && !c ? <>{variance}{recovery}</> : <>{recovery}{variance}</>}
       </>}
     </div>
-    <div className="ex-foot"><LockKeyhole size={13}/>Simulation · No external messages</div>
+    <div className="ex-foot"><LockKeyhole size={13}/>Sandbox Mode · External integrations read-only</div>
   </aside>
 }

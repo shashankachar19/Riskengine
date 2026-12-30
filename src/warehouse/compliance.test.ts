@@ -316,6 +316,10 @@ describe('evidence readiness & pre-alarm label', () => {
     expect(reviewed.transferReconciliationPct).toBe(100)
     expect(reviewed.physicalCountVerificationPct).toBe(83)
     expect(reviewed.overallPct).toBe(96)
+    expect(reviewed.metrics.map(m => m.label)).toEqual([
+      'Invoice matching · WH-04', 'Ownership verification · WH-04',
+      'Transfer reconciliation · WH-04 & WH-02', 'Physical count verification · WH-02',
+    ])
     expect(reviewed.disclaimer).toBe(EVIDENCE_READINESS_DISCLAIMER)
     expect(reviewed.metrics.map((m) => m.key)).toEqual(['invoice', 'ownership', 'transfer', 'physical'])
 
@@ -437,7 +441,9 @@ describe('standalone HTML and Markdown evidence reports', () => {
     expect(html).toContain('GulfLink Logistics')
     expect(html).toContain('Client A')
     expect(html).toContain('Client B')
-    expect(html).toContain('Evidence Readiness Breakdown')
+    expect(html).toContain('Network Record Readiness')
+    expect(html).toContain('WH-04 physical survey pending')
+    expect(html).toContain('Transfer reconciliation · WH-04 &amp; WH-02')
     expect(html).toContain('Verified')
     expect(html).toContain('Excluded / In Transit')
     expect(html).toContain('Previously Missing')
@@ -473,6 +479,6 @@ describe('standalone HTML and Markdown evidence reports', () => {
     expect(md).toContain('Client A, Client B')
     expect(md).toContain(EVIDENCE_READINESS_DISCLAIMER)
     expect(md).toContain('## Reverse Investigation Categories')
-    expect(md).toContain('## Evidence Readiness Breakdown')
+    expect(md).toContain('## Network Record Readiness')
   })
 })

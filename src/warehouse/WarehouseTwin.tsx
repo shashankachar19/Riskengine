@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Crosshair, Focus as FocusIcon, RotateCcw } from 'lucide-react'
-import { sourceLabel, type Run } from './client'
+import { type Run } from './client'
 import type { Panel, Scenario } from './scenarios'
 import type { Focus } from './executive'
 import { twinData } from './twinData'
@@ -268,7 +268,7 @@ export default function WarehouseTwin({ run, scenario, selected, open, focus }: 
               </button>
             </div>
             {stage && (
-              <div className="tw-actions" title={sourceLabel(stage.source, stage.model, stage.reason) + ' · ' + stage.message}>
+              <div className="tw-actions" title={stage.message}>
                 <select
                   aria-label="Agent recommendation"
                   value={stages.indexOf(stage)}

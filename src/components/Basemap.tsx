@@ -27,7 +27,8 @@ export function installTiles(basemapGroup: L.LayerGroup, basemapMode: BasemapMod
   return basemapGroup.getLayers()[0] as L.TileLayer;
 }
 
-export function BasemapToggle({ basemapMode, setBasemapMode }: {
+export function BasemapToggle({ basemapMode, setBasemapMode, compact = false }: {
+  compact?: boolean
   basemapMode: BasemapMode;
   setBasemapMode: (next: BasemapMode) => void;
 }) {
@@ -38,7 +39,7 @@ export function BasemapToggle({ basemapMode, setBasemapMode }: {
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <Layers className="w-3 h-3 text-[var(--re-dark-accent)] ml-1.5 mr-0.5 shrink-0" />
+      {!compact && <Layers className="w-3 h-3 text-[var(--re-dark-accent)] ml-1.5 mr-0.5 shrink-0" />}
       <button
         type="button"
         data-testid="basemap-satellite-btn"
@@ -63,7 +64,7 @@ export function BasemapToggle({ basemapMode, setBasemapMode }: {
             : 'text-[var(--re-map-hud-fg)]/80 hover:text-[var(--re-map-hud-fg)] hover:bg-white/10'
         }`}
       >
-        Dark Tactical
+        {compact ? 'Dark' : 'Dark Tactical'}
       </button>
     </div>
   );

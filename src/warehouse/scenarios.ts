@@ -9,7 +9,7 @@ export function scenariosFor(run?: Run) {
   const district = (name?: string) => name ? name + ', Dubai' : 'Dubai'
   return [
     {
-      id: 'warehouse-fire', name: 'Warehouse Fire Recovery',
+      id: 'warehouse-fire', name: (fire ? fire.id + ' ' : '') + 'Closure Recovery',
       riskLevel: 'CRITICAL', location: { district: district(fire?.name) },
       summary: run ? run.sites.length + ' warehouses · ' + units(run.exercise.demand) + ' orders per day' : '',
       hazardType: (fire?.id ?? 'Site') + ' restricted after a fire · Alternative fulfilment required',
@@ -17,14 +17,14 @@ export function scenariosFor(run?: Run) {
         (fire?.name ?? 'the affected warehouse') + ' remains closed.',
     },
     {
-      id: 'stock-variance', name: 'Inventory Discrepancy',
+      id: 'stock-variance', name: 'Inventory Audit',
       riskLevel: 'HIGH', location: { district: district(count?.name) },
       summary: (count?.id ?? 'Inventory') + ' · Single SKU review',
       hazardType: run?.stock.gap ? 'Physical count differs from the warehouse ledger' : 'Review physical count and movement evidence',
       description: 'Match dispatches and transfers with receipts, then flag any remaining units for a recount. Use the sample ledger or import a CSV.',
     },
     {
-      id: 'insurance-evidence', name: 'Insurance Evidence',
+      id: 'insurance-evidence', name: 'Reports & Evidence',
       riskLevel: 'HIGH', location: { district: district(fire?.name) },
       summary: e ? e.fire_site + ' · ' + e.products + ' products · ' + e.owners + ' clients' : '',
       hazardType: 'Fire at ' + (fire?.id ?? 'warehouse') + ' · Stock exposure under review',
@@ -55,20 +55,20 @@ export function guide(run: Run, scenario: Scenario): {
   if (!c) return {
     step: 0, title: 'All Clear', label: 'All Clear', siteStatus: 'OPERATIONAL',
     text: evidence ? e.fire_site + ' · Reconstruct stock at the alarm' : 'Dubai · ' + run.sites.length + ' warehouses available',
-    button: 'Simulate fire', panel: 'incident',
+    button: evidence ? 'Reports & Evidence' : 'Simulate Closure', panel: evidence ? 'report' : 'incident',
     detail: 'Run the ' + e.fire_site + ' exercise. Only commercial recovery is simulated. No emergency services or customers will be contacted.',
   }
   if (evidence || c.approved) return {
     step: 4, title: evidence ? 'Evidence review' : 'Plan approved',
     label: evidence ? 'Draft' : 'Approved', siteStatus: c.approved ? 'RESOLVED' : 'AWAITING_APPROVAL',
     text: evidence ? money(c.value) + ' preliminary exposure' : c.uncovered + ' orders/day uncovered · ' + e.fire_site + ' restricted',
-    button: 'View impact report', panel: 'report',
+    button: 'Reports & Evidence', panel: 'report',
     detail: 'Review stock movements, preliminary exposure, the recovery decision and outstanding evidence. The draft can be printed locally.',
   }
   return {
     step: 3, title: 'Approval needed', label: 'Approval Needed', siteStatus: 'AWAITING_APPROVAL',
     text: e.fire_site + ' restricted · ' + c.uncovered + ' orders/day uncovered',
-    button: 'Review plan', panel: 'plan',
+    button: 'Review Recovery', panel: 'plan',
     detail: 'Inspect the backup allocations and reject or approve the plan. The restricted site cannot be allocated orders.',
   }
 }

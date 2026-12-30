@@ -1,7 +1,7 @@
-import { runway, countProofs, fireProofs, screenInstruction, type OpenProof, type Proof } from './executive'
+import { operatorName, operationError, servicePreview, type PreviewSource, runway, countProofs, fireProofs, screenInstruction, type OpenProof, type Proof } from './executive'
 import { useState } from 'react'
 import { ArrowRight, CheckCheck, LockKeyhole, ShieldAlert, Sparkles, RefreshCw } from 'lucide-react'
-import { backups, interpret, money, siteFor, sourceLabel, units, type Change, type Incident, type Run } from './client'
+import { backups, interpret, money, siteFor, units, type Stage, type Change, type Incident, type Run } from './client'
 import {
   CLOSURE_DURATIONS,
   EVIDENCE_READINESS_DISCLAIMER,
@@ -137,7 +137,28 @@ export function Exposure({ incident: c, run, proof }: Props) {
   </section>
 }
 
+// The final three NDJSON events are withheld until the transaction commits.
+// Show both operations throughout the save and only check a row on receipt.
+export function ApprovalProgress({ progress }: { progress: Stage[] }) {
+  const steps = [
+    ['Coordination', 'Coordination Agent generating recovery tasks…', 'Coordination tasks saved'],
+    ['Audit & Insurance', 'Audit & Insurance assembling evidence package…', 'Evidence package saved'],
+  ]
+  return <div className="ex-saving" role="status" aria-live="polite" aria-label="Saving approval">
+    {steps.map(([agent, pending, complete], index) => {
+      const done = progress.some(s => s.agent === agent)
+      return <div key={agent} data-complete={done}>
+        <span>{done ? <CheckCheck size={14}/> : (index + 1) + '/2'}</span>
+        {done ? complete : pending}
+      </div>
+    })}
+  </div>
+}
+
 type ReviewProps = Props & {
+  saving?: boolean
+  progress?: Stage[]
+  recordSource?: (source: PreviewSource) => void
   approve: () => void
   change: (body: Change) => void
   observer?: boolean
@@ -145,7 +166,7 @@ type ReviewProps = Props & {
   report?: () => void
 }
 
-export function Recovery({ run, incident: c, approve, change, observer, close, report }: ReviewProps) {
+export function Recovery({ run, incident: c, approve, change, observer, close, report, saving, progress = [], recordSource }: ReviewProps) {
   const due = run.exercise.orders
   const originSite = siteFor(run, c.site)
   const [example] = backups(run)
@@ -158,6 +179,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
   const changed = Object.keys(caps).some(id => caps[id] !== c.caps[id])
   const covered = changed ? Math.min(c.demand, Object.values(caps).reduce((s, x) => s + x, 0)) : c.demand - c.uncovered
   const deficit = c.demand - covered
+  const previewMix = servicePreview(covered, due)
   const editable = !c.approved && !observer && !confirm && c.version <= run.exercise.max_replans
   const survival = computeSurvivalProjection(c.limit, deficit, durationDays)
   const survivalPct = survival.backlogLimit > 0
@@ -208,12 +230,15 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
     setWaiting(true)
     try {
       const result = await interpret(text, run)
-      if ('answer' in result) { setFeedback(sourceLabel(result.provider) + ' · ' + result.answer); return }
+      recordSource?.({ provider: result.provider, model: 'model' in result ? result.model : undefined,
+        reason: 'reason' in result ? result.reason : undefined })
+      if ('answer' in result) { setFeedback(result.answer); return }
       setCaps(old => ({ ...old, [result.site]: result.slots }))
-      setFeedback(sourceLabel(result.provider, result.model, result.reason) + ' · ' + result.site + ' set to ' + result.slots + '. Review the preview before replanning.')
+      setFeedback('Preview ready: ' + result.site + ' capped at ' + result.slots +
+        ' orders/day. Review the updated allocation and service mix before replanning.')
     } catch (e) {
       setRefused(true)
-      setFeedback(e instanceof Error ? e.message : 'Please adjust the sliders.')
+      setFeedback(operationError(e, 'Unable to preview the instruction. Adjust the limits manually.'))
     } finally {
       setWaiting(false)
     }
@@ -332,14 +357,18 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
             </div>
           </details>
         )}
-        <div className="pad ex-service-note">{changed ? 'Save a replan before approving this allocation.' :
+        <div className="pad ex-service-note">{changed ? <>
+          <b>Preview</b> · {previewMix.deadline.urgent} urgent · Express first {previewMix.deadline.express} express / {previewMix.deadline.standard} standard
+          {previewMix.deadline.express !== previewMix.balanced.express && <> · Balanced {previewMix.balanced.express} express / {previewMix.balanced.standard} standard</>}
+        </> :
           c.service && <><b>Service mix</b> · {c.service.urgent}/{due.urgent} urgent, {c.service.express}/{due.express} express, {c.service.standard}/{due.standard} standard. {c.rationale}</>}</div>
       </section>
-      {c.approved ? <div className="panel pad"><h3>Simulated assignments</h3>
-        <p>Approved by {c.approved_by}. No external bookings or notifications were sent.</p>
+      {c.approved ? <div className="panel pad"><h3>Recovery assignments</h3>
+        <p>Approved by {operatorName(c.approved_by)}. No external bookings or notifications were sent.</p>
         <ul>{run.tasks.map(t => <li key={t}>{t}</li>)}</ul>
         {run.drafts?.map(d => <p key={d.to}><strong>{d.to} · unsent draft</strong> · {d.message}</p>)}
       </div> : observer ? <p>Observer access is read-only. A commander must review this plan.</p> :
+      saving ? <ApprovalProgress progress={progress}/> :
       confirm ? <div className="notice"><CheckCheck size={16}/><strong>
         Create local assignments for {covered} orders per day{deficit ? ' and escalate ' + deficit + ' orders per day' : ''}? No bookings or messages will be sent.
       </strong></div> :
@@ -353,7 +382,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
         <div className="ex-examples">{examples.map(label => <button key={label} type="button" disabled={waiting}
           onClick={() => void preview(label.startsWith('Include ') ? label + ' · demo@example.invalid' : label)}>{label}</button>)}</div>
         {feedback && <p className={refused ? 'warn' : 'notice'} role="status">{feedback}</p>}
-        {refused && input.includes('MASKED') && <small>Personal contact masked locally. No provider request.</small>}
+        {refused && input.includes('MASKED') && <small>Personal contact masked locally. No data sent.</small>}
       </form> : <p>Revision limit reached. Review the latest proposal.</p>}
     </div>
     <div className="wh-footer" data-testid="approval-modal-footer">
@@ -361,7 +390,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
       {editable && (changed || refused) && <button type="button" className="textbtn"
         onClick={() => { setCaps(c.caps); setFeedback(''); setRefused(false); setInput('') }}>Discard preview</button>}
       {!c.approved && !observer && <button className="textbtn" onClick={report}>View insurer evidence</button>}
-      {c.approved || observer ? <button className="btn" onClick={report}>View impact report</button> :
+      {c.approved || observer ? <button className="btn" onClick={report}>Reports &amp; Evidence</button> :
       <div className="flex gap-2 flex-wrap">
         {!confirm && <button data-testid="reject-replan-btn" className="btn outline"
           disabled={!editable || !changed || waiting || refused} onClick={() => change({ action: 'replan', capacities: caps })}>
@@ -369,7 +398,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
         </button>}
         <button data-testid="authorize-replan-btn" className="btn" disabled={changed || waiting || refused}
           onClick={confirm ? approve : () => setConfirm(true)}>
-          {confirm ? 'Approve plan' : 'Approve recovery'} <ArrowRight size={14}/>
+          {saving ? 'Saving approval…' : confirm ? 'Approve plan' : 'Approve recovery'} <ArrowRight size={14}/>
         </button>
       </div>}
     </div>
@@ -386,23 +415,6 @@ export function Report({ run, incident: c, proof, activityLog }: Props & { activ
   const incompatibleSites = getIncompatibleSites(originSite, run.sites)
   const preAlarmMatch = formatPreAlarmLabel(c.site, run.exercise.alarm).match(/(\d{1,2}:\d{2})/)
   const snapshotTabLabel = `${preAlarmMatch ? preAlarmMatch[1] : '10:29'} Snapshot`
-  const readinessBars = [
-    ...readiness.metrics.map(m => ({
-      key: m.key,
-      label: m.label,
-      pct: m.pct,
-      detail: m.detail,
-      overall: false,
-    })),
-    {
-      key: 'overall',
-      label: 'Overall evidence readiness',
-      pct: readiness.overallPct,
-      detail: 'Equal-weight summary across invoice, ownership, transfer, and physical count evidence',
-      overall: true,
-    },
-  ]
-
   const sourceRefs = Array.from(new Set([
     ...c.stock.map(r => r.invoice),
     ...c.stock.flatMap(r => r.movements.flatMap(mv => {
@@ -455,36 +467,35 @@ export function Report({ run, incident: c, proof, activityLog }: Props & { activ
       <section className="panel pad">
         <div className="eyebrow">{run.exercise.operator} · Synthetic exercise · {run.id.slice(0, 8)}</div>
         <h2>Preliminary insurance evidence</h2>
-        <p>Warehouse fire · {c.site} {originSite.name} · Alarm at {run.exercise.alarm} GST, simulated business day. Commercial access restricted until authorised clearance.</p>
+        <p>Warehouse fire · {c.site} {originSite.name} · Simulated alarm at {run.exercise.alarm} GST. Commercial access restricted until authorised clearance.</p>
         <dl>
           <dt>Reconciled inventory exposure</dt><dd>{money(c.value)}</dd>
           <dt>Confirmed physical loss</dt><dd>Pending assessment</dd>
           <dt>3PL Operator (Custodian)</dt><dd>{run.exercise.operator}</dd>
           <dt>3PL Client Owners</dt><dd>{owners.length ? owners.join(', ') : 'None listed'}</dd>
           <dt>Insurance notification</dt><dd>Unverified · check policy immediately</dd>
-          <dt>Recovery plan v{c.version}</dt><dd>{c.approved ? 'Approved by ' + c.approved_by : 'Pending commander review'}</dd>
+          <dt>Recovery plan v{c.version}</dt><dd>{c.approved ? 'Approved by ' + operatorName(c.approved_by) : 'Pending commander review'}</dd>
         </dl>
         <p>Internal draft only. Use the policyholder’s established notification process independently. Coverage, liability and settlement are undetermined.</p>
       </section>
 
       <section className="panel pad ex-readiness" data-testid="evidence-readiness-panel">
         <div className="ex-readiness-head">
-          <div>
-            <span className="eyebrow">Deterministic Audit Breakdown</span>
-            <h2>Evidence Readiness</h2>
+          <h2>Network Record Readiness</h2>
+          <div className="ex-record-score"><strong>{readiness.overallPct}%</strong>
+            <span>{c.site} physical survey pending</span>
           </div>
-          <span className="ex-badge ex-badge-verified">{readiness.overallPct}% overall</span>
         </div>
         <div className="ex-readiness-bars">
-          {readinessBars.map(item => (
-            <div className={'ex-readiness-row' + (item.overall ? ' is-overall' : '')} key={item.key}>
+          {readiness.metrics.map(item => (
+            <div className="ex-readiness-row" key={item.key}>
               <div className="ex-readiness-label">
                 <span>{item.label}</span>
                 <b>{item.pct}%</b>
               </div>
               <div className="ex-progress-track" aria-hidden="true">
                 <div
-                  className={'ex-progress-fill ' + (item.overall ? 'is-dark' : item.pct < 50 ? 'is-danger' : 'is-accent')}
+                  className={'ex-progress-fill ' + (item.pct < 50 ? 'is-danger' : 'is-accent')}
                   style={{ width: `${item.pct}%` }}
                 />
               </div>
@@ -550,9 +561,11 @@ export function StakeholderBrief({ run, incident: c, operations }: { run: Run; i
   return <div className="stack report">
     <section className="panel pad">
       <h2>{operations ? 'Operations tasks' : 'CEO brief'} · {run.exercise.operator}</h2>
-      <p>{c.site} · {siteFor(run, c.site).name} remains excluded. Plan v{c.version} {c.approved ? 'approved by ' + c.approved_by : 'awaits commander approval'}.</p>
+      <p>{c.site} · {siteFor(run, c.site).name} remains excluded. Plan v{c.version} {c.approved ? 'approved by ' + operatorName(c.approved_by) : 'awaits commander approval'}.</p>
       <dl><dt>Daily orders covered</dt><dd>{covered} of {c.demand}</dd>
         <dt>Daily shortfall</dt><dd>{c.uncovered}</dd>
+        {c.service && <><dt>{c.approved ? 'Approved' : 'Proposed'} service mix</dt>
+          <dd>{units(c.service.urgent)} urgent · {units(c.service.express)} express · {units(c.service.standard)} standard</dd></>}
         <dt>Time from zero to {c.limit} pending orders</dt><dd>{runway(c.limit, c.uncovered)}</dd>
         <dt>Reconciled exposure at cost</dt><dd>{money(c.value)}</dd>
       </dl>

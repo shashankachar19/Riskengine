@@ -22,11 +22,11 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
   const [noTiles, setNoTiles] = useState(false)
   const inventory = scenario.id === 'stock-variance'
   const origin = inventory ? count : fire
-  const [selection, setSelection] = useState(() => ({
-    origin, id: selected !== origin && !roadLinks(run, inventory).some(r => r.site.id === selected) ? selected : '',
-  }))
-  const preview = origin === selection.origin ? selection.id : ''
-  const routes = roadLinks(run, inventory, preview)
+  // A site opened from the directory can be inspected without adding map controls.
+  // Keep the standby network visible when no destination is named in the ledger.
+  const preview = selected !== origin ? selected : ''
+  const links = roadLinks(run, inventory, preview)
+  const routes = inventory && !links.length ? roadLinks(run, false) : links
   const onSelect = useRef(select)
   onSelect.current = select
 
@@ -171,16 +171,11 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
 
   return <div className="wh-map absolute inset-0">
     <div ref={container} className="absolute inset-0 z-0"/>
-    <div className="ex-layers"><BasemapToggle basemapMode={mode} setBasemapMode={setMode}/></div>
+    <div className="ex-layers"><BasemapToggle compact basemapMode={mode} setBasemapMode={setMode}/></div>
     <div className="ex-key">
-      {routes.some(r => r.kind === 'allocation') && <span><i/>Road allocation</span>}
+      {routes.some(r => r.kind === 'allocation') && <span><i/>Allocation route</span>}
       {routes.some(r => r.kind === 'transfer') && <span><i className="transfer"/>Verified transfer</span>}
-      {inventory && !routes.some(r => r.kind === 'transfer') && <span>{count} · No named partner</span>}
-      <select aria-label={'Preview road from ' + origin} value={preview} onChange={e => setSelection({ origin, id: e.target.value })}>
-        <option value="">Preview road</option>
-        {run.sites.filter(s => s.id !== origin).map(s => <option value={s.id} key={s.id}>{origin} → {s.id}</option>)}
-      </select>
-      <small>{noTiles?'Map unavailable · ':''}Esri · Simulated sites · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · OSRM</small>
+      <small>{noTiles?'Map unavailable · ':''}Esri · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · OSRM</small>
     </div>
   </div>
 }

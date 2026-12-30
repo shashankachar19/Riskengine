@@ -11,7 +11,7 @@ import {
   makePassportProof,
   type PassportProof,
 } from './Recovery'
-import { countProofs, selectedBin, type OpenProof } from './executive'
+import { operatorName, type PreviewSource, countProofs, selectedBin, type OpenProof } from './executive'
 import { buildEvidencePassport, buildEvidenceReportHtml, getWarehouseMeta } from './compliance'
 import { capacityText, type Panel } from './scenarios'
 
@@ -23,7 +23,7 @@ export function downloadEvidenceReport(run: Run) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'riskengine-wh04-evidence-report.html'
+  link.download = 'riskengine-' + run.exercise.fire_site.toLowerCase().replace('-', '') + '-evidence-report.html'
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -50,7 +50,7 @@ function Inventory({ run, change, observer, prior, proof }: { run: Run; change: 
     </div>
     <div className="two">
       <section className="panel">
-        <div className="bar"><h2>{run.exercise.count_site} · {s.sku}</h2><small>{run.imported ? 'Imported CSV' : 'Demo ledger'}</small></div>
+        <div className="bar"><h2>{run.exercise.count_site} · {s.sku}</h2><small>{run.imported ? 'Imported CSV' : run.exercise.count_site + ' Ledger'}</small></div>
         <div className="scroll"><table><thead><tr><th>Reference</th><th>Record type</th><th>Units</th><th>Linked to</th><th>Bin</th></tr></thead>
           <tbody>{run.records.map((r, i) => <tr key={r.reference} className={r.event === 'count' ? 'highlight' : ''}>
             <td className="mono">{refBtn(r.reference, i)}</td>
@@ -84,6 +84,9 @@ function Inventory({ run, change, observer, prior, proof }: { run: Run; change: 
 }
 
 type Props = {
+  approving?: boolean
+  recordSource?: (source: PreviewSource) => void
+  routeFrom?: string; showRoute?: () => void
   inspect?: (id: string, bin?: string) => void
   proof?: OpenProof; prior?: Run['stock']
   run: Run; mode: Panel; selected: string; observer: boolean
@@ -91,9 +94,9 @@ type Props = {
   busy: boolean; progress?: Stage[]; error: string; change: (action: Change | 'reset') => void; home: () => void
 }
 
-export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, observer, close, open, select, busy, progress, error, change, home }: Props) {
+export function WarehouseDialog({ approving, recordSource, routeFrom, showRoute, inspect, proof, prior, run, mode, selected, observer, close, open, select, busy, progress, error, change, home }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [tab, setTab] = useState('Insurer Evidence')
+  const [tab, setTab] = useState(run.incident?.approved ? 'CEO Brief' : 'Insurer Evidence')
   const [csv, setCSV] = useState('')
   const [fileError, setFileError] = useState('')
   useEffect(() => {
@@ -106,26 +109,26 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
   const site = siteFor(run, selected)
   const siteMeta = getWarehouseMeta(site)
   const report = mode === 'report'
-  const wide = mode === 'plan' || report || mode === 'inventory' || mode === 'network'
+  const wide = mode === 'plan' || (report && !!c) || mode === 'inventory' || mode === 'network'
   const title = {
-    incident: 'Simulate a fire at ' + fire + '?',
-    reset: 'Start a new simulation?',
+    incident: 'Simulate ' + fire + ' Closure',
+    reset: 'Reset this workspace?',
     site: site.id + ' · ' + site.name,
     import: 'Upload ' + count + ' records',
     plan: c?.approved ? 'Approved recovery plan' : observer ? 'Recovery plan' : 'Review & Approve Plan',
-    inventory: 'Discrepancy Audit',
+    inventory: 'Inventory Audit',
     network: 'Warehouse network',
-    report: 'Preliminary Insurance Evidence Package',
+    report: 'Reports & Evidence',
   }[mode]
   const description = {
     incident: fire + ' · ' + district + ', Dubai',
     reset: operator + ' · Dubai',
     site: operator + ' · ' + siteMeta.jurisdiction + ' · ' + siteMeta.storageClass,
     import: 'Inventory · ' + siteFor(run, count).name + ', Dubai',
-    plan: 'A commander must approve the latest revision. If the plan changes, review it again (HITL-409).',
+    plan: 'A commander must approve the latest revision. If the plan changes, review the updated version first.',
     inventory: count + ' · ' + siteFor(run, count).name + ', Dubai',
     network: operator + ' · ' + money(run.sites.reduce((sum, x) => sum + x.value, 0)) + ' book value',
-    report: 'Warehouse Fire Recovery · ' + district + ', Dubai',
+    report: fire + ' Closure Recovery · ' + district + ', Dubai',
   }[mode]
 
   return <dialog ref={ref} aria-labelledby="wh-modal-title"
@@ -146,9 +149,9 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
             </span>}
           </h2>
           <p className="text-[11px] text-[var(--re-ink-muted)] truncate" role="status">
-            {busy ? progress?.length ? progress[progress.length - 1].agent + ' complete · processing…' : 'Processing warehouse records…' : description}</p>
+            {approving ? 'Saving the approved plan and supporting records…' : busy ? progress?.length ? progress[progress.length - 1].agent + ' complete · processing…' : 'Processing warehouse records…' : description}</p>
         </div>
-        {report && <div className="wh-heading-actions">
+        {report && c && <div className="wh-heading-actions">
           <button
             type="button"
             data-testid="download-evidence-report-btn"
@@ -164,14 +167,19 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
         </div>}
         <button onClick={close} className="textbtn" aria-label="Close"><X size={16}/></button>
       </div>
-      {report && <div className="ex-tabs ex-report-tabs">
-        {['Insurer Evidence', 'CEO Brief', 'Operations Tasks'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
+      {report && c && <div className="ex-tabs ex-report-tabs">
+        {['CEO Brief', 'Operations Tasks', 'Insurer Evidence'].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
       </div>}
       {error && <p role="alert" className="warn mx-3 mt-2">{error}</p>}
       {mode === 'plan' && c ? <Recovery incident={c} run={run} close={close} observer={observer}
+        progress={progress} saving={approving} recordSource={recordSource}
         report={() => open('report')} approve={() => change({ action: 'approve' })} change={change}/> :
       <>
         <div key={tab} className="wh-body custom-scrollbar">
+          {report && !c && <section className="ex-empty-report">
+            <h2>No active closure incident</h2>
+            <p>The CEO brief, operations tasks and preliminary insurance evidence become available after a closure simulation. Run the closure simulation from the workspace bar to generate preliminary reports.</p>
+          </section>}
           {report && c && tab !== 'Insurer Evidence' && <StakeholderBrief run={run} incident={c} operations={tab === 'Operations Tasks'}/>}
           {report && c && tab === 'Insurer Evidence' && (
             <Report
@@ -183,7 +191,7 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
                   <h3>Activity log · Dubai time</h3>
                   {run.timeline.filter(event => Object.keys(event.caps).length > 0).map((event, i) =>
                     <div className="border-t border-[var(--re-border-subtle)] py-1" key={i}>
-                      <strong>{new Date(event.at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })} · {event.title} · {event.actor}</strong>
+                      <strong>{new Date(event.at).toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })} · {event.title} · {operatorName(event.actor)}</strong>
                       <p>{event.detail} · {capacityText(event.caps)}</p>
                     </div>)}
                 </section>
@@ -217,10 +225,10 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
               </tr>
             })}</tbody>
           </table></div>}
-          {mode === 'incident' && <p>{district} will be excluded from commercial fulfilment until clearance. The exercise uses synthetic records. Emergency services and alarms operate independently. No one will be contacted.</p>}
-          {mode === 'reset' && <p>A new run replaces the current view for all three scenarios. The previous run stays in the demo database. Save any report you need first.</p>}
+          {mode === 'incident' && <p>A simulated fire will restrict {district} until clearance. RiskEngine will calculate backup capacity using synthetic records. Emergency response is independent. No external messages will be sent.</p>}
+          {mode === 'reset' && <p>Reset clears the current workspace across all three views. The previous run remains in sandbox storage. Download any reports you need first.</p>}
           {mode === 'import' && <>
-            <p>Use synthetic records only. This replaces the single-SKU exercise at {count} and stores the rows on the demo server. The {fire} incident stays separate.</p>
+            <p>Use synthetic records only. This replaces the {count} ledger in sandbox storage. The {fire} incident stays separate.</p>
             <a className="textbtn underline" href={base + '/api/warehouse/sample'} download={count + '.csv'}>Download Sample CSV</a>
             <input aria-label="Ledger export" type="file" accept=".csv,text/csv" onChange={async e => {
               const f = e.target.files?.[0]
@@ -233,22 +241,24 @@ export function WarehouseDialog({ inspect, proof, prior, run, mode, selected, ob
             {fileError && <p role="alert" className="warn">{fileError}</p>}
           </>}
         </div>
-        {report ? <div className="wh-footer" data-testid="impact-report-footer">
+        {report && !c ? <div className="wh-footer"><button className="btn outline" onClick={close}>Return to network</button></div> : report ? <div className="wh-footer" data-testid="impact-report-footer">
           <div className="flex items-center gap-3">
             <button className="btn outline" onClick={home}><Home size={14}/>Network</button>
-            {!observer && <button className="textbtn" onClick={() => open('reset')}><RotateCcw size={14}/>Reset Demo</button>}
+            {!observer && <button className="textbtn" onClick={() => open('reset')}><RotateCcw size={14}/>Reset</button>}
           </div>
           {inspect && <button className="btn outline" onClick={() => inspect(fire)}>Inspect in 3D</button>}
           <button data-testid="close-impact-report-btn" className="btn dark" onClick={close}>Close Report</button>
         </div> : <div className="wh-footer">
           <button className="textbtn" onClick={close}>{['inventory', 'site', 'network'].includes(mode) ? 'Inspect Map' : 'Cancel'}</button>
           {inspect && ['inventory', 'site'].includes(mode) && <button className="btn outline" onClick={() => inspect(mode === 'inventory' ? count : site.id, mode === 'inventory' ? selectedBin(run) : undefined)}>{mode === 'inventory' ? 'Inspect in 3D' : 'Open 3D Twin'}</button>}
-          {mode === 'reset' && <button className="btn" onClick={() => change('reset')}>Start fresh</button>}
-          {mode === 'incident' && <button className="btn" onClick={() => change({ action: 'incident' })}>Start fire drill</button>}
+          {mode === 'reset' && <button className="btn" onClick={() => change('reset')}>Reset workspace</button>}
+          {mode === 'incident' && <button className="btn" onClick={() => change({ action: 'incident' })}>Simulate {fire} Closure</button>}
           {mode === 'import' && <button className="btn" disabled={!csv} onClick={() => change({ action: 'import', csv })}>Load records</button>}
           {mode === 'inventory' && !observer && <button className="btn outline" onClick={() => open('import')}>Upload CSV</button>}
+          {mode === 'site' && showRoute && routeFrom && routeFrom !== site.id &&
+            <button className="textbtn" onClick={showRoute}>Route from {routeFrom}</button>}
           {mode === 'site' && <button className="btn" onClick={() => open(site.id === count ? 'inventory' : site.id === fire || site.capacity ? 'plan' : 'network')}>
-            {site.id === count ? 'Review inventory' : site.id === fire || site.capacity ? 'Review recovery' : 'Site list'}
+            {site.id === count ? 'Review inventory' : site.id === fire || site.capacity ? c ? 'Review recovery' : 'Simulate closure' : 'Site list'}
           </button>}
         </div>}
       </>}

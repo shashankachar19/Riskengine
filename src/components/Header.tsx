@@ -362,17 +362,17 @@ export function WarehouseHeader<T extends MenuOption>({scenarios,scenario,choose
       <div><b>RISK<span>ENGINE.</span></b><small>Human-supervised</small></div>
     </div>
     <label className="ex-scenario">
-      <small>Scenario</small>
-      <select aria-label="Scenario" value={scenario.id} disabled={busy}
+      <small>View</small>
+      <select aria-label="View" value={scenario.id} disabled={busy}
         onChange={event=>choose(scenarios.find(s=>s.id===event.target.value)!)}>
-        {scenarios.map((s, index)=><option key={s.id} value={s.id}>{index + 1} · {s.name}</option>)}
+        {scenarios.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
     </label>
     <div className={'ex-status'+(restricted?' is-locked':'')} role="status"><i/>{status}</div>
-    <div className="ex-role" role="group" aria-label="Demo role">
+    <div className="ex-role" role="group" aria-label="Workspace role">
       {(['COMMANDER','OBSERVER'] as const).map(r=><button key={r} disabled={busy} aria-pressed={role===r}
-        data-testid={'role-toggle-'+r.toLowerCase()} onClick={()=>{if(role!==r)switchRole(r)}}>{r}</button>)}
+        data-testid={'role-toggle-'+r.toLowerCase()} onClick={()=>{if(role!==r)switchRole(r)}}>{r === 'COMMANDER' ? 'Commander' : 'Observer'}</button>)}
     </div>
-    <button className="ex-reset" onClick={reset} disabled={busy||role==='OBSERVER'}><RotateCcw size={15}/> Reset Demo</button>
+    <button className="ex-reset" onClick={reset} disabled={busy||role==='OBSERVER'}><RotateCcw size={15}/> Reset</button>
   </header>
 }
