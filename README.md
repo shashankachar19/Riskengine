@@ -2,11 +2,11 @@
 
 > **Live Demo:** [https://riskengine-ai-agent.vercel.app](https://riskengine-ai-agent.vercel.app)
 
-The default dashboard covers a stock discrepancy and seven types of disruption across a simulated ten-site Dubai logistics network. See the [local setup and three-scenario walkthrough](docs/logistics-demo.md) for editable inputs, the approval workflow and live AI checks. Verify individual decisions under **Pipeline** and **Audit Timeline**. The capacity preview reports its source separately.
+Human-supervised warehouse disruption recovery, inventory audit, and cross-warehouse replanning across a simulated ten-site Dubai logistics network. The default dashboard covers stock discrepancy audits, seven disruption types, the **Business Owner Brief** (order commitments, recovery economics, and scoped staff read-only previews), and automatic cross-warehouse CSV inventory replanning. See the [local setup and three-scenario walkthrough](docs/logistics-demo.md) for editable inputs, the approval workflow and live AI checks. Verify individual decisions under **Pipeline** and **Audit Timeline**. The capacity preview reports its source separately.
 
-The base product runs without the twin or connected hardware. For the optional view, launch with `-Twin` and use **3D twin** in the map toolbar for a cutaway and interactive aisle view. The [twin guide](docs/logistics-demo.md#exploring-the-3d-warehouse) covers stock snapshots, location-aware CSV imports, simulated backup workloads and agent recommendations. Geometry is illustrative. Use **Restart → Start fresh** to load location records in place of a legacy exercise.
+The base product runs without the twin or connected hardware. For the optional view, launch with `-Twin` (or set `WAREHOUSE_TWIN_ENABLED=true` on the backend) and use **3D twin** in the map toolbar for a cutaway and interactive aisle view. The [twin guide](docs/logistics-demo.md#exploring-the-3d-warehouse) covers stock snapshots, location-aware CSV imports, simulated backup workloads and agent recommendations. Geometry is marked **Illustrative layout**. Use **Restart → Start fresh** to load location records in place of a legacy exercise.
 
-Start locally with `.\scripts\start-warehouse.ps1 -Provider gemini` or use `-Provider mock` for the rules-only rehearsal. Six roles in the V2 workflow can request constrained model decisions. Approval, quantities and restricted-site exclusion are enforced by the server. See [shift evidence, what-if comparisons and post-approval changes](docs/logistics-demo.md#what-if-planning-and-continuous-recovery). The earlier [V2 competition materials](docs/submission/v2/README.md) include the local replay evidence and outstanding submission items. Use synthetic data only.
+Start locally with `.\scripts\start-warehouse.ps1 -Provider gemini` or use `-Provider mock` for the rules-only rehearsal. Six roles in the V2 human-supervised workflow can request constrained model decisions; final approval, quantities and restricted-site exclusion are enforced server-side. Verified test suite on `riskengine-v2`: **357 passing tests** (**209** backend `pytest` + **148** frontend `vitest` across 19 files). See [shift evidence, what-if comparisons and post-approval changes](docs/logistics-demo.md#what-if-planning-and-continuous-recovery). The earlier [V2 competition materials](docs/submission/v2/README.md) include the local replay evidence and outstanding submission items. **Synthetic training data only.**
 
 The original command centre remains available at `/?v=1`. The material below describes V1, including its scenarios and benchmarks.
 
@@ -77,9 +77,10 @@ Measured outputs strictly separated from estimated hosting costs:
 ### Automated Offline Checks (Measured)
 | Suite / Gate | Verified Result |
 | :--- | :--- |
-| Backend unit & integration (`pytest backend/tests -v`) | **160 passed**, 0 failed |
+| Backend unit & integration (`pytest backend/tests -q`) | **209 passed**, 0 failed |
 | RiskBench eval suite (`backend.evals.run_riskbench`, `mock`) | **24 / 24 passed (100.0%)** |
-| Frontend unit tests (`npm test -- --run`) | **16 test files, 74 passed**, 0 failed |
+| Frontend unit tests (`npm test -- --run`) | **19 test files, 148 passed**, 0 failed |
+| Combined automated suite (backend + frontend) | **357 passed**, 0 failed |
 | TypeScript check (`npx --no-install tsc --noEmit`) | **Exit 0** (0 errors) |
 | Production build (`npm run build`) | **Exit 0** (clean Vite bundle) |
 | Forbidden-color audit (non-test `src/`) | **0 matches** |
@@ -127,7 +128,7 @@ Detailed per-case results and Cost-per-Task breakdown: [docs/riskbench_report.md
 
 ```text
 ├── backend/
-│   ├── alembic/             # SQLAlchemy 2.x migrations (0001–0003)
+│   ├── alembic/             # SQLAlchemy 2.x migrations (0001–0005)
 │   ├── app/
 │   │   ├── agents/          # 6-node LangGraph graph, dual-mode LLM client, tools, orchestrator
 │   │   ├── db/              # ORM models, session factory, tenant-scoped repository
