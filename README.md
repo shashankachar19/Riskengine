@@ -1,5 +1,7 @@
 # RiskEngine V2 | Logistics warehouse recovery
 
+> **Live Demo:** [https://riskengine-ai-agent.vercel.app](https://riskengine-ai-agent.vercel.app)
+
 The default dashboard covers a stock discrepancy and seven types of disruption across a simulated ten-site Dubai logistics network. See the [local setup and three-scenario walkthrough](docs/logistics-demo.md) for editable inputs, the approval workflow and live AI checks. Verify individual decisions under **Pipeline** and **Audit Timeline**. The capacity preview reports its source separately.
 
 The base product runs without the twin or connected hardware. For the optional view, launch with `-Twin` and use **3D twin** in the map toolbar for a cutaway and interactive aisle view. The [twin guide](docs/logistics-demo.md#exploring-the-3d-warehouse) covers stock snapshots, location-aware CSV imports, simulated backup workloads and agent recommendations. Geometry is illustrative. Use **Restart → Start fresh** to load location records in place of a legacy exercise.
@@ -18,9 +20,7 @@ The original command centre remains available at `/?v=1`. The material below des
 
 **RiskEngine** is a human-supervised AI crisis orchestration platform and geospatial digital twin built for safety-critical urban transit, open-pit mining, and hydrological emergencies (**Dubai Chamber of Digital Economy — Create AI Agents Championship**). When cascading failures sever primary evacuation routes, RiskEngine fuses simulated sensor telemetry, PII-sanitized public/field reports, deterministic NetworkX road-graph pathfinding, a 3-layer adversarial guardrail pipeline, and mandatory **Protocol HITL-409** commander approval before any unit is dispatched or any public alert zone is cleared.
 
-> **Live Demo:** _Deployment URL pending_
-> <!-- Replace with Vercel + Cloud Run URL after deployment -->
-> Once deployed, judges will have zero-setup browser access across all three interactive scenarios with no local installation required.
+> **Live Demo:** [https://riskengine-ai-agent.vercel.app](https://riskengine-ai-agent.vercel.app) (V1 crisis orchestration remains available at [/?v=1](https://riskengine-ai-agent.vercel.app/?v=1))
 
 ---
 
@@ -113,7 +113,7 @@ Detailed per-case results and Cost-per-Task breakdown: [docs/riskbench_report.md
 | 3 interactive digital twins (`dubai-metro-blue`, `mine-crisis` 3D, `flood-response`) on offline `.graphml` networks | Live municipal SCADA, piezometer, and CCTV stream ingestion |
 | 7-agent / 6-node LangGraph workflow with native `HITL-409` checkpointing (`InMemorySaver` / `AsyncPostgresSaver`) | Live traffic API feeds & real agency dispatch connectors (`RTA EC3`, `NDMA SACHET`, `DGMS`) |
 | 3-layer adversarial guardrails, PII firewall, JWT RBAC (`COMMANDER`/`OBSERVER`), tenant isolation | SSO/OIDC enterprise identity provider & multi-region HA Postgres |
-| Dual-mode Ollama / multi-key Gemini failover (`12s` cap) + 8-archetype 2D/3D fleet library | Live hosted URL deployment (Vercel + Cloud Run) & real user pilot validation |
+| Dual-mode Ollama / multi-key Gemini failover (`12s` cap) + 8-archetype 2D/3D fleet library | Real user pilot validation |
 | Printable Dune-styled Impact Report, dual-clock timelines, `RiskBench` 24/24 harness | Expanded adversarial eval benchmarks with live multi-modal imagery |
 
 ### Simulated Data & Known Limitations
