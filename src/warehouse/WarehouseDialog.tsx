@@ -112,13 +112,18 @@ export function WarehouseDialog({ owner, approving, recordSource, routeFrom, sho
   const lots=Object.entries(run.proofs??{}).flatMap(([id,p])=>p.lots.map(l=>({...l,site:id})))
   const network=/^\uFEFF?"?site"?,/.test(csv)
   const target=!network&&source?lots[Number(source)]:undefined
-  async function downloadInventory(example=false){
+  async function downloadInventory(example=false,sample=false){
     try{
       setFileError('')
-      const data=await inventoryTemplate(run,example)
+      let csvText:string
+      if(sample){
+        const response=await fetch(base+'/api/warehouse/sample')
+        if(!response.ok)throw new Error('Sample unavailable')
+        csvText=await response.text()
+      }else csvText=(await inventoryTemplate(run,example)).csv
       const link=document.createElement('a')
-      link.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}))
-      link.download=example?'stock-shortage.csv':'backup-inventory.csv'
+      link.href=URL.createObjectURL(new Blob([csvText],{type:'text/csv;charset=utf-8'}))
+      link.download=sample?count+'.csv':example?'stock-shortage.csv':'backup-inventory.csv'
       link.click()
       setTimeout(()=>URL.revokeObjectURL(link.href),1000)
     }catch{setFileError('Refresh the workspace before downloading current inventory.')}
@@ -263,7 +268,7 @@ export function WarehouseDialog({ owner, approving, recordSource, routeFrom, sho
               {!!lots.length&&<button className="btn outline" onClick={()=>downloadInventory()}>Download network CSV</button>}
               {canSimulateShortage&&
                 <button className="btn outline" onClick={()=>downloadInventory(true)}>Download shortage example</button>}
-              <a className="textbtn underline" href={base + '/api/warehouse/sample'} download={count + '.csv'}>Download Sample CSV</a>
+              <button className="textbtn underline" onClick={()=>downloadInventory(false,true)}>Download Sample CSV</button>
             </div>
             <input aria-label="Ledger export" type="file" disabled={busy} accept=".csv,text/csv" onChange={async e => {
               const input=e.currentTarget, f=input.files?.[0]
