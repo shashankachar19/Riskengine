@@ -72,7 +72,7 @@ def replay(live=False, fallback=False):
             run = command("incident")
             case = run["incident"]
             assert case["value"] == sum(item["remaining"] * item["unit_cost"] for item in case["stock"])
-            assert case["uncovered"] == max(0, case["demand"] - sum(case["caps"].values()))
+            assert case["uncovered"] == max(0, case["demand"] - sum(case["allocation"].values()))
             query = {"run_id": run["id"], "revision": run["revision"]}
             evidence = client.post("/api/warehouse/interpret", headers=headers,
                                    json={**query, "text": "Prepare insurance evidence"}).json()
@@ -86,7 +86,7 @@ def replay(live=False, fallback=False):
             old = run["revision"]
             caps = {**case["caps"], site: slots}
             run = command("replan", capacities=caps)
-            assert run["incident"]["uncovered"] == max(0, case["demand"] - sum(caps.values()))
+            assert run["incident"]["uncovered"] == max(0, case["demand"] - sum(run["incident"]["allocation"].values()))
             assert client.post(path, headers=headers, json={"revision": old, "action": "approve"}).status_code == 409
             run = command("approve")
             assert run["incident"]["access"] == "restricted" and run["incident"]["approved"]
@@ -115,7 +115,7 @@ if __name__ == "__main__":
     expected = report["provider"] if args.live else "fallback" if args.fallback else "rules"
     if args.live and expected not in {"gemini", "ollama", "cloud"}:
         raise SystemExit("Select a live provider before using --live.")
-    if (len(stages) != 7 or any(s["source"] != expected for s in stages) or report["preview"] != expected
+    if (len(stages) != 10 or any(s["source"] != expected for s in stages) or report["preview"] != expected
             or (args.live and (not report["preview_model"] or any(not s.get("model") for s in stages)))):
         raise SystemExit(f"FAIL. Expected every decision and the preview to use {expected}. Inspect the trace.")
     print(f"PASS. {len(stages)} decisions and the capacity preview used {expected}.")

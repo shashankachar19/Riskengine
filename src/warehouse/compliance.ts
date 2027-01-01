@@ -121,16 +121,17 @@ export type SurvivalProjection = {
 export function computeSurvivalProjection(
   backlogLimit: number,
   dailyShortfall: number,
-  durationDays: ClosureDurationDays
+  durationDays: ClosureDurationDays,
+  futureShortfall = dailyShortfall
 ): SurvivalProjection {
   const safeLimit = Math.max(0, backlogLimit)
   const safeShortfall = Math.max(0, dailyShortfall)
-  const accumulatedBacklog = safeShortfall * durationDays
+  const accumulatedBacklog = safeShortfall + Math.max(0,futureShortfall) * (durationDays-1)
   const headroomOrExcess = safeLimit - accumulatedBacklog
   const breachesThreshold = accumulatedBacklog > safeLimit
 
   let statusLabel: string
-  if (safeShortfall === 0) {
+  if (accumulatedBacklog === 0) {
     statusLabel = 'No backlog growth'
   } else if (breachesThreshold) {
     statusLabel = 'Breaches threshold'
@@ -168,7 +169,6 @@ export type EvidenceReadiness = {
   ownershipVerificationPct: number
   transferReconciliationPct: number
   physicalCountVerificationPct: number
-  overallPct: number
   metrics: EvidenceReadinessMetric[]
   disclaimer: string
 }
@@ -204,10 +204,8 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     0
   )
   const disputedFireMoves = run.incident?.disputed?.length ?? 0
-  const matchedCountMoves = run.reviewed ? run.stock.matches.length : 0
-  const conflictedCountMoves = run.reviewed ? run.stock.conflicts.length : 0
-  const verifiedMoves = confirmedFireMoves + matchedCountMoves
-  const totalMoves = verifiedMoves + disputedFireMoves + conflictedCountMoves
+  const verifiedMoves = confirmedFireMoves
+  const totalMoves = verifiedMoves + disputedFireMoves
 
   const absGap = Math.abs(run.stock.gap)
   const absRemaining = Math.abs(run.stock.remaining)
@@ -247,18 +245,11 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
   const ownershipVerificationPct = pct(ownerVerified, totalLines)
   const transferReconciliationPct = pct(verifiedMoves, totalMoves)
   const physicalCountVerificationPct = physicalPct
-  const overallPct = Math.round(
-    (invoiceMatchingPct +
-      ownershipVerificationPct +
-      transferReconciliationPct +
-      physicalCountVerificationPct) /
-      4
-  )
 
   const metrics: EvidenceReadinessMetric[] = [
     {
       key: 'invoice',
-      label: 'Invoice matching · ' + run.exercise.fire_site,
+      label: 'Invoice references · ' + run.exercise.fire_site,
       pct: invoiceMatchingPct,
       verifiedCount: invoiceMatched,
       totalCount: totalLines,
@@ -268,7 +259,7 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     },
     {
       key: 'ownership',
-      label: 'Ownership verification · ' + run.exercise.fire_site,
+      label: 'Owner labels · ' + run.exercise.fire_site,
       pct: ownershipVerificationPct,
       verifiedCount: ownerVerified,
       totalCount: totalLines,
@@ -278,12 +269,12 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     },
     {
       key: 'transfer',
-      label: 'Transfer reconciliation · ' + run.exercise.fire_site + ' & ' + run.exercise.count_site,
+      label: 'Transfer reconciliation · ' + run.exercise.fire_site,
       pct: transferReconciliationPct,
       verifiedCount: verifiedMoves,
       totalCount: totalMoves,
       detail: totalMoves
-        ? `${verifiedMoves} of ${totalMoves} movements corroborated with unique proofs${disputedFireMoves + conflictedCountMoves ? ` · ${disputedFireMoves + conflictedCountMoves} disputed/conflicting` : ''}`
+        ? `${verifiedMoves} of ${totalMoves} movements corroborated with unique proofs${disputedFireMoves ? ` · ${disputedFireMoves} disputed/conflicting` : ''}`
         : 'No movements reconciled yet',
     },
     {
@@ -301,7 +292,6 @@ export function computeEvidenceReadiness(run: Run): EvidenceReadiness {
     ownershipVerificationPct,
     transferReconciliationPct,
     physicalCountVerificationPct,
-    overallPct,
     metrics,
     disclaimer: EVIDENCE_READINESS_DISCLAIMER,
   }
@@ -845,7 +835,7 @@ export function buildEvidenceReportMarkdown(run: Run): string {
     `- **Run ID:** ${run.id}`,
     `- **Incident Snapshot:** ${snapshotBanner} (${ctx.preAlarmLabel})`,
     `- **Reported Alarm:** ${run.exercise.alarm} GST`,
-    `- **Recovery Plan Status:** ${ctx.incident ? (ctx.incident.approved ? `Approved v${ctx.incident.version} by ${operatorName(ctx.incident.approved_by)}` : `Proposed v${ctx.incident.version} (pending human approval)`) : 'No active incident plan'}`,
+    `- **Recovery Plan Status:** ${ctx.incident ? (ctx.incident.paused?'Paused':ctx.incident.rejected?'Rejected':ctx.incident.approved ? `Approved v${ctx.incident.version} by ${operatorName(ctx.incident.approved_by)}` : `Proposed v${ctx.incident.version} (pending human approval)`) : 'No active incident plan'}`,
     '',
     `> ${EVIDENCE_READINESS_DISCLAIMER}`,
     '',
@@ -879,7 +869,7 @@ export function buildEvidenceReportMarkdown(run: Run): string {
   for (const m of ctx.readiness.metrics) {
     lines.push(`| ${m.label} | ${m.pct}% | ${m.verifiedCount}/${m.totalCount} | ${m.detail} |`)
   }
-  lines.push(`| **Network Record Readiness** | **${ctx.readiness.overallPct}%** | — | Weighted equal average across 4 evidence pillars |`, '')
+  lines.push('')
   if (ctx.sourceRefs.length) {
     lines.push(`**Supporting Document References:** ${ctx.sourceRefs.join(', ')}`, '')
   }
@@ -1160,7 +1150,7 @@ export function buildEvidenceReportHtml(run: Run): string {
       </section>
 
       <section>
-        <h2>Network Record Readiness · ${ctx.readiness.overallPct}% · ${e(ctx.fireSite)} physical survey pending</h2>
+        <h2>Network Record Readiness · ${e(ctx.fireSite)} physical survey pending</h2>
         <div class="meter-grid">
           ${readinessBars}
         </div>

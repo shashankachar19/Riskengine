@@ -7,6 +7,7 @@ param(
     [int]$Port = 8012,
     [string]$OllamaModel = "llama3.1:8b",
     [string]$DrillFile,
+    [switch]$Twin,
     [switch]$SkipBuild
 )
 $ErrorActionPreference = "Stop"
@@ -22,6 +23,7 @@ $settings = @{
     VITE_WS_BASE_URL = "ws://127.0.0.1:$Port"
     VITE_WAREHOUSE_API_URL = "http://127.0.0.1:$Port"
 }
+if ($Twin) { $settings.WAREHOUSE_TWIN_ENABLED = "true" }
 if ($DrillFile) {
     $settings.WAREHOUSE_DRILL_FILE = (Resolve-Path -LiteralPath $DrillFile).Path
 }

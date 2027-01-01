@@ -109,7 +109,7 @@ def test_model_preview_is_checked_against_instruction_and_never_writes(api, monk
             captured.append(messages)
             return dict(site="WH-01", slots=45)
 
-    monkeypatch.setattr(warehouse, "get_settings", lambda: SimpleNamespace(llm_provider="ollama"))
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
     async def candidates(cfg):
         yield Model(), "test", None, None
 
@@ -164,8 +164,9 @@ def test_model_policy_and_durable_approval_stream(api, monkeypatch):
         async def ainvoke(self, prompt):
             seen.append(str(prompt))
             keys = self.options["action"]["enum"]
-            return {"action": "balanced" if "balanced" in keys else keys[-1],
-                    "evidence": self.options["evidence"]["enum"][0]}
+            action = "balanced" if "balanced" in keys else keys[-1]
+            allowed = json.loads(prompt[-1][1])["evidence_by_action"][action]
+            return {"action": action, "evidence": allowed[0]}
 
     async def candidates(cfg):
         yield Model(), "test-only", None, None
@@ -197,7 +198,7 @@ def test_model_policy_and_durable_approval_stream(api, monkeypatch):
     observer = {**auth("OBSERVER"), "Accept": "application/x-ndjson"}
     assert c.post(url, headers=observer, json={"revision": 5, "action": "approve"}).status_code == 403
     saved = step("approve", 5)
-    assert len(seen) == 7 and len(saved["timeline"][-1]["agents"]) == 7
+    assert len(seen) == 10 and len(saved["timeline"][-1]["agents"]) == 7
     assert saved["incident"]["service"] == proposal["incident"]["service"]
     assert len(saved["drafts"]) == 3 and len(saved["checklist"]) == 4
     assert saved["incident"]["access"] == "restricted"
@@ -228,7 +229,7 @@ def test_bad_model_output_uses_visible_fallback(api, monkeypatch, failure):
     monkeypatch.setattr(intelligence, "candidates", candidates)
     run = c.post(url, headers=h, json={"revision": 1, "action": "incident"}).json()
     decisions = [a for a in run["timeline"][-1]["agents"] if a["source"] != "tool"]
-    assert len(decisions) == 2
+    assert len(decisions) == 4
     assert all(a["source"] == "fallback" and a["reason"] == failure for a in decisions)
     assert run["incident"]["policy"] == "deadline" and run["tasks"] == []
     assert "Leak arbitrary text" not in str(run)
@@ -328,7 +329,7 @@ def test_missing_provider_is_distinct_from_mock(api, monkeypatch):
     assert preview == {"site": "WH-01", "slots": 40, "provider": "fallback", "reason": "unavailable"}
     run = c.post(url, headers=h, json={"action": "incident", "revision": 1}).json()
     decisions = [a for a in run["timeline"][-1]["agents"] if a["source"] != "tool"]
-    assert len(decisions) == 2
+    assert len(decisions) == 4
     assert all(a["source"] == "fallback" and a["reason"] == "unavailable" for a in decisions)
 
 
@@ -441,3 +442,371 @@ def test_site_metadata_and_legacy_drills_validate(api):
     empty["sites"][0]["jurisdiction"] = "   "
     with pytest.raises(ValueError):
         Drill.model_validate(empty)
+
+def test_hazards_are_read_only_and_check_physical_constraints(api):
+    c, url, h, auth = api
+    before = c.get(url, headers=h).json()
+    caps = {s["id"]: s["capacity"] for s in before["sites"] if s["capacity"]}
+    for hazard, gap in {"fire": 80, "power": 170, "flood": 155, "dust": 168,
+                        "heat": 124, "quake": 135, "infrastructure": 155}.items():
+        result = c.post(url+"/simulate", headers=h, json=dict(
+            revision=1, hazard=hazard, capacities=caps, days=3, backlog=10)).json()
+        assert result["uncovered"] == gap
+        assert result["projected_backlog"] == 10 + gap * 3
+    assert before == c.get(url, headers=h).json()
+    assert c.get(url+"/schedule?owner=Client%20A", headers=auth("OBSERVER")).status_code == 403
+
+
+def test_pause_reject_reapprove_and_protect_completed_work(api):
+    c, url, h, auth = api
+    def send(action, rev, status=200, **data):
+        result = c.post(url, headers=h, json=dict(action=action, revision=rev, **data))
+        assert result.status_code == status, result.text
+        return result.json()
+    start = send("incident", 1, hazard="fire")
+    send("reject", 2, 422)
+    send("reject", 2, reason="Check dispatch times")
+    send("approve", 3, 422)
+    send("replan", 3, reason="New review")
+    send("approve", 4, request_id="click")
+    send("approve", 4, 409, request_id="click")
+    send("complete", 5, 422, site="WH-01", receipt=" Pending ")
+    receipt = send("complete", 5, site="WH-01", receipt="POD-100")
+    send("complete", 6, 422, site="WH-07", receipt="pod-100")
+    assert receipt["completed"] == {"WH-01": 90}
+    send("complete", 6, 422, site="WH-01", receipt="POD-101")
+    warning = dict(site="WH-05", kind="access", reference="GATE-2")
+    paused = send("hold", 6, warning=warning)
+    assert not paused["tasks"] and not paused["drafts"] and not paused["incident"]["approved"]
+    assert paused["incident"]["uncovered"] == 155
+    send("replan", 7, 422, site="WH-05", evidence=start["proofs"]["WH-05"], reason="Old evidence")
+    updated = send("replan", 7, reason="Check alternatives")
+    assert updated["followup"]
+    approved = send("approve", 8)
+    assert all("WH-01" not in t and "WH-05" not in t for t in approved["tasks"])
+    assert approved["completed"] == {"WH-01": 90}
+    revised = send("replan", 9, reason="Power failed", hazard="power")
+    assert revised["incident"]["allocation"]["WH-01"] == 90
+    assert revised["incident"]["checks"]["WH-01"]["limit"] == 0
+    assert not revised["tasks"]
+    schedule = c.get(url+"/schedule", params={"owner":"Client A"}, headers=h).json()
+    assert {s["sku"] for s in schedule["items"]} == {"LP-01", "PH-07"}
+    assert "Client B" not in str(schedule)
+    from backend.app.db.session import get_session_factory
+    from backend.app.db.models import WarehouseEvent
+    with get_session_factory()() as db:
+        event = db.get(WarehouseEvent, (start["id"], 5))
+        assert event.payload["incident"]["approved"]
+
+
+def test_matching_fact_key_for_another_action_cannot_support_decision(api, monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.warehouse import intelligence
+
+    async def mismatched(*args):
+        return {"action": "quality", "evidence": "unresolved_units"}, "test", ""
+
+    monkeypatch.setattr(intelligence, "get_settings", lambda: SimpleNamespace(llm_provider="ollama"))
+    monkeypatch.setattr(intelligence, "predict", mismatched)
+    c, url, h, _ = api
+    result = c.post(url, headers=h, json=dict(action="investigate", revision=1)).json()
+    decision = result["timeline"][-1]["agents"][1]
+    assert decision["source"] == "fallback" and decision["reason"] == "invalid_choice"
+    assert decision["evidence"] == "held_units"
+
+
+def test_proofs_fail_closed():
+    from copy import deepcopy
+    from datetime import timedelta
+    from backend.app.warehouse.continuity import assess, now
+    drill = load_drill(bundled=True)
+    state = fresh()
+    for field in ("customs", "capacity", "permission", "transport", "route", "observed", "expires"):
+        copy = deepcopy(state)
+        del copy["proofs"]["WH-05"][field]
+        assert assess(drill, copy, "fire")["WH-05"]["limit"] == 0
+    for field, value in {"quality": None, "owner": "wrong", "ownership": None, "count": None,
+                         "units": 10, "lot": "DS-1", "sku": "bad"}.items():
+        copy = deepcopy(state)
+        copy["proofs"]["WH-05"]["lots"][0][field] = value
+        assert assess(drill, copy, "fire")["WH-05"]["limit"] == 0
+    assert not any(x["limit"] for x in assess(drill, state, "fire", now()+timedelta(days=2)).values())
+
+
+def test_expired_plan_cannot_create_or_finish_tasks(api, monkeypatch):
+    from datetime import timedelta
+    from backend.app.warehouse import continuity
+
+    c, url, h, _ = api
+    c.post(url, headers=h, json={"action":"incident","revision":1})
+    c.post(url, headers=h, json={"action":"approve","revision":2})
+    tomorrow = continuity.now() + timedelta(days=2)
+    monkeypatch.setattr(continuity, "now", lambda: tomorrow)
+    paused = c.get(url, headers=h).json()
+    assert paused["incident"]["paused"] and not paused["tasks"]
+    assert c.post(url,headers=h,json=dict(action="complete", revision=3, site="WH-01",
+                                          receipt="POD-LATE")).status_code == 422
+    revised = c.post(url,headers=h,json=dict(action="replan", revision=3, reason="Expired")).json()
+    assert revised["incident"]["uncovered"] == 300
+    recovery = next(a for a in revised["timeline"][-1]["agents"] if a["agent"] == "Risk & Recovery")
+    assert recovery["source"] == "tool" and "No eligible" in recovery["message"]
+    assert c.post(url,headers=h,json=dict(action="approve", revision=4)).status_code == 422
+
+
+def test_compound_incident_review_and_tenant_addon(api, monkeypatch):
+    from datetime import timedelta
+    from backend.app.warehouse.continuity import now
+
+    c, url, h, _ = api
+    monkeypatch.setenv("WAREHOUSE_TWIN_TENANTS","other")
+    run = c.post(url, headers=h, json=dict(action="incident", hazard="flood",revision=1)).json()
+    assert not run["twin_enabled"] and run["incident"]["allocation"]["WH-05"] == 0
+    monkeypatch.setenv("WAREHOUSE_TWIN_TENANTS","operator,other")
+    assert c.get(url,headers=h).json()["twin_enabled"]
+    revised = c.post(url,headers=h,json=dict(action="replan", hazard="power", revision=2, reason="Grid failure")).json()
+    assert revised["active_hazards"] == ["flood","power"]
+    assert revised["incident"]["allocation"] == {"WH-01":0,"WH-05":0,"WH-07":55}
+    c.post(url,headers=h,json=dict(action="hold",revision=3,
+           warning=dict(site="WH-07",kind="stock",reference="R-1"))).raise_for_status()
+    proof = run["proofs"]["WH-07"]
+    proof.update(source="R-2",observed=now().isoformat(),expires=(now()+timedelta(hours=1)).isoformat())
+    data=dict(action="replan",revision=4,site="WH-07",reason="Counted again",evidence=proof)
+    proof["permission"] = "unknown"
+    assert c.post(url,headers=h,json=data).status_code == 422
+    proof["permission"] = "ACCESS-7"
+    proof["source"] = "r-1"
+    assert c.post(url,headers=h,json=data).status_code == 422
+    proof["source"] = "R-2"
+    cleared = c.post(url,headers=h,json=data).json()
+    assert cleared["warnings"] == [] and not cleared["incident"]["approved"]
+    assert cleared["incident"]["allocation"]["WH-07"] == 55
+
+
+def test_client_tokens_cannot_read_workspaces_or_other_schedules(api,monkeypatch):
+    import jwt
+    from backend.app.config import get_settings
+    c, url, h, _ = api
+    c.post(url, headers=h, json=dict(action="incident",revision=1)).raise_for_status()
+    cfg = get_settings()
+    claims = jwt.decode(h["Authorization"].split()[1],cfg.jwt_secret_key,algorithms=["HS256"])
+    claims["client_scope"] = "Client A"
+    token = jwt.encode(claims,cfg.jwt_secret_key,algorithm="HS256")
+    scoped = {"Authorization": "Bearer "+token}
+    assert c.get(url,headers=scoped).status_code == 403
+    assert c.post(url,headers=scoped,json=dict(action="approve",revision=2)).status_code == 403
+    assert c.get(url+"/schedule",headers=scoped,params={"owner":"Client B"}).status_code == 403
+    assert c.get(url+"/schedule",headers=scoped).json()["owner"] == "Client A"
+    monkeypatch.setenv("ENABLE_DEMO_AUTH","false")
+    assert c.get(url,headers=h).status_code == 403
+    assert c.get(url+"/schedule",headers=scoped).status_code == 403
+
+
+def test_network_value_comes_from_inventory_lines():
+    drill = load_drill(bundled=True)
+    summary = drill.summary()
+    assert sum(site["value"] for site in summary["sites"]) == 7324000
+    for site in summary["sites"]:
+        lines = summary["exercise"]["opening_stock"] if site["id"] == drill.fire_site else site["inventory"]
+        assert sum(row["units"]*row["unit_cost"] for row in lines) == site["value"]
+
+
+def test_order_book_requires_whole_baskets_and_prices_the_actual_assignments(api):
+    c, url, h, _ = api
+    book = c.get(url, headers=h).json()["book"]
+    first, last = book["orders"][0], book["orders"][-1]
+    book["orders"] = [first, last, {**first, "id": "blocked", "items": [
+        dict(sku="PH-07", owner="Other business", units=1)]}]
+    book["rates"]["WH-05"] = dict(transport=1, handling_per_unit=2)
+    assert c.post("/api/warehouse/runs", json={"book": book}, headers=h).status_code == 403
+    token = c.post("/api/warehouse/demo-owner", headers=h).json()["token"]
+    h = {"Authorization": "Bearer " + token}
+    run = c.post("/api/warehouse/runs", json={"book": book}, headers=h).json()
+    assert run["exercise"]["demand"] == 3
+    new = "/api/warehouse/runs/" + run["id"]
+    case = c.post(new, json=dict(action="incident", revision=1), headers=h).json()["incident"]
+    assert case["assignments"] == {first["id"]: "WH-05", last["id"]: "WH-05"}
+    f = case["finances"]["deadline"]
+    assert f["recovery"] == 10 and f["delayed"] == first["revenue"]
+    assert f["net"] == 360 + 530 - 210 - 310 + 55 + 10 - 10
+    assert case["uncovered"] == 1 and f["service"]["urgent"] == 1
+    book["orders"].append(first)
+    assert c.post("/api/warehouse/runs", json={"book": book}, headers=h).status_code == 422
+
+
+def test_plan_change_preserves_delivered_ids_and_blocks_duplicate_receipts(api):
+    c, url, h, _ = api
+    def command(action, revision, **fields):
+        res = c.post(url, json=dict(action=action, revision=revision, **fields), headers=h)
+        assert res.status_code == 200, res.text[:120]
+        return res.json()
+    plan = command("incident", 1)["incident"]
+    balanced = command("replan", 2, reason="Review costs", policy="balanced")["incident"]
+    assert balanced["policy"] == "balanced" and balanced["finances"]["balanced"]["net"] != plan["finances"]["deadline"]["net"]
+    command("approve", 3)
+    done = command("complete", 4, site="WH-05", receipt="POD-27")["fulfilled"]
+    assert len(done) == 75
+    revised = command("replan", 5, hazard="flood", reason="Gate blocked")
+    assert done.items() <= revised["incident"]["assignments"].items()
+    assert revised["incident"]["allocation"]["WH-05"] == 75
+    assert not revised["incident"]["approved"]
+    command("approve", 6)
+
+
+def test_restricted_staff_cannot_open_internal_data(api):
+    c, url, h, auth = api
+    for scope in ("WH-05", "audit"):
+        endpoint = url+"/preview-role?scope="+scope
+        assert c.post(endpoint, headers=auth("OBSERVER")).status_code == 403
+        token = c.post(endpoint, headers=h).json()["token"]
+        signed = {"Authorization": "Bearer "+token}
+        response = c.get(url+"/restricted", headers=signed)
+        assert response.status_code == 200
+        assert "rates" not in response.text and "WH-01" not in response.text
+        assert c.get(url, headers=signed).status_code == 403
+        assert c.get(url+"/schedule?owner=Client%20A", headers=signed).status_code == 403
+        assert c.post(url, headers=signed, json=dict(action="incident", revision=1)).status_code == 403
+
+
+def template_rows(c, url, h, rev):
+    import csv
+    import io
+    res = c.get(url + "/inventory-template", headers=h, params={"revision": rev})
+    res.raise_for_status()
+    return list(csv.reader(io.StringIO(res.json()["csv"])))
+
+
+def encode_rows(rows):
+    import csv
+    import io
+    buf = io.StringIO()
+    csv.writer(buf).writerows(rows)
+    return buf.getvalue()
+
+
+def test_network_count_replans_preserving_delivery_and_data_boundaries(api, monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.warehouse import intelligence
+    c, url, h, auth = api
+
+    def send(action, rev, **kw):
+        response = c.post(url, headers=h, json=dict(action=action, revision=rev, **kw))
+        assert response.status_code == 200, response.text[:300]
+        return response.json()
+
+    send("incident", 1)
+    send("approve", 2)
+    done = send("complete", 3, site="WH-07", receipt="DEL-1")
+    rows = template_rows(c, url, h, 4)
+    rows[1][4] = "80"
+    rows[1][7] = "PRIVATE-CSV"
+    seen = []
+
+    async def model(cfg, schema, prompt, deadline):
+        payload = json.loads(prompt[-1][1])
+        seen.append(payload)
+        key = "balanced" if "balanced" in payload["choices"] else "reserves"
+        assert "inventory" in payload["evidence_by_action"][key]
+        return {"action": key, "evidence": "inventory"}, "controlled", ""
+
+    monkeypatch.setattr(intelligence, "get_settings", lambda: SimpleNamespace(llm_provider="ollama"))
+    monkeypatch.setattr(intelligence, "predict", model)
+    body = dict(action="import", revision=4, csv=encode_rows(rows), request_id="file-1")
+    assert c.post(url, headers=auth("OBSERVER"), json=body).status_code == 403
+    assert c.get(url + "/inventory-template?revision=4", headers=auth("OBSERVER")).status_code == 403
+    updated = send("import", 4, csv=body["csv"], request_id="file-1")
+    assert len(seen) == 2 and all(p["facts"]["inventory"]["eligible_limits"][0] == 70 for p in seen)
+    assert not any(s in str(seen) for s in ("PRIVATE-CSV", "Client A", "PH-07"))
+    assert updated["revision"] == 6 and not updated["tasks"] and not updated["drafts"]
+    assert updated["fulfilled"] == done["fulfilled"]
+    assert updated["stock"] == done["stock"]
+    plan = updated["incident"]
+    assert plan["version"] == 2 and not plan["approved"]
+    assert plan["allocation"] == {"WH-01": 70, "WH-05": 75, "WH-07": 55}
+    assert plan["finances"]["balanced"]["count"] == 200
+    assert plan["policy"] == "balanced" and plan["uncovered"] == 100
+    assert c.post(url, headers=h, json=body).status_code == 409
+    assert c.post(url, headers=h, json={**body, "revision": 6}).status_code == 409
+    assert c.post(url, headers=h, json=dict(action="complete", revision=6, site="WH-01", receipt="DEL-2")).status_code == 422
+    monkeypatch.setattr(intelligence, "get_settings", lambda: SimpleNamespace(llm_provider="mock"))
+    send("approve", 6)
+    assert send("complete", 7, site="WH-01", receipt="DEL-2")["completed"]["WH-01"] == 70
+
+
+def test_network_atomic_rejection_and_future_incident(api):
+    from copy import deepcopy
+    c, url, h, _ = api
+    before = c.get(url, headers=h).json()
+    rows = template_rows(c, url, h, 1)
+    rows[1][4] = "50"
+    def upload(records, revision=1):
+        return c.post(url, headers=h, json=dict(revision=revision, action="import", csv=encode_rows(records)))
+    for column, bad in enumerate(["WH-04", "other", "invalid", "different", "201", "-1", "500",
+                                  rows[1][7], "2000-01-01T00:00:00Z"]):
+        broken = deepcopy(rows)
+        broken[2][column] = bad
+        assert upload(broken).status_code == 422
+    assert upload(rows+[rows[1]]).status_code == 422
+    assert c.get(url, headers=h).json() == before
+    saved = upload(rows).json()
+    assert saved["incident"] is None
+    assert upload(rows, 2).status_code == 422
+    run = c.post(url, headers=h, json=dict(action="incident", revision=2)).json()
+    assert run["incident"]["allocation"]["WH-01"] == 40
+    same = upload(template_rows(c,url,h,3), 3).json()
+    assert same["incident"] == run["incident"]
+
+
+def test_targeted_ledger_dispute_blocks_backup(api):
+    c, url, h, _ = api
+    c.post(url, headers=h, json=dict(action="incident", revision=1)).raise_for_status()
+    rows = template_rows(c,url,h,2)
+    target = dict(site=rows[1][0], lot=rows[1][1], observed=rows[1][8], reference=rows[1][7])
+    assert c.post(url, headers=h, json=dict(action="import", revision=2, target=target, csv=SAMPLE)).status_code == 422
+    csv = SAMPLE.replace("HDP-11", rows[1][2])
+    held = c.post(url, headers=h, json=dict(action="import", revision=2, target=target, csv=csv)).json()
+    assert held["incident"]["allocation"][target["site"]] == 0 and held["warnings"]
+    assert held["inventory_update"]["disputed"]
+    assert held["incident"]["version"] == 2
+
+
+def test_inventory_rebalances_the_same_orders_across_available_backups(api):
+    c, url, h, _ = api
+    book = c.get(url, headers=h).json()["book"]
+    book["orders"] = book["orders"][:120]
+    token = c.post("/api/warehouse/demo-owner", headers=h).json()["token"]
+    h = {"Authorization": "Bearer " + token}
+    run = c.post("/api/warehouse/runs", json={"book": book}, headers=h).json()
+    url = "/api/warehouse/runs/" + run["id"]
+    plan = c.post(url, headers=h, json=dict(action="incident", revision=1)).json()["incident"]
+    assert plan["allocation"] == {"WH-01": 90, "WH-05": 30, "WH-07": 0}
+    c.post(url, headers=h, json=dict(action="approve", revision=2)).raise_for_status()
+    rows = template_rows(c, url, h, 3)
+    rows[1][4] = "30"
+    result = c.post(url, headers=h, json=dict(action="import", revision=3, csv=encode_rows(rows[:2]))).json()
+    revised = result["incident"]
+    assert not revised["approved"] and not revised["uncovered"]
+    assert revised["allocation"] == {"WH-01": 20, "WH-05": 75, "WH-07": 25}
+    assert set(revised["assignments"]) == set(plan["assignments"])
+    assert revised["finances"]["deadline"]["recovery"] != plan["finances"]["deadline"]["recovery"]
+
+
+def test_interrupted_inventory_replan_stops_old_work_until_retry(api, monkeypatch):
+    c, url, h, _ = api
+    c.post(url, headers=h, json=dict(action="incident", revision=1)).raise_for_status()
+    c.post(url, headers=h, json=dict(action="approve", revision=2)).raise_for_status()
+    sample = c.get(url + "/inventory-template?revision=3&example=true", headers=h).json()["csv"]
+
+    async def interrupt(*args, **kwargs):
+        raise ValueError("Replan interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("backend.app.warehouse.workflow.choose", interrupt)
+        response = c.post(url, headers=h, json=dict(action="import", revision=3, csv=sample))
+        assert response.status_code == 422 and "interrupted" in response.text
+    saved = c.get(url, headers=h).json()
+    assert saved["revision"] == 4 and saved["incident"]["inventory_pending"]
+    assert saved["incident"]["paused"] and not saved["incident"]["approved"]
+    assert not saved["tasks"] and not saved["incident"]["assignments"]
+    assert c.post(url, headers=h, json=dict(action="approve", revision=4)).status_code == 422
+    retry = c.post(url, headers=h, json=dict(action="replan", revision=4, reason="Retry stock check")).json()
+    assert retry["incident"]["uncovered"] == 125 and not retry["incident"]["approved"]

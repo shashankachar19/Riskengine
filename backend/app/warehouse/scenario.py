@@ -18,7 +18,22 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
 
 
+class Requirement(Record):
+    sku: Label
+    owner: Label
+    units: Annotated[int, Field(strict=True, ge=1, le=9999999)]
+
+
+class StockValue(Record):
+    sku: Label
+    units: Quantity
+    unit_cost: Quantity
+
+
 class Site(Record):
+    inventory: list[StockValue] = Field(default_factory=list, max_length=500)
+    rate: dict | None = None
+    proof: dict | None = None
     id: SiteId
     name: Label
     value: Annotated[int, Field(strict=True, ge=0, le=10**12)] | None = None
@@ -64,6 +79,8 @@ class Drill(Record):
     alarm_zone: Annotated[str, Field(pattern=r"^[A-Z0-9]{1,8}$")] | None = None
     backlog_limit: Quantity
     max_replans: Annotated[int, Field(strict=True, ge=1, le=100)]
+    commercial: dict | None = None
+    basket: list[Requirement] = Field(default_factory=list, max_length=100)
     orders: Orders
     sites: list[Site] = Field(min_length=2, max_length=100)
     stock: list[Item] = Field(min_length=1, max_length=250)
@@ -96,6 +113,12 @@ class Drill(Record):
         if len(sites) != len(self.sites) or len({self.fire_site, self.count_site} & sites) != 2:
             raise ValueError("Use unique sites with separate fire and count locations.")
         for s in self.sites:
+            if s.inventory:
+                amount = sum(item.units * item.unit_cost for item in s.inventory)
+                if (len({item.sku.casefold() for item in s.inventory}) != len(s.inventory)
+                        or s.value not in (None, amount) or amount > 10**12):
+                    raise ValueError("Conflicting inventory valuation.")
+                s.value = amount
             if s.id == self.fire_site:
                 if s.capacity or s.value is not None:
                     raise ValueError("The restricted site must have no capacity. Its ledger supplies the value.")
@@ -114,7 +137,7 @@ class Drill(Record):
         return self
 
     def summary(self) -> dict:
-        info = self.model_dump(exclude={"sites", "stock", "movements", "confirmations"})
+        info = self.model_dump(exclude={"commercial", "sites", "stock", "movements", "confirmations"})
         info["opening_stock"] = [item.model_dump(exclude_none=True) for item in self.stock]
         sites = [dict(s.model_dump(mode="json", exclude_none=True), value=self.ledger if s.id == self.fire_site else s.value)
                  for s in self.sites]

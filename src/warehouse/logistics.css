@@ -602,3 +602,13 @@
   .wh-dialog .wh-body { padding: 0; font-size: 11px }
   .wh-dialog tr, .wh-dialog .evidence, .wh-dialog .panel { break-inside: avoid }
 }
+.continuity { display:grid; gap:10px; font-size:13px; line-height:1.45; }
+.continuity-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:12px; }
+.continuity label { display:grid; gap:4px; font-weight:600; font-size:12px; }
+.continuity input,.continuity select { color:inherit; font:inherit; background:transparent; border:1px solid var(--re-border,#b7ad9f); padding:8px; width:100%; min-width:0; border-radius:5px; }
+.continuity small { color:var(--re-ink-muted); }
+.continuity summary { cursor:pointer; font-weight:600; padding:6px 0; }
+.continuity details[open] > * { margin-bottom:10px; }
+.continuity pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto; font-size:12px; }
+.continuity .warn { color:var(--re-danger,#92311c); }
+.continuity .btn:disabled { opacity:.55; cursor:not-allowed; }

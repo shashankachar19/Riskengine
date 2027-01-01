@@ -14,6 +14,10 @@ class AuthenticatedUser(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    warehouse_scope: str | None = None
+    warehouse_staff: bool = False
+    mfa: bool = False
+    client_scope: str | None = None
     sub: str = Field(..., min_length=1)
     tenant_id: str = Field(..., min_length=1)
     role: AuthRole

@@ -2,6 +2,7 @@ import { apiRequest, fetchDemoToken, RiskEngineApiError } from '../services/risk
 
 export type Site = {
   id: string; name: string; value: number; capacity: number; position: [number, number]
+  inventory?: {sku:string;units:number;unit_cost:number}[]
   jurisdiction?: string; storage_class?: string
 }
 export type Caps = Record<string, number>
@@ -20,7 +21,23 @@ type Stock = {
 export type WarehouseItem = {
   sku: string; item: string; units: number; unit_cost: number; invoice: string; owner: string; location?: string
 }
+export type Check = {limit:number;stock:number;hazards:string[];expires:string|null}
+export type Forecast = {checks:Record<string,Check>;allocation:Caps;projected_backlog:number;urgent_short:number;reduction:number}
+export type PlanPolicy = 'deadline'|'balanced'
+export type Financials = {count:number; revenue:number; delayed:number; recovery:number; avoided:number; variable:number; net:number; service:QueueSplit}
+export type Book = {hours:number; rates:Record<string,{transport:number;handling_per_unit:number}>; orders:{
+  id:string; customer:string; queue:keyof QueueSplit; revenue:number; variable_cost:number; penalty:number
+  items:{sku:string;owner:string;units:number}[]
+}[]}
+export type InventoryUpdate = {
+  changes: {site:string; lot:string; sku:string; reference:string; before:number; after:number; held:number; reserved:number}[]
+  sites:string[]; replan:boolean; disputed:boolean; previous_version:number|null; previous_gap:number|null
+  previous_allocation:Caps; unresolved?:number; conflicts?:number
+}
 export type Incident = {
+  inventory_pending?:boolean; inventory_change?:InventoryUpdate
+  historical?:number; assignments?:Record<string,string>; finances?:Record<PlanPolicy,Financials>
+  paused?:boolean; future_gap?:number; hazard?: string; checks?: Record<string,Check>; rejected?: boolean
   policy?: 'deadline' | 'balanced'; rationale?: string; service?: QueueSplit
   alternatives?: Record<'deadline' | 'balanced', QueueSplit>
   evidence_request?: string; disputed?: string[]
@@ -30,21 +47,45 @@ export type Incident = {
            remaining: number; amount: number; movements: {units:number; time:string; ref:string; proof:string; confirmed_at?:string}[] })[]
 }
 export type Exercise = {
+  basket?: {sku:string;owner:string;units:number}[]
   opening_stock?: WarehouseItem[]; alarm_zone?: string | null
   operator: string; fire_site: string; count_site: string; alarm: string
   orders: QueueSplit; demand: number; backlog_limit: number; max_replans: number; products: number; owners: number
 }
 export type Run = {
+  book?:Book; fulfilled?:Record<string,string>
   exercise: Exercise
+  active_hazards?:string[]; demo?: boolean; twin_enabled?: boolean; hazards?:Record<string,[string,string]>
+  inventory_update?:InventoryUpdate
+  completed?:Caps; proofs?:Record<string,{lots:{lot:string;sku:string;owner:string}[]}>; warnings?:{site:string;kind:string;reference:string}[]
+  triage?:string; impact?:string; followup?:string; timing?: {seconds:number;baseline?:number}
   id: string; revision: number; sites: Site[]; records: Entry[]; imported: boolean; reviewed: boolean;
   stock: Stock; incident: Incident | null; tasks: string[];
   drafts?: {to:string; message:string}[]; checklist?: string[]
   timeline: {agents?:Stage[]; service?:QueueSplit; action?: string; at: string; title: string; detail: string; actor: string; caps: Caps}[]
 }
-export type Change = {action:'import'; csv:string} | {action:'incident'|'approve'|'investigate'} | {action:'replan'; capacities:Caps}
+export type Change = {action:'import'; csv:string; target?:{site:string;lot:string;observed:string;reference:string}} | {action:'incident';hazard?:string} | {action:'approve'} |
+  {action:'investigate';baseline_seconds?:number} |
+  {action:'replan'; policy?:PlanPolicy; capacities:Caps;reason?:string;hazard?:string;site?:string;evidence?:unknown} |
+  {action:'hold';warning:{site:string;kind:string;reference:string}} | {action:'reject';reason:string} |
+  {action:'complete';site:string;receipt:string}
+
+export const previewShift = (run:Run,capacities:Caps) =>
+  request<Pick<Incident,'allocation'|'uncovered'|'future_gap'|'finances'>>('/runs/'+run.id+'/simulate',
+    {revision:run.revision,hazard:run.incident?.hazard??'fire',capacities,days:1,backlog:0,current_shift:true})
+export const simulate = (run:Run,hazard:string,capacities:Caps,days:number,backlog:number) =>
+  request<Forecast>('/runs/'+run.id+'/simulate',{revision:run.revision,hazard,capacities,days,backlog})
+export const schedule = (run:Run,owner:string) => request('/runs/'+run.id+'/schedule?owner='+encodeURIComponent(owner))
 
 export const siteFor = (run: Run, id: string) => run.sites.find(site => site.id === id)!
 export const backups = (run: Run) => run.sites.filter(s => s.id !== run.exercise.fire_site && s.capacity > 0)
+export function usableSlots(run:Run,site:Site) {
+  const c=run.incident
+  if(!c) return site.capacity
+  if(c.paused||c.rejected) return 0
+  return Math.min(c.caps[site.id]??0,c.checks?.[site.id]?.limit??0)
+}
+
 export const spareSlots = (run: Run) => backups(run).reduce((sum, s) => sum + s.capacity, 0)
 
 export function sourceLabel(source: string, model?: string, reason?: string) {
@@ -65,7 +106,7 @@ const root = '/api/warehouse'
 const key = 'riskengine-v2'
 let session: Promise<Run> | undefined
 let token = ''
-export type Role = 'COMMANDER' | 'OBSERVER'
+export type Role = 'COMMANDER' | 'OBSERVER' | 'OWNER'
 let currentRole: Role = 'COMMANDER'
 export const tenantId = () => localStorage.getItem(key+'-tenant') ?? ''
 export async function signIn(role: Role = currentRole) {
@@ -74,9 +115,10 @@ export async function signIn(role: Role = currentRole) {
     tenant = 'demo-' + crypto.randomUUID()
     localStorage.setItem(key+'-tenant',tenant)
   }
-  const login = await fetchDemoToken(role, tenant, 'demo-'+role.toLowerCase(),options)
+  const login = await fetchDemoToken(role==='OWNER'?'COMMANDER':role, tenant, 'demo-'+role.toLowerCase(),options)
+  token = role==='OWNER'?(await apiRequest<{token:string}>(root+'/demo-owner',
+    {method:'POST',token:login.access_token,body:{}},options)).token:login.access_token
   currentRole = role
-  token = login.access_token
 }
 async function request<T>(path:string,body?:unknown): Promise<T> {
   const call = () => apiRequest<T>(root+path,{method:body?'POST':'GET',token,body},options)
@@ -87,11 +129,17 @@ async function request<T>(path:string,body?:unknown): Promise<T> {
     return call()
   }
 }
-export async function start(): Promise<Run> {
-  const run = await request<Run>('/runs',{})
+export async function start(book?:Book): Promise<Run> {
+  const run = await request<Run>('/runs',{book})
   localStorage.setItem(key,run.id)
   return run
 }
+export async function restrictedView(run:Run, scope:string) {
+  const path=root+'/runs/'+run.id
+  const auth=await request<{token:string}>('/runs/'+run.id+'/preview-role?scope='+encodeURIComponent(scope),{})
+  return apiRequest<{heading:string;revision:number;lines:string[]}>(path+'/restricted',{method:'GET',token:auth.token},options)
+}
+export const inventoryTemplate=(run:Run,example=false)=>request<{csv:string}>('/runs/'+run.id+'/inventory-template?revision='+run.revision+'&example='+example)
 export const refresh = (id:string) => request<Run>('/runs/'+id)
 export function loadRun() {
   session ??= signIn('COMMANDER').then(async () => {
@@ -135,10 +183,11 @@ export async function readProgress(response: Response, onStage: (stage: Stage) =
 export async function submit(run: Run, change: Change, onStage: (stage: Stage) => void) {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 32000)
+  const request_id = crypto.randomUUID()
   const send = () => fetch(base + root + '/runs/' + run.id, {
     method: 'POST', signal: ctrl.signal,
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/x-ndjson', 'Content-Type': 'application/json' },
-    body: JSON.stringify({revision:run.revision,...change}),
+    body: JSON.stringify({revision:run.revision,request_id,...change}),
   })
   try {
     let response = await send()

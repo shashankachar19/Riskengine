@@ -26,6 +26,7 @@ def create_access_token(
     tenant_id: str,
     role: AuthRole,
     app_settings: Settings | None = None,
+    warehouse_scope: str | None = None,
     expires_delta: timedelta | None = None,
 ) -> str:
     """Create a signed HS256 JWT carrying sub, tenant_id, and role claims."""
@@ -39,6 +40,8 @@ def create_access_token(
         "iat": now,
         "exp": now + delta,
     }
+    if warehouse_scope:
+        payload["warehouse_scope"] = warehouse_scope
     encoded = jwt.encode(
         payload,
         cfg.jwt_secret_key,
@@ -64,6 +67,10 @@ def decode_access_token(
             sub=str(decoded["sub"]),
             tenant_id=str(decoded["tenant_id"]),
             role=decoded["role"],
+            mfa=decoded.get("mfa") is True,
+            warehouse_staff=decoded.get("warehouse_staff") is True,
+            warehouse_scope=decoded.get("warehouse_scope"),
+            client_scope=decoded.get("client_scope"),
         )
     except (InvalidTokenError, ValidationError, KeyError, TypeError) as exc:
         raise HTTPException(

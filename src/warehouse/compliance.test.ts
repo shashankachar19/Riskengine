@@ -315,17 +315,15 @@ describe('evidence readiness & pre-alarm label', () => {
     expect(reviewed.ownershipVerificationPct).toBe(100)
     expect(reviewed.transferReconciliationPct).toBe(100)
     expect(reviewed.physicalCountVerificationPct).toBe(83)
-    expect(reviewed.overallPct).toBe(96)
     expect(reviewed.metrics.map(m => m.label)).toEqual([
-      'Invoice matching · WH-04', 'Ownership verification · WH-04',
-      'Transfer reconciliation · WH-04 & WH-02', 'Physical count verification · WH-02',
+      'Invoice references · WH-04', 'Owner labels · WH-04',
+      'Transfer reconciliation · WH-04', 'Physical count verification · WH-02',
     ])
     expect(reviewed.disclaimer).toBe(EVIDENCE_READINESS_DISCLAIMER)
     expect(reviewed.metrics.map((m) => m.key)).toEqual(['invoice', 'ownership', 'transfer', 'physical'])
 
     const unreviewed = computeEvidenceReadiness(makeRun({ reviewed: false }))
     expect(unreviewed.physicalCountVerificationPct).toBe(0)
-    expect(unreviewed.overallPct).toBe(75)
   })
 
   it('lowers scores deterministically when invoices, owners, or movement proofs are missing/disputed', () => {
@@ -341,8 +339,7 @@ describe('evidence readiness & pre-alarm label', () => {
     const result = computeEvidenceReadiness(degraded)
     expect(result.invoiceMatchingPct).toBe(75)
     expect(result.ownershipVerificationPct).toBe(75)
-    expect(result.transferReconciliationPct).toBe(80) // 4 confirmed / (4 + 1 disputed)
-    expect(result.overallPct).toBe(Math.round((75 + 75 + 80 + 83) / 4))
+    expect(result.transferReconciliationPct).toBe(67) // 2 site-specific movements and 1 dispute
   })
 
   it('exports the exact WH-04 pre-alarm label and formats alternate sites', () => {
@@ -443,7 +440,7 @@ describe('standalone HTML and Markdown evidence reports', () => {
     expect(html).toContain('Client B')
     expect(html).toContain('Network Record Readiness')
     expect(html).toContain('WH-04 physical survey pending')
-    expect(html).toContain('Transfer reconciliation · WH-04 &amp; WH-02')
+    expect(html).toContain('Transfer reconciliation · WH-04')
     expect(html).toContain('Verified')
     expect(html).toContain('Excluded / In Transit')
     expect(html).toContain('Previously Missing')
@@ -481,4 +478,8 @@ describe('standalone HTML and Markdown evidence reports', () => {
     expect(md).toContain('## Reverse Investigation Categories')
     expect(md).toContain('## Network Record Readiness')
   })
+})
+
+it('credits completed deliveries once, without carrying them into future shifts', () => {
+  expect(computeSurvivalProjection(240, 10, 3, 50).accumulatedBacklog).toBe(110)
 })

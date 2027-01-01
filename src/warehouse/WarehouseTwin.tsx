@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Crosshair, Focus as FocusIcon, RotateCcw } from
 import { type Run } from './client'
 import type { Panel, Scenario } from './scenarios'
 import type { Focus } from './executive'
-import { twinData } from './twinData'
+import { profiles, twinData } from './twinData'
 import { sectionSize, type View } from './twinHall'
 import { mountTwin, type Pose, type Selection } from './twinScene'
 import './twin.css'
@@ -152,6 +152,10 @@ export default function WarehouseTwin({ run, scenario, selected, open, focus }: 
 
   const dockPrefix = profile.feature === 'crossdock' || profile.feature === 'overflow' ? 'SLOT 0' : 'DOCK 0'
   const dockCount = profile.docks
+  if (!profiles[selected]) return <section className="wh-twin"><div className="tw-unavailable">
+    <strong>No layout supplied for {selected}</strong>
+    <button onClick={()=>open('site')}>Review site records</button>
+  </div></section>
 
   return (
     <section className="wh-twin" aria-label="Warehouse digital twin">
@@ -205,7 +209,7 @@ export default function WarehouseTwin({ run, scenario, selected, open, focus }: 
         {expanded && (
           <div className="tw-info">
             <div className="tw-arch-line">
-              {model.site.id} · {profile.shortZone} · {profile.archetype}
+              {model.site.id} · {profile.shortZone} · {profile.archetype} · Illustrative layout
             </div>
             <strong aria-live="polite">{detail}</strong>
             {!dock && !cage && !transfer && !receipt && bay.reference && <p>{bay.reference}</p>}

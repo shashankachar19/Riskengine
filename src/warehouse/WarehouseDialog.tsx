@@ -1,7 +1,9 @@
+import { OwnerBrief } from './OwnerBrief'
+import { Exercise, Outcomes, ClientSchedule } from './Continuity'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ClipboardCheck, Download, FileDown, Home, RotateCcw, ShieldAlert, X } from 'lucide-react'
 import { RiskEngineLogo } from '../components/icons/SvgIcons'
-import { base, money, siteFor, units, status, type Run, type Change, type Stage } from './client'
+import { inventoryTemplate, usableSlots, base, money, siteFor, units, status, type Run, type Change, type Stage } from './client'
 import {
   Recovery,
   Report,
@@ -31,6 +33,7 @@ export function downloadEvidenceReport(run: Run) {
 }
 
 function Inventory({ run, change, observer, prior, proof }: { run: Run; change: Commit; observer: boolean; prior?: Run['stock']; proof?: OpenProof }) {
+  const [benchmark,baseline]=useState('')
   const s = run.stock
   const records = countProofs(run)
   const refBtn = (id: string, fallbackIndex?: number) => {
@@ -41,7 +44,7 @@ function Inventory({ run, change, observer, prior, proof }: { run: Run; change: 
   }
   return <>
     {prior && run.imported && <p className="notice" role="status">
-      CSV loaded · Count {units(prior.counted)} → {units(s.counted)} · Unresolved {Math.abs(prior.remaining)} → {Math.abs(s.remaining)} · On hold {prior.held ?? 0} → {s.held ?? 0}
+      {run.incident&&<>Audit ledger only · no backup lot changed. </>}CSV loaded · Count {units(prior.counted)} → {units(s.counted)} · Unresolved {Math.abs(prior.remaining)} → {Math.abs(s.remaining)} · On hold {prior.held ?? 0} → {s.held ?? 0}
     </p>}
     <div className="ex-decision">
       <div><small>Expected</small><strong>{units(s.expected)}</strong></div>
@@ -66,7 +69,9 @@ function Inventory({ run, change, observer, prior, proof }: { run: Run; change: 
         <h2>{units(Math.abs(s.gap))} units {status(s.gap)}</h2>
         <dl><dt>Ledger balance</dt><dd>{units(s.expected)}</dd><dt>Physical count</dt><dd>{units(s.counted)}</dd></dl>
         {!run.reviewed ? <><p>Check late movement records against confirmations. A difference alone cannot establish theft.</p>
-          <button disabled={observer} className="btn wide" onClick={() => change({ action: 'investigate' })}>Investigate variance <ArrowRight/></button></> :
+          <label className="continuity">Manual matching time in seconds (optional)
+            <input type="number" min={1} max={86400} value={benchmark} onChange={e=>baseline(e.target.value)}/></label>
+          <button disabled={observer} className="btn wide" onClick={() => change({ action: 'investigate',baseline_seconds:benchmark ? +benchmark : undefined })}>Investigate variance <ArrowRight/></button></> :
           <><h3>Matched evidence</h3>
           {s.evidence_request && <p>{s.evidence_request}</p>}
           {s.matches.length === 0 && <p>No corroborated late movements.</p>}
@@ -84,6 +89,7 @@ function Inventory({ run, change, observer, prior, proof }: { run: Run; change: 
 }
 
 type Props = {
+  owner?: boolean
   approving?: boolean
   recordSource?: (source: PreviewSource) => void
   routeFrom?: string; showRoute?: () => void
@@ -91,41 +97,62 @@ type Props = {
   proof?: OpenProof; prior?: Run['stock']
   run: Run; mode: Panel; selected: string; observer: boolean
   close: () => void; open: (modal: Panel) => void; select: (id: string) => void
-  busy: boolean; progress?: Stage[]; error: string; change: (action: Change | 'reset') => void; home: () => void
+  busy: boolean; progress?: Stage[]; error: string; change: (action: Change | 'reset', book?:Run['book']) => void; home: () => void
 }
 
-export function WarehouseDialog({ approving, recordSource, routeFrom, showRoute, inspect, proof, prior, run, mode, selected, observer, close, open, select, busy, progress, error, change, home }: Props) {
+export function WarehouseDialog({ owner, approving, recordSource, routeFrom, showRoute, inspect, proof, prior, run, mode, selected, observer, close, open, select, busy, progress, error, change, home }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState(run.incident?.approved ? 'CEO Brief' : 'Insurer Evidence')
+  const [hazard,choose]=useState('fire')
   const [csv, setCSV] = useState('')
   const [fileError, setFileError] = useState('')
+  const [source,setSource]=useState('')
+  const [observed,setObserved]=useState('')
+  const [reference,setReference]=useState('')
+  const lots=Object.entries(run.proofs??{}).flatMap(([id,p])=>p.lots.map(l=>({...l,site:id})))
+  const network=/^\uFEFF?"?site"?,/.test(csv)
+  const target=!network&&source?lots[Number(source)]:undefined
+  async function downloadInventory(example=false){
+    try{
+      setFileError('')
+      const data=await inventoryTemplate(run,example)
+      const link=document.createElement('a')
+      link.href=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}))
+      link.download=example?'stock-shortage.csv':'backup-inventory.csv'
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+    }catch{setFileError('Refresh the workspace before downloading current inventory.')}
+  }
   useEffect(() => {
     const d = ref.current!
     d.showModal()
     return () => d.close()
   }, [])
   const { incident: c, exercise: { fire_site: fire, count_site: count, operator } } = run
+  const canSimulateShortage=run.demo&&run.book&&c&&!c.paused&&!c.rejected&&c.demand-c.uncovered>Object.keys(run.fulfilled??{}).length
   const district = siteFor(run, fire).name
   const site = siteFor(run, selected)
   const siteMeta = getWarehouseMeta(site)
   const report = mode === 'report'
-  const wide = mode === 'plan' || (report && !!c) || mode === 'inventory' || mode === 'network'
+  const wide = mode==='owner' || mode === 'plan' || (report && !!c) || mode === 'inventory' || mode === 'network'
   const title = {
-    incident: 'Simulate ' + fire + ' Closure',
+    owner:'Business owner brief',
+    incident: 'What-if planning · ' + fire,
     reset: 'Reset this workspace?',
     site: site.id + ' · ' + site.name,
-    import: 'Upload ' + count + ' records',
-    plan: c?.approved ? 'Approved recovery plan' : observer ? 'Recovery plan' : 'Review & Approve Plan',
+    import: 'Upload inventory records',
+    plan: c?.paused?'Work paused · review evidence':c?.rejected ? 'Rejected plan · request a revision' : c?.approved ? 'Approved recovery plan' : observer ? 'Recovery plan' : 'Review & Approve Plan',
     inventory: 'Inventory Audit',
     network: 'Warehouse network',
     report: 'Reports & Evidence',
   }[mode]
   const description = {
+    owner: operator+' · '+run.sites.length+' warehouses · Current shift',
     incident: fire + ' · ' + district + ', Dubai',
     reset: operator + ' · Dubai',
     site: operator + ' · ' + siteMeta.jurisdiction + ' · ' + siteMeta.storageClass,
-    import: 'Inventory · ' + siteFor(run, count).name + ', Dubai',
-    plan: 'A commander must approve the latest revision. If the plan changes, review the updated version first.',
+    import: 'Use synthetic records only · 250 rows maximum · 64 KB',
+    plan: 'New assignments require manager approval of the latest revision.',
     inventory: count + ' · ' + siteFor(run, count).name + ', Dubai',
     network: operator + ' · ' + money(run.sites.reduce((sum, x) => sum + x.value, 0)) + ' book value',
     report: fire + ' Closure Recovery · ' + district + ', Dubai',
@@ -176,6 +203,7 @@ export function WarehouseDialog({ approving, recordSource, routeFrom, showRoute,
         report={() => open('report')} approve={() => change({ action: 'approve' })} change={change}/> :
       <>
         <div key={tab} className="wh-body custom-scrollbar">
+          {mode==='owner' && <OwnerBrief owner={owner} run={run} observer={observer} open={open} start={book=>change('reset',book)}/>}
           {report && !c && <section className="ex-empty-report">
             <h2>No active closure incident</h2>
             <p>The CEO brief, operations tasks and preliminary insurance evidence become available after a closure simulation. Run the closure simulation from the workspace bar to generate preliminary reports.</p>
@@ -198,19 +226,21 @@ export function WarehouseDialog({ approving, recordSource, routeFrom, showRoute,
               }
             />
           )}
+          {report && c && !observer && tab==='Insurer Evidence' && <ClientSchedule run={run}/>}
+          {mode === 'inventory' && run.reviewed && <Outcomes run={run}/>}
           {mode === 'inventory' && <Inventory run={run} change={change} observer={observer} prior={prior} proof={proof}/>}
           {mode === 'site' && <div className="panel pad">
             <dl>
-              <dt>Access</dt><dd>{site.id === fire && c ? 'Restricted pending clearance' : 'Operational'}</dd>
+              <dt>Access</dt><dd>{site.id === fire && c ? 'Restricted pending clearance' : c && site.capacity && !usableSlots(run,site) ? 'No eligible capacity' : 'No recorded site closure'}</dd>
               <dt>Jurisdiction</dt><dd>{siteMeta.jurisdiction}</dd>
               <dt>Storage class</dt><dd>{siteMeta.storageClass}</dd>
               <dt>Book value</dt><dd>{money(site.value)}</dd>
-              <dt>Spare order slots / day</dt><dd>{c?.caps[site.id] ?? site.capacity}</dd>
+              <dt>Site limit / day</dt><dd>{usableSlots(run,site)}</dd>
               {site.id === fire && c && <><dt>Preliminary exposure</dt><dd>{money(c.value)}</dd></>}
               {site.id === count && <><dt>{run.stock.sku} · counted</dt><dd>{units(run.stock.counted)}</dd></>}
             </dl>
             <p>{site.id === fire && c ? 'Commercial access awaits official clearance. No one will be sent to the restricted site.' :
-              site.capacity ? 'Compatible with overflow orders from ' + fire + '.' : 'No backup slots are assigned to this warehouse.'}</p>
+              site.capacity ? 'Nominal slots only. Verify evidence in recovery planning.' : 'No backup slots are assigned to this warehouse.'}</p>
           </div>}
           {mode === 'network' && <div className="scroll panel"><table>
             <thead><tr><th>Warehouse</th><th>Jurisdiction</th><th>Storage class</th><th>Book value</th><th>Slots / day</th><th>Status</th></tr></thead>
@@ -220,26 +250,46 @@ export function WarehouseDialog({ approving, recordSource, routeFrom, showRoute,
                 <td><button className="textbtn" onClick={() => select(s.id)}>{s.id} · {s.name}</button></td>
                 <td>{meta.jurisdiction}</td>
                 <td>{meta.storageClass}</td>
-                <td>{money(s.value)}</td><td>{c?.caps[s.id] ?? s.capacity}</td>
-                <td>{s.id === fire && c ? 'Restricted' : s.id === count && ((run.reviewed ? run.stock.remaining : run.stock.gap) || run.stock.conflicts.length) ? 'Stock check' : 'Operational'}</td>
+                <td>{money(s.value)}</td><td>{usableSlots(run,s)}</td>
+                <td>{s.id === fire && c ? 'Restricted' : c && s.capacity && !usableSlots(run,s) ? 'Unavailable' : s.id === count && ((run.reviewed ? run.stock.remaining : run.stock.gap) || run.stock.conflicts.length) ? 'Stock check' : 'Operational'}</td>
               </tr>
             })}</tbody>
           </table></div>}
-          {mode === 'incident' && <p>A simulated fire will restrict {district} until clearance. RiskEngine will calculate backup capacity using synthetic records. Emergency response is independent. No external messages will be sent.</p>}
+          {mode === 'incident' && <Exercise run={run} hazard={hazard} choose={choose}/>}
           {mode === 'reset' && <p>Reset clears the current workspace across all three views. The previous run remains in sandbox storage. Download any reports you need first.</p>}
-          {mode === 'import' && <>
-            <p>Use synthetic records only. This replaces the {count} ledger in sandbox storage. The {fire} incident stays separate.</p>
-            <a className="textbtn underline" href={base + '/api/warehouse/sample'} download={count + '.csv'}>Download Sample CSV</a>
-            <input aria-label="Ledger export" type="file" accept=".csv,text/csv" onChange={async e => {
-              const f = e.target.files?.[0]
+          {mode === 'import' && <div className="continuity">
+            <p>Use the network file for backup warehouses.{canSimulateShortage&&' To test a shortage, download and load the example. It cuts the supply for one product at one site to half the pending need.'}</p>
+            <div className="flex flex-wrap gap-3">
+              {!!lots.length&&<button className="btn outline" onClick={()=>downloadInventory()}>Download network CSV</button>}
+              {canSimulateShortage&&
+                <button className="btn outline" onClick={()=>downloadInventory(true)}>Download shortage example</button>}
+              <a className="textbtn underline" href={base + '/api/warehouse/sample'} download={count + '.csv'}>Download Sample CSV</a>
+            </div>
+            <input aria-label="Ledger export" type="file" disabled={busy} accept=".csv,text/csv" onChange={async e => {
+              const input=e.currentTarget, f=input.files?.[0]
               setCSV(''); setFileError('')
               if (!f) return
               if (f.size > 65536) { setFileError('Maximum file size is 64 KB.'); return }
-              try { setCSV(await f.text()) } catch { setFileError('Unable to read that file.') }
+              try { const text=await f.text(); if(input.files?.[0]===f)setCSV(text) } catch { setFileError('Unable to read that file.') }
             }}/>
-            <p>Maximum 250 rows. Match the sample headers and event names.</p>
+            {!network&&<label>Count ledger destination
+              <select value={source} onChange={e=>setSource(e.target.value)}>
+                <option value="">{count} · inventory audit only</option>
+                {lots.map((v,i)=><option key={v.site+v.lot} value={i}>{v.site} · {v.sku} · {v.owner} · {v.lot}</option>)}
+              </select>
+            </label>}
+            {target&&<div className="continuity-fields">
+              <label>New count reference<input maxLength={80} value={reference} onChange={e=>setReference(e.target.value)}/></label>
+              <label>Observed at (local time)<input type="datetime-local" step="1" value={observed} onChange={e=>setObserved(e.target.value)}/></label>
+            </div>}
+            {network||target?<p className="notice">{network?'Network CSV detected. Only listed lots change.':'The product must match this lot. A disputed ledger holds the site.'} {c?'Changes affecting orders pause assignments and generate a new proposal for approval.':'Changes apply to upcoming simulations.'}</p>:
+              <p>Count files replace the {count} audit ledger by default. Choose a backup lot to apply a matching ledger to recovery.</p>}
+            <details><summary>How to update backup stock</summary>
+              <p>Use shift totals including delivered units. Keep site, product, owner and lot unchanged. Enter quantities and a fresh observation time with time zone. Download a new template for each update.</p>
+              <p>Extra supply above the verified count, releasing holds or reducing reservations needs reviewed shift evidence. For a single lot ledger, include held units in the count and list them as failed inspections.</p>
+            </details>
             {fileError && <p role="alert" className="warn">{fileError}</p>}
-          </>}
+          </div>}
         </div>
         {report && !c ? <div className="wh-footer"><button className="btn outline" onClick={close}>Return to network</button></div> : report ? <div className="wh-footer" data-testid="impact-report-footer">
           <div className="flex items-center gap-3">
@@ -249,11 +299,12 @@ export function WarehouseDialog({ approving, recordSource, routeFrom, showRoute,
           {inspect && <button className="btn outline" onClick={() => inspect(fire)}>Inspect in 3D</button>}
           <button data-testid="close-impact-report-btn" className="btn dark" onClick={close}>Close Report</button>
         </div> : <div className="wh-footer">
-          <button className="textbtn" onClick={close}>{['inventory', 'site', 'network'].includes(mode) ? 'Inspect Map' : 'Cancel'}</button>
+          <button className="textbtn" onClick={close}>{['owner','inventory', 'site', 'network'].includes(mode) ? 'Inspect Map' : 'Cancel'}</button>
           {inspect && ['inventory', 'site'].includes(mode) && <button className="btn outline" onClick={() => inspect(mode === 'inventory' ? count : site.id, mode === 'inventory' ? selectedBin(run) : undefined)}>{mode === 'inventory' ? 'Inspect in 3D' : 'Open 3D Twin'}</button>}
           {mode === 'reset' && <button className="btn" onClick={() => change('reset')}>Reset workspace</button>}
-          {mode === 'incident' && <button className="btn" onClick={() => change({ action: 'incident' })}>Simulate {fire} Closure</button>}
-          {mode === 'import' && <button className="btn" disabled={!csv} onClick={() => change({ action: 'import', csv })}>Load records</button>}
+          {mode === 'incident' && <button className="btn" onClick={() => change({ action: 'incident',hazard })}>Simulate {fire} Closure</button>}
+          {mode === 'import' && <button className="btn" disabled={busy||!csv||!!target&&(!reference.trim()||!observed||!Number.isFinite(Date.parse(observed)))} onClick={() => change({ action: 'import', csv,
+            target:target?{site:target.site,lot:target.lot,observed:new Date(observed).toISOString(),reference}:undefined })}>{busy?'Checking inventory…':'Load records'}</button>}
           {mode === 'inventory' && !observer && <button className="btn outline" onClick={() => open('import')}>Upload CSV</button>}
           {mode === 'site' && showRoute && routeFrom && routeFrom !== site.id &&
             <button className="textbtn" onClick={showRoute}>Route from {routeFrom}</button>}
@@ -312,6 +363,6 @@ export function ProofDialog({ proof, run, close, inspect }: { proof: PassportPro
       <p>Simulation record · Original documents require separate verification.</p>
     </div>
     <div className="wh-footer"><button className="textbtn" onClick={close}>Back</button>
-      <button className="btn" onClick={() => inspect(proof.site, proof.bin)}>{proof.bin ? 'Locate ' + proof.bin : 'Open 3D Twin'}</button></div>
+      {run?.twin_enabled && <button className="btn" onClick={() => inspect(proof.site, proof.bin)}>{proof.bin ? 'Locate ' + proof.bin : 'Open 3D Twin'}</button>}</div>
   </dialog>
 }

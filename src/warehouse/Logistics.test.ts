@@ -56,7 +56,7 @@ describe('warehouse demo',()=>{
     expect(html).toContain('Upload CSV')
     expect(html).not.toContain('Import CSV')
     expect(html).toContain('Inventory Audit')
-    expect(html).toContain('Simulate Closure')
+    expect(html).toContain('What-if planning')
     expect(html).toContain('Reports &amp; Evidence')
     expect(html).not.toContain('ex-step')
     expect(html.match(/class="ex-primary"/g)).toHaveLength(1)
@@ -254,7 +254,7 @@ describe('digital twin linked to the run',()=>{
     expect(summary([{...live,model:undefined}]).label).not.toBe('Verified')
   })
   it('uses a saved shortfall for the KPIs and the approved allocation, not maximum capacity',()=>{
-    const saved={...incident,approved:true,allocation:{'WH-01':37},uncovered:263}
+    const saved={...incident,checks:{'WH-01':{limit:37,stock:37,expires:'2099-01-01T00:00:00Z',hazards:[]}},approved:true,allocation:{'WH-01':37},uncovered:263}
     const data={...run,incident:saved}
     expect(metrics(data)).toMatchObject({score:12.3,covered:37,gap:263,runway:'0.91 days'})
     const html=renderToStaticMarkup(createElement(Recovery,{run:data,incident:saved,approve:()=>{},change:()=>{}}))
@@ -346,6 +346,7 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     { id: 'WH-10', name: 'Jebel Ali South', value: 695000, capacity: 0, position: [24.923, 55.043] as [number, number], jurisdiction: 'Free Zone (JAFZA)', storage_class: 'Electronics / General' },
   ]
   const v2Incident: Incident = {
+    checks:Object.fromEntries(Object.entries({'WH-01':90,'WH-05':75,'WH-07':55}).map(([id,limit])=>[id,{limit,stock:limit,expires:'2099-01-01T00:00:00Z',hazards:[]}])) ,
     original: 820000,
     value: 750000,
     site: 'WH-04',
@@ -468,8 +469,8 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
   it('renders Evidence Readiness breakdown, exact disclaimer, 3PL ownership split, and download report button', () => {
     const reportHtml = renderToStaticMarkup(createElement(Report, { run: v2Run, incident: v2Incident, proof: () => {} }))
     expect(reportHtml).toContain('data-testid="evidence-readiness-panel"')
-    expect(reportHtml).toContain('Invoice matching')
-    expect(reportHtml).toContain('Ownership verification')
+    expect(reportHtml).toContain('Invoice references')
+    expect(reportHtml).toContain('Owner labels')
     expect(reportHtml).toContain('Transfer reconciliation')
     expect(reportHtml).toContain('Physical count verification')
     expect(reportHtml).toContain('Network Record Readiness')
@@ -619,7 +620,7 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
       }))
       expect(html).toContain('Approved service mix')
       expect(html).toContain('120 urgent · '+service.express+' express · '+service.standard+' standard')
-      expect(html).toContain('Operations Commander')
+      expect(html).toContain('Operations Manager')
       expect(html).not.toContain('demo-commander')
       expect(plan.approved_by).toBe('demo-commander')
     }
@@ -643,7 +644,7 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
     expect(freshHtml).toContain('Inventory Audit')
     expect(freshHtml).toContain('Closure Recovery')
     expect(freshHtml).toContain('Reports &amp; Evidence')
-    expect(freshHtml).toContain('Sandbox Mode · External integrations read-only')
+    expect(freshHtml).toContain('No external dispatch')
     expect(freshHtml).not.toMatch(/Guided Demo|7-Agent|bottom dock/i)
     expect(freshHtml).not.toContain('Network overview')
     expect(freshHtml).not.toContain('Site directory')
@@ -653,7 +654,7 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
       const rail = renderToStaticMarkup(createElement(WarehouseRail, { run, page, open: () => {} }))
       expect(rail.match(/class="ex-primary"/g)).toHaveLength(1)
       expect(rail.split('class="ex-primary"')[1].split('</button>')[0]).toContain(
-        page === 'inventory' ? 'Inventory Audit' : 'Simulate Closure')
+        page === 'inventory' ? 'Inventory Audit' : 'What-if planning')
     }
     const railActive = renderToStaticMarkup(createElement(WarehouseRail, { run: v2Run, open: () => {} }))
     expect(railActive).toContain('Review Recovery')
@@ -664,7 +665,7 @@ describe('V2.1 Dubai compliance & evidence UI', () => {
       run: { ...v2Run, incident: { ...v2Incident, version: 2, approved: true } },
       open: () => {},
     }))
-    expect(railApproved).toContain('Recovery Approved v2')
+    expect(railApproved).toContain('Manage plan v2')
     for (const [markup, primary] of [[railActive, 'Review Recovery'], [railApproved, 'Reports &amp; Evidence']]) {
       expect(markup.match(/class="ex-primary"/g)).toHaveLength(1)
       expect(markup.split('class="ex-primary"')[1].split('</button>')[0]).toContain(primary)

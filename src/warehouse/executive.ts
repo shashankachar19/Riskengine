@@ -8,8 +8,8 @@ export type OpenProof = (proof:Proof)=>void
 export const runway=(limit:number,gap:number)=>days(gap>0?limit/gap:null)
 
 export const operatorName = (actor?: string) =>
-  actor === 'demo-commander' ? 'Operations Commander' :
-  actor === 'demo-observer' ? 'Operations Observer' : actor || 'Commander'
+  actor === 'demo-owner' ? 'Business Owner' : actor === 'demo-commander' ? 'Operations Manager' :
+  actor === 'demo-observer' ? 'Viewer' : actor || 'Commander'
 
 export type PreviewSource = { provider: string; model?: string; reason?: string }
 
@@ -31,12 +31,15 @@ export function auditBaseline(run: Run, previous?: AuditBaseline): AuditBaseline
 
 export function metrics(run:Run) {
   const {exercise:e,incident:c,stock:s}=run
-  const covered=c ? c.demand-c.uncovered : Math.min(spareSlots(run),e.demand)
+  const delivered=Object.values(run.completed??{}).reduce((a,b)=>a+b,0)
+  const covered=c ? c.paused||c.rejected ? delivered : c.demand-c.uncovered : Math.min(spareSlots(run),e.demand)
   const gap=c?.uncovered??e.demand-covered
   return {
     value:run.sites.reduce((sum,site)=>sum+site.value,0),
     score:Math.round(1000*covered/e.demand)/10,
-    covered, gap, runway:c ? runway(c.limit,gap) : '—',
+    delivered, outstanding:e.demand-delivered, authorised:c?.approved?covered-delivered:0,
+    proposed:c&&!c.approved?covered-delivered:0,
+    covered, gap, runway:c?.rejected?'Rejected':c?.paused?'Paused':c?.future_gap!=null?days(c.days):c ? runway(c.limit,gap) : '—',
     unresolved:Math.abs(s.remaining), explained:s.matches.reduce((n,m)=>n+m.units,0)
   }
 }

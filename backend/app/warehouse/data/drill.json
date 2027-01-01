@@ -11,17 +11,144 @@
     "express": 100,
     "standard": 80
   },
+  "commercial": {
+    "hours": 8,
+    "profiles": {
+      "urgent": {"customer":"Retail North","revenue":360,"variable_cost":210,"penalty":55,"items":[{"sku":"PH-07","owner":"Client A","units":1}]},
+      "express": {"customer":"City Stores","revenue":290,"variable_cost":165,"penalty":30,"items":[{"sku":"PH-07","owner":"Client A","units":1}]},
+      "standard": {"customer":"Gulf Offices","revenue":530,"variable_cost":310,"penalty":10,"items":[{"sku":"PH-07","owner":"Client A","units":1},{"sku":"LP-01","owner":"Client A","units":2}]}
+    }
+  },
+  "basket": [{"sku":"PH-07","owner":"Client A","units":1}],
   "sites": [
-    { "id": "WH-01", "name": "Dubai South", "value": 935000, "capacity": 90, "position": [24.903, 55.186], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
-    { "id": "WH-02", "name": "Ras Al Khor", "value": 648000, "capacity": 0, "position": [25.188, 55.361], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
-    { "id": "WH-03", "name": "Umm Ramool", "value": 476000, "capacity": 0, "position": [25.235, 55.383], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-01", "name": "Dubai South", "inventory": [{"sku":"PH-07","units":165,"unit_cost":1500},{"sku":"LP-01","units":200,"unit_cost":3000},{"sku":"CB-02","units":350,"unit_cost":250}], "capacity": 90, "position": [24.903, 55.186], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General",
+      "rate": {"transport":25,"handling_per_unit":5},
+      "proof": {
+        "sample_minutes": 480,
+        "source": "DS-SHIFT",
+        "lots": [
+          {
+            "lot": "DS-1",
+            "sku": "PH-07",
+            "owner": "Client A",
+            "units": 165,
+            "held": 5,
+            "reserved": 5,
+            "count": "DS-COUNT",
+            "quality": "DS-QC",
+            "ownership": "DS-OWNER"
+          },
+          {"lot":"DS-1-LP","sku":"LP-01","owner":"Client A","units":200,"held":0,"reserved":0,"count":"DS-1-COUNT-LP","quality":"DS-1-QC-LP","ownership":"DS-1-TITLE-LP"}
+        ],
+        "transport": "DS-TRUCK",
+        "route": "DS-ROAD",
+        "permission": "DS-ACCESS",
+        "capacity": "DS-SHIFT-ACK",
+        "carrier_slots": 150,
+        "staffed": 150,
+        "checks": {
+          "fire": "DS-PERIMETER",
+          "flood": "DS-DRY",
+          "quake": "DS-SURVEY",
+          "heat": "DS-COOL",
+          "dust": "DS-VISIBILITY",
+          "power": null,
+          "infrastructure": "DS-DIVERSION"
+        },
+        "limits": {
+          "heat": 72,
+          "dust": 54
+        }
+      }
+    },
+    { "id": "WH-02", "name": "Ras Al Khor", "inventory": [{"sku":"HDP-11","units":1080,"unit_cost":600}], "capacity": 0, "position": [25.188, 55.361], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-03", "name": "Umm Ramool", "inventory": [{"sku":"MN-22","units":595,"unit_cost":800}], "capacity": 0, "position": [25.235, 55.383], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
     { "id": "WH-04", "name": "Al Quoz", "capacity": 0, "position": [25.128, 55.233], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
-    { "id": "WH-05", "name": "Jebel Ali", "value": 1160000, "capacity": 75, "position": [25.011, 55.065], "jurisdiction": "Free Zone (JAFZA)", "storage_class": "Electronics / General" },
-    { "id": "WH-06", "name": "Al Qusais", "value": 540000, "capacity": 0, "position": [25.292, 55.405], "jurisdiction": "Mainland Dubai", "storage_class": "Cold-Partition" },
-    { "id": "WH-07", "name": "Dubai Investment Park", "value": 875000, "capacity": 55, "position": [24.972, 55.164], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
-    { "id": "WH-08", "name": "Dubai Industrial City", "value": 745000, "capacity": 0, "position": [24.85, 55.083], "jurisdiction": "Mainland Dubai", "storage_class": "Bulk Containment" },
-    { "id": "WH-09", "name": "Al Warsan", "value": 430000, "capacity": 0, "position": [25.16, 55.457], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
-    { "id": "WH-10", "name": "Jebel Ali South", "value": 695000, "capacity": 0, "position": [24.923, 55.043], "jurisdiction": "Free Zone (JAFZA)", "storage_class": "Electronics / General" }
+    { "id": "WH-05", "name": "Jebel Ali", "inventory": [{"sku":"PH-07","units":105,"unit_cost":1500},{"sku":"LP-01","units":200,"unit_cost":3000},{"sku":"SP-01","units":805,"unit_cost":500}], "capacity": 75, "position": [25.011, 55.065], "jurisdiction": "Free Zone (JAFZA)", "storage_class": "Electronics / General",
+      "rate": {"transport":32,"handling_per_unit":4},
+      "proof": {
+        "sample_minutes": 480,
+        "source": "JA-SHIFT",
+        "lots": [
+          {
+            "lot": "JA-1",
+            "sku": "PH-07",
+            "owner": "Client A",
+            "units": 105,
+            "held": 5,
+            "reserved": 5,
+            "count": "JA-COUNT",
+            "quality": "JA-QC",
+            "ownership": "JA-OWNER"
+          },
+          {"lot":"JA-1-LP","sku":"LP-01","owner":"Client A","units":200,"held":0,"reserved":0,"count":"JA-1-COUNT-LP","quality":"JA-1-QC-LP","ownership":"JA-1-TITLE-LP"}
+        ],
+        "transport": "JA-TRUCK",
+        "route": "JA-ROAD",
+        "permission": "JA-ACCESS",
+        "capacity": "JA-SHIFT-ACK",
+        "carrier_slots": 75,
+        "staffed": 75,
+        "checks": {
+          "fire": "JA-PERIMETER",
+          "flood": null,
+          "quake": "JA-SURVEY",
+          "heat": "JA-COOL",
+          "dust": "JA-VISIBILITY",
+          "power": "JA-POWER",
+          "infrastructure": null
+        },
+        "limits": {
+          "heat": 60,
+          "dust": 45
+        },
+        "customs": "JA-DECL"
+      }
+    },
+    { "id": "WH-06", "name": "Al Qusais", "inventory": [{"sku":"CL-02","units":450,"unit_cost":1200}], "capacity": 0, "position": [25.292, 55.405], "jurisdiction": "Mainland Dubai", "storage_class": "Cold-Partition" },
+    { "id": "WH-07", "name": "Dubai Investment Park", "inventory": [{"sku":"PH-07","units":80,"unit_cost":1500},{"sku":"LP-01","units":200,"unit_cost":3000},{"sku":"SP-01","units":310,"unit_cost":500}], "capacity": 55, "position": [24.972, 55.164], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General",
+      "rate": {"transport":40,"handling_per_unit":3},
+      "proof": {
+        "sample_minutes": 480,
+        "source": "DI-SHIFT",
+        "lots": [
+          {
+            "lot": "DI-1",
+            "sku": "PH-07",
+            "owner": "Client A",
+            "units": 80,
+            "held": 5,
+            "reserved": 5,
+            "count": "DI-COUNT",
+            "quality": "DI-QC",
+            "ownership": "DI-OWNER"
+          },
+          {"lot":"DI-1-LP","sku":"LP-01","owner":"Client A","units":200,"held":0,"reserved":0,"count":"DI-1-COUNT-LP","quality":"DI-1-QC-LP","ownership":"DI-1-TITLE-LP"}
+        ],
+        "transport": "DI-TRUCK",
+        "route": "DI-ROAD",
+        "permission": "DI-ACCESS",
+        "capacity": "DI-SHIFT-ACK",
+        "carrier_slots": 55,
+        "staffed": 55,
+        "checks": {
+          "fire": "DI-PERIMETER",
+          "flood": "DI-DRY",
+          "quake": null,
+          "heat": "DI-COOL",
+          "dust": "DI-VISIBILITY",
+          "power": "DI-POWER",
+          "infrastructure": "DI-DIVERSION"
+        },
+        "limits": {
+          "heat": 44,
+          "dust": 33
+        }
+      }
+    },
+    { "id": "WH-08", "name": "Dubai Industrial City", "inventory": [{"sku":"BK-01","units":1490,"unit_cost":500}], "capacity": 0, "position": [24.85, 55.083], "jurisdiction": "Mainland Dubai", "storage_class": "Bulk Containment" },
+    { "id": "WH-09", "name": "Al Warsan", "inventory": [{"sku":"HP-08","units":2150,"unit_cost":200}], "capacity": 0, "position": [25.16, 55.457], "jurisdiction": "Mainland Dubai", "storage_class": "Electronics / General" },
+    { "id": "WH-10", "name": "Jebel Ali South", "inventory": [{"sku":"SP-01","units":1390,"unit_cost":500}], "capacity": 0, "position": [24.923, 55.043], "jurisdiction": "Free Zone (JAFZA)", "storage_class": "Electronics / General" }
   ],
   "stock": [
     { "sku": "LP-01", "item": "Laptops", "units": 100, "unit_cost": 3000, "invoice": "INV-011", "owner": "Client A", "location": "A-01-01" },

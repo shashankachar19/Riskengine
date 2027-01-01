@@ -1,3 +1,4 @@
+import { usableSlots } from './client'
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import { BasemapToggle, installTiles, type BasemapMode } from '../components/Basemap'
@@ -111,7 +112,7 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
     const markers: L.Marker[] = []
     for (const site of run.sites) {
       const id = site.id
-      const restricted = !!c && id === fire
+      const restricted = !!c && (id === fire || !!c.checks?.[id]?.hazards.length)
       const active = selected === id
       const hue = restricted ? '#6B2717' : active || id === count ? '#B88A3B' : '#442C1B'
       const glyph = restricted ? 'hazard' : site.capacity ? 'truck' : 'shield'
@@ -129,8 +130,8 @@ export function NetworkMap({ run, scenario, selected, select }: Props) {
       }).addTo(layer)
       marker.getElement()?.setAttribute('aria-label', id + ' ' + site.name)
       const info = document.createElement('span')
-      info.textContent = site.name + ' · ' + (restricted ? 'Restricted' : money(site.value)) +
-        (site.capacity ? ' · ' + (c?.caps[id] ?? site.capacity) + ' slots/day' : '')
+      info.textContent = site.name + ' · ' + (restricted ? (id===fire?'Restricted':'On hold') : money(site.value)) +
+        (site.capacity ? ' · ' + (usableSlots(run,site)) + ' slots/day' : '')
       marker.bindTooltip(info, { className: 'custom-tooltip', direction: 'top', offset: [0, -18] })
       marker.on('click', () => onSelect.current(id))
       markers.push(marker)

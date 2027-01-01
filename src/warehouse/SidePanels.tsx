@@ -9,7 +9,7 @@ export function WarehouseRail({ run, open, page = 'network', busy, observer = fa
   run: Run; open: (p: Page) => void; page?: Page; busy?: boolean; observer?: boolean; upload?: () => void
 }) {
   const c = run.incident
-  const title = !c ? 'Simulate Closure' : c.approved ? 'Recovery Approved v' + c.version : 'Review Recovery'
+  const title = !c ? 'What-if planning' : c.paused?'Work paused':c.approved ? 'Manage plan v' + c.version : 'Review Recovery'
   const current = page === 'network' ? 'inventory' : page
   const primary = c?.approved ? 'report' : !c && !run.reviewed && current !== 'plan' ? 'inventory' : 'plan'
   const command = (id: Page, label: string, done = false) =>
@@ -19,7 +19,7 @@ export function WarehouseRail({ run, open, page = 'network', busy, observer = fa
       className={primary === id ? 'ex-primary' : done ? 'is-done' : undefined}
       aria-current={current === id ? 'page' : undefined} onClick={() => open(id)}>
       {done && <Check size={13} strokeWidth={3} aria-label="Completed"/>}{label}
-      {id === 'plan' && c && !c.approved && <small>Needs Approval</small>}
+      {id === 'plan' && c && !c.approved && <small>{c.paused?'Review evidence':c.rejected?'Rejected':c.uncovered===c.demand?'No capacity':'Needs Approval'}</small>}
     </button>
   return <nav data-testid="resource-panel-rail" className="ex-nav" aria-label="Executive workflow">
     {command('inventory', 'Inventory Audit', run.reviewed)}
@@ -35,8 +35,9 @@ export function Metrics({ run, baseline }: { run: Run; baseline?: AuditBaseline 
   const active = !!run.incident
   const rows = [
     ['Inventory', money(m.value), run.sites.length + ' sites · book value'],
-    [active ? 'Backup Coverage' : 'Backup Capacity', m.covered + ' / ' + run.exercise.demand,
-      m.score + '% of daily demand ' + (active ? 'covered' : 'available on standby')],
+    [active ? run.incident?.approved?'Authorised':run.incident?.paused||run.incident?.rejected?'Authorised':'Proposed' : 'Backup Capacity',
+      (active?m.authorised+m.proposed:m.covered) + ' / ' + (active?m.outstanding:run.exercise.demand),
+      active ? 'Backup Coverage · outstanding orders only · '+m.delivered+' delivered' : 'Nominal slots before verification'],
     ['Unresolved', units(m.unresolved) + ' of ' + units(initial),
       'Original count difference · ' + units(initial) + ' units. Current difference · ' + units(Math.abs(run.stock.gap)) +
       ' units. ' + m.explained + ' matched · ' + (run.stock.held ?? 0) + ' held'],
@@ -57,7 +58,7 @@ export function WarehouseLog({ run, previewSource, page, progress, busy, inspect
   const isFreshLanding = !c && !run.reviewed && !run.imported && run.timeline.length === 0
   const event = (type: string) => run.timeline.filter(t => t.action === type).slice(-1)[0]
   const investigation = run.reviewed ? event('investigate') : undefined
-  const imported = event('import'), alarm = event('incident'), approval = event('approve'), plan = event('replan') ?? alarm
+  const imported = event('import'), alarm = event('incident'), approval = c?.approved ? event('approve') : undefined, plan = run.timeline.slice().reverse().find(t=>['incident','replan','hold'].includes(t.action??''))
   const stage = (type: ReturnType<typeof event> | undefined, name: string) => type?.agents?.find(a => a.agent === name)
   const count = countProofs(run), fire = fireProofs(run)
   const ref = (p?: Proof, lookup?: string) => p && (
@@ -76,10 +77,10 @@ export function WarehouseLog({ run, previewSource, page, progress, busy, inspect
       <p title={detail}><strong>{text}</strong></p><div className="ex-links">{links}</div>
     </article>
   const variance = <>
-    {card('Inventory Intelligence', stage(investigation, 'Inventory Intelligence')?.at ?? imported?.at,
+    {card('Business Impact', stage(investigation, 'Business Impact')?.at ?? imported?.at,
       <>{units(s.expected)} expected · {units(s.counted)} counted</>,
       <>{pin(e.count_site, selectedBin(run))}{passportRef(selectedBin(run), 'Passport')}<button onClick={() => open('inventory')}>Ledger</button></>, !!m.unresolved, s.priorities?.[0])}
-    {card('Evidence Verification', stage(investigation, 'Evidence Verification')?.at,
+    {card('Incident Update & Verification', stage(investigation, 'Incident Update & Verification')?.at,
       <>{units(m.explained)} matched · {units(m.unresolved)} unresolved</>,
       <>
         {s.matches.slice(0, 2).map(match => ref(count.find(p => p.ref === match.ref)))}
@@ -91,28 +92,28 @@ export function WarehouseLog({ run, previewSource, page, progress, busy, inspect
       <>Plan v{c.version} approved · {run.tasks.length} tasks</>,
       <button onClick={() => open('plan')}>Review tasks</button>, false, stage(approval, 'Coordination')?.message)}
     {card('Risk & Recovery', stage(plan, 'Risk & Recovery')?.at,
-      <>{m.covered} / {e.demand} orders · {m.gap} uncovered</>,
+      <>{m.delivered} delivered · {m.authorised} authorised · {m.proposed} proposed · {m.gap} unassigned</>,
       backups(run).slice(0, 3).map(x => pin(x.id)), !!m.gap, c.rationale)}
-    {card('Evidence Verification', stage(alarm, 'Evidence Verification')?.at,
+    {card('Incident Update & Verification', stage(alarm, 'Incident Update & Verification')?.at,
       <>{money(c.original)} → {money(c.value)}</>,
       c.stock.flatMap(r => r.movements).slice(0, 3).map(mv => ref(fire.find(p => p.ref === mv.ref))), false, c.evidence_request)}
     {card('Audit & Insurance', stage(approval ?? alarm, 'Audit & Insurance')?.at,
       'Physical assessment pending',
       <><button onClick={() => open('report')}>Evidence package</button>{pin(e.fire_site, stage(approval, 'Audit & Insurance')?.locations?.[0])}</>, false, run.checklist?.[0])}
-    {card('Data & Incident', alarm?.at, <>{e.alarm} GST · {e.fire_site} restricted</>,
+    {card('Incident Detection', alarm?.at, <>{e.alarm} GST · {e.fire_site} restricted</>,
       pin(e.fire_site), true)}
   </> : card('Risk & Recovery', undefined, <>{backups(run).length} backup sites · {m.covered} orders/day</>,
     <>{pin(e.fire_site)}<button disabled={busy} onClick={() => open('incident')}>Simulate {e.fire_site} Closure</button></>)
   return <aside className="ex-feed">
     <div className="ex-engine">
       <button aria-expanded={tech} onClick={() => showTech(!tech)} title="Inspect provider and decision latency">
-        <Activity size={15}/>Pipeline · {busy ? 'Processing' : summary.label}<ChevronDown size={14}/></button>
+        <Activity size={15}/>Pipeline · {busy ? 'Processing' : summary.label==='Verified'?'Live AI':summary.label}<ChevronDown size={14}/></button>
     </div>
     {tech && <div className="ex-technical">
       <strong>{summary.live} live · {summary.fallback} fallback · {summary.rules} rules only</strong>
       {previewSource && <p>Last instruction · {sourceLabel(previewSource.provider, previewSource.model, previewSource.reason)}</p>}
       {!summary.decisions.length && <p>No model decisions in this run yet.</p>}
-      {summary.decisions.slice().reverse().map((s, i) => <p key={i}>{s.agent} · {sourceLabel(s.source, s.model, s.reason)} · {s.model_ms ?? s.ms} ms</p>)}
+      {summary.decisions.slice().reverse().map((s, i) => <p key={i}>{s.agent} · {s.action} ({s.evidence}) · {sourceLabel(s.source, s.model, s.reason)} · {s.model_ms ?? s.ms} ms</p>)}
     </div>}
     <div className="ex-tabs"><button aria-pressed={!audit} onClick={() => setAudit(false)}>Agent Feed</button>
       <button aria-pressed={audit} onClick={() => setAudit(true)}>Audit Timeline</button></div>
@@ -137,7 +138,7 @@ export function WarehouseLog({ run, previewSource, page, progress, busy, inspect
             <dt>Inventory Audit</dt>
             <dd>{e.count_site} · {units(Math.abs(s.gap))} units differ from the ledger. {units(m.unresolved)} unresolved after matching receipts.</dd>
             <dt>Closure Recovery</dt>
-            <dd>{backups(run).length} backup sites can cover {m.covered} of {e.demand} daily orders if {e.fire_site} closes.</dd>
+            <dd>{backups(run).length} backup sites have nominal slots for {m.covered} of {e.demand} daily orders if {e.fire_site} closes.</dd>
             <dt>Reports &amp; Evidence</dt>
             <dd>CEO brief, operations tasks and insurance records become available during a closure.</dd>
           </dl>
@@ -148,6 +149,6 @@ export function WarehouseLog({ run, previewSource, page, progress, busy, inspect
         {page === 'inventory' || page === 'network' && !c ? <>{variance}{recovery}</> : <>{recovery}{variance}</>}
       </>}
     </div>
-    <div className="ex-foot"><LockKeyhole size={13}/>Sandbox Mode · External integrations read-only</div>
+    <div className="ex-foot"><LockKeyhole size={13}/>{run.demo?'Training data':'Internal review'} · No external dispatch</div>
   </aside>
 }

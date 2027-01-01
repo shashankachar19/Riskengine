@@ -1,5 +1,8 @@
+import { Comparison, InventoryImpact, nextAction } from './OwnerBrief'
+import { previewShift } from './client'
+import { Outcomes, ResponseControls } from './Continuity'
 import { operatorName, operationError, servicePreview, type PreviewSource, runway, countProofs, fireProofs, screenInstruction, type OpenProof, type Proof } from './executive'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ArrowRight, CheckCheck, LockKeyhole, ShieldAlert, Sparkles, RefreshCw } from 'lucide-react'
 import { backups, interpret, money, siteFor, units, type Stage, type Change, type Incident, type Run } from './client'
 import {
@@ -176,12 +179,28 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
   const [waiting, setWaiting] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const [clock,time] = useState(Date.now)
+  useEffect(()=>{ const id=setInterval(()=>time(Date.now()),3000); return ()=>clearInterval(id) },[])
+  const expired=c.paused || !c.checks || Object.entries(c.checks).some(([id,v])=>c.allocation[id]>(run.completed?.[id]??0) && (!v.expires || Date.parse(v.expires)<=clock))
+  const delivered=Object.values(run.completed??{}).reduce((sum,n)=>sum+n,0)
+  const limits=Object.fromEntries(backups(run).map(({id})=>[id, Math.max(0,Math.min(caps[id],c.checks?.[id]?.limit??0)-(run.completed?.[id]??0))]))
   const changed = Object.keys(caps).some(id => caps[id] !== c.caps[id])
-  const covered = changed ? Math.min(c.demand, Object.values(caps).reduce((s, x) => s + x, 0)) : c.demand - c.uncovered
+  const [previewResult,showResult]=useState<{caps:typeof caps; data:Awaited<ReturnType<typeof previewShift>>}>()
+  useEffect(()=>{
+    if(!changed||!run.book)return
+    let active=true
+    const id=setTimeout(()=>previewShift(run,caps).then(data=>{if(active)showResult({caps,data})})
+      .catch(()=>{if(active)setFeedback('Cannot verify the preview. Refresh before replanning.')}),150)
+    return ()=>{active=false;clearTimeout(id)}
+  },[run,caps,changed])
+  const result=changed && previewResult?.caps===caps?previewResult.data:undefined
+  const suspended=expired||c.rejected
+  const covered = suspended?delivered:result?c.demand-result.uncovered:changed && !run.book ? Math.min(c.demand, Object.values(limits).reduce((s, x) => s + x, delivered)) : c.demand - c.uncovered
   const deficit = c.demand - covered
   const previewMix = servicePreview(covered, due)
-  const editable = !c.approved && !observer && !confirm && c.version <= run.exercise.max_replans
-  const survival = computeSurvivalProjection(c.limit, deficit, durationDays)
+  const editable = !observer && !confirm
+  const nextGap=result?.future_gap??(!changed || run.book ? c.future_gap??deficit : Math.max(0,c.demand-backups(run).reduce((total,s)=>total+Math.min(caps[s.id],c.checks?.[s.id]?.limit??0),0)))
+  const survival = computeSurvivalProjection(c.limit, deficit, durationDays,nextGap)
   const survivalPct = survival.backlogLimit > 0
     ? Math.min(100, Math.round((survival.accumulatedBacklog / survival.backlogLimit) * 100))
     : 0
@@ -208,10 +227,11 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
   const newLimit = example ? (caps[example.id] === Math.floor(example.capacity / 2) ? example.capacity : Math.floor(example.capacity / 2)) : 0
   const excluded = c.stock.find(item => item.movements.some(m => /receipt|receiv/i.test(m.proof)))?.item.toLowerCase() ?? 'goods'
   const examples = [example && 'Limit ' + example.id + ' to ' + newLimit, 'How long until backlog?', 'Include transferred ' + excluded + ' in fire claim'].filter(Boolean) as string[]
-  let available = c.demand
+  let available = c.demand - delivered
   const proposed = backups(run).map(site => {
-    const slots = changed ? Math.min(available, caps[site.id]) : c.allocation[site.id] ?? 0
-    available -= slots
+    const completed=run.completed?.[site.id]??0
+    const slots = suspended?completed:result?result.allocation[site.id]:changed && !run.book ? completed+Math.min(available,limits[site.id]) : c.allocation[site.id] ?? 0
+    available -= slots-completed
     const meta = getWarehouseMeta(site)
     const constraint = getSiteRecoveryConstraint(originSite, site)
     return { ...site, slots, meta, constraint }
@@ -248,17 +268,26 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
     <div className="wh-body custom-scrollbar is-recovery">
       <div className="ex-decision">
         <div><small>Exposure after verified exits</small><strong>{money(c.original)} → {money(c.value)}</strong></div>
-        <div><small>Daily coverage</small><strong>{covered} / {c.demand} orders</strong></div>
-        <div><small>Backlog runway</small><strong>{runway(c.limit, deficit)}</strong></div>
+        <div><small>{suspended?'Delivered':changed?'Preview incl. delivered':c.approved?'Approved incl. delivered':'Proposed incl. delivered'}</small><strong>{covered} / {c.demand} orders</strong></div>
+        <div><small>Backlog runway</small><strong>{suspended?'Suspended':deficit>=c.limit?runway(c.limit,deficit):nextGap?(1+(c.limit-deficit)/nextGap).toFixed(2)+' days':'No growth'}</strong></div>
       </div>
-      <div className="ex-lock"><LockKeyhole size={15}/><span>{c.site} · {originSite.name} excluded until Civil Defence clearance.</span>
-        <strong>{deficit} orders/day uncovered</strong></div>
+      <div className="ex-lock"><LockKeyhole size={15}/><span>{run.active_hazards?.map(h=>run.hazards?.[h]?.[0]).join(' + ')} · {c.site} · {originSite.name} excluded pending authorised release.</span>
+        <strong>{deficit} orders unassigned</strong></div>
 
-      <section className="panel pad ex-simulator" data-testid="survival-simulator">
+      <p className="notice">{nextAction(run)} {c.historical!=null?'Prior plan only · '+c.historical+' orders.':''}</p>
+      {changed&&run.book&&!result&&<p role="status">Checking revised stock and costs. Showing saved figures.</p>}
+      <InventoryImpact run={{...run,incident:c}}/>
+      {expired && !c.inventory_pending && <p role="alert" className="warn">Evidence expired or missing. Prior allocations are historical. Pause work and request a new plan.</p>}
+      {!confirm && <details className="panel pad continuity" open={!!(c.approved || c.paused || c.rejected || run.warnings?.length)}>
+        <summary>Review evidence, report changes or reject plan</summary>
+        <ResponseControls run={{...run,incident:c}} change={change} caps={caps} observer={observer}/>
+      </details>}
+      {!suspended && <Comparison run={result?{...run,incident:{...c,...result}}:run} change={editable&&!changed&&!waiting?change:undefined}/>}
+      {!suspended && <section className="panel pad ex-simulator" data-testid="survival-simulator">
         <div className="ex-sim-head">
           <div className="ex-sim-title">
             <h3>Business Survival Simulator</h3>
-            <small>{units(survival.dailyShortfall)}/day shortfall · {units(survival.backlogLimit)}-order threshold</small>
+            <small>{units(deficit)} short today · {units(nextGap)}/day thereafter · {units(survival.backlogLimit)}-order threshold</small>
           </div>
           <div className="ex-sim-controls">
             <div className="ex-sim-metrics">
@@ -298,13 +327,13 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
         <div className="ex-progress-track" aria-hidden="true">
           <div className={'ex-progress-fill ' + survivalBarTone} style={{ width: `${survivalPct}%` }}/>
         </div>
-      </section>
+      </section>}
 
       <section className="panel">
-        <div className="bar"><h2>{changed ? 'What-if preview' : c.approved ? 'Approved allocation' : 'Proposed allocation'} · v{c.version}</h2>
+        <div className="bar"><h2>{suspended?'Suspended allocation':changed ? 'What-if preview' : c.approved ? 'Approved allocation' : 'Proposed allocation'} · v{c.version}</h2>
           <span>{c.limit} pending orders at steady rates from zero</span></div>
         <div className="scroll">
-          <table><thead><tr><th>Receiving site</th><th>Compatible limit</th><th>Available / max</th><th>Orders/day</th></tr></thead>
+          <table><thead><tr><th>Receiving site</th><th>Requested limit</th><th>Eligible / nominal</th><th>Orders/day</th></tr></thead>
             <tbody>{proposed.map(site => <tr key={site.id}>
               <td>
                 <div className="ex-site-cell">
@@ -312,16 +341,17 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
                     <strong>{site.id} · {site.name}</strong>
                     <span className="ex-site-meta">{site.meta.jurisdiction} · {site.meta.storageClass}</span>
                   </div>
+                  {c.checks?.[site.id]?.hazards.map((h,i)=><small className="warn" key={i}>{h}</small>)}
                   {site.constraint.badge && (
                     <span className="ex-badge ex-badge-affected ex-constraint-badge" data-testid={`constraint-badge-${site.id}`}>
-                      <ShieldAlert size={12}/>{site.constraint.badge}
+                      <ShieldAlert size={12}/>{c.checks?.[site.id]?.limit ? "Customs reference recorded" : site.constraint.badge}
                     </span>
                   )}
                 </div>
               </td>
               <td>{editable ? <input type="range" aria-label={site.id + ' daily capacity'} min={0} max={site.capacity}
                 value={caps[site.id]} disabled={waiting} onChange={e => { setCaps({ ...caps, [site.id]: Number(e.target.value) }); setFeedback(''); setRefused(false) }}/> : caps[site.id]}</td>
-              <td>{caps[site.id]} / {site.capacity}</td><td><b>{site.slots}</b></td>
+              <td>{c.checks?.[site.id]?.limit??0} / {site.capacity}</td><td><b>{site.slots}</b></td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -357,7 +387,7 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
             </div>
           </details>
         )}
-        <div className="pad ex-service-note">{changed ? <>
+        <div className="pad ex-service-note">{changed && run.book ? <>Estimates use the current service policy. Request a revision to recalculate the final mix.</> : changed && delivered ? <>Includes {delivered} recorded deliveries. Replan for the remaining service mix.</> : changed ? <>
           <b>Preview</b> · {previewMix.deadline.urgent} urgent · Express first {previewMix.deadline.express} express / {previewMix.deadline.standard} standard
           {previewMix.deadline.express !== previewMix.balanced.express && <> · Balanced {previewMix.balanced.express} express / {previewMix.balanced.standard} standard</>}
         </> :
@@ -367,13 +397,13 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
         <p>Approved by {operatorName(c.approved_by)}. No external bookings or notifications were sent.</p>
         <ul>{run.tasks.map(t => <li key={t}>{t}</li>)}</ul>
         {run.drafts?.map(d => <p key={d.to}><strong>{d.to} · unsent draft</strong> · {d.message}</p>)}
-      </div> : observer ? <p>Observer access is read-only. A commander must review this plan.</p> :
+      </div> : observer ? <p>Viewer access is read-only. An operations manager must review this plan.</p> :
       saving ? <ApprovalProgress progress={progress}/> :
       confirm ? <div className="notice"><CheckCheck size={16}/><strong>
-        Create local assignments for {covered} orders per day{deficit ? ' and escalate ' + deficit + ' orders per day' : ''}? No bookings or messages will be sent.
+        Create local assignments for {covered-delivered} outstanding orders{deficit ? ' and escalate ' + deficit + ' orders per day' : ''}? No bookings or messages will be sent.
       </strong></div> :
       editable ? <form className="ex-directive-form" data-testid="commander-instruction-form" onSubmit={e => { e.preventDefault(); void preview() }}>
-        <label htmlFor="directive" className="font-bold">Commander instruction</label>
+        <label htmlFor="directive" className="font-bold">Manager instruction</label>
         <div className="flex gap-2 mt-1">
           <input id="directive" aria-label="Capacity instruction" maxLength={260} required placeholder={example ? 'Limit ' + example.id + ' to ' + Math.floor(example.capacity / 2) : 'Capacity limit'}
             value={input} disabled={waiting} onChange={e => { setInput(e.target.value); setFeedback(''); setRefused(false) }}/>
@@ -390,16 +420,17 @@ export function Recovery({ run, incident: c, approve, change, observer, close, r
       {editable && (changed || refused) && <button type="button" className="textbtn"
         onClick={() => { setCaps(c.caps); setFeedback(''); setRefused(false); setInput('') }}>Discard preview</button>}
       {!c.approved && !observer && <button className="textbtn" onClick={report}>View insurer evidence</button>}
-      {c.approved || observer ? <button className="btn" onClick={report}>Reports &amp; Evidence</button> :
+      {observer ? <button className="btn" onClick={report}>Reports &amp; Evidence</button> :
       <div className="flex gap-2 flex-wrap">
         {!confirm && <button data-testid="reject-replan-btn" className="btn outline"
-          disabled={!editable || !changed || waiting || refused} onClick={() => change({ action: 'replan', capacities: caps })}>
-          <RefreshCw size={14}/> Reject &amp; Replan
+          disabled={!editable || waiting || refused} onClick={() => change({ action:'replan', capacities:caps, reason:changed?'Changed site limits':'Recheck current evidence' })}>
+          <RefreshCw size={14}/> Request replanning
         </button>}
-        <button data-testid="authorize-replan-btn" className="btn" disabled={changed || waiting || refused}
+        {c.approved || c.rejected ? <button className="btn" onClick={report}>View reports</button> :
+        <button data-testid="authorize-replan-btn" className="btn" disabled={expired || covered<=delivered || changed || waiting || refused}
           onClick={confirm ? approve : () => setConfirm(true)}>
           {saving ? 'Saving approval…' : confirm ? 'Approve plan' : 'Approve recovery'} <ArrowRight size={14}/>
-        </button>
+        </button>}
       </div>}
     </div>
   </>
@@ -467,14 +498,14 @@ export function Report({ run, incident: c, proof, activityLog }: Props & { activ
       <section className="panel pad">
         <div className="eyebrow">{run.exercise.operator} · Synthetic exercise · {run.id.slice(0, 8)}</div>
         <h2>Preliminary insurance evidence</h2>
-        <p>Warehouse fire · {c.site} {originSite.name} · Simulated alarm at {run.exercise.alarm} GST. Commercial access restricted until authorised clearance.</p>
+        <p>{run.hazards?.[c.hazard??'fire']?.[0]??'Disruption'} · {c.site} {originSite.name} · Simulated alarm at {run.exercise.alarm} GST. Commercial access restricted until authorised clearance.</p>
         <dl>
           <dt>Reconciled inventory exposure</dt><dd>{money(c.value)}</dd>
           <dt>Confirmed physical loss</dt><dd>Pending assessment</dd>
           <dt>3PL Operator (Custodian)</dt><dd>{run.exercise.operator}</dd>
           <dt>3PL Client Owners</dt><dd>{owners.length ? owners.join(', ') : 'None listed'}</dd>
           <dt>Insurance notification</dt><dd>Unverified · check policy immediately</dd>
-          <dt>Recovery plan v{c.version}</dt><dd>{c.approved ? 'Approved by ' + operatorName(c.approved_by) : 'Pending commander review'}</dd>
+          <dt>Recovery plan v{c.version}</dt><dd>{c.paused?'Work paused':c.rejected?'Rejected':c.approved ? 'Approved by ' + operatorName(c.approved_by) : 'Pending manager review'}</dd>
         </dl>
         <p>Internal draft only. Use the policyholder’s established notification process independently. Coverage, liability and settlement are undetermined.</p>
       </section>
@@ -482,7 +513,7 @@ export function Report({ run, incident: c, proof, activityLog }: Props & { activ
       <section className="panel pad ex-readiness" data-testid="evidence-readiness-panel">
         <div className="ex-readiness-head">
           <h2>Network Record Readiness</h2>
-          <div className="ex-record-score"><strong>{readiness.overallPct}%</strong>
+          <div className="ex-record-score"><strong>Separate checks</strong>
             <span>{c.site} physical survey pending</span>
           </div>
         </div>
@@ -531,7 +562,7 @@ export function Report({ run, incident: c, proof, activityLog }: Props & { activ
         <ul>{(run.checklist ?? ['Official incident reference and current access restrictions', 'Original invoices and ownership agreements', 'Independent transfer and pickup confirmations', 'Authorised damage survey after clearance']).map(item => <li key={item}>{item}</li>)}</ul>
         <p>References are simulated. No original documents are attached.</p>
         <h3>Business continuity</h3>
-        <p>{c.demand - c.uncovered} of {c.demand} daily orders allocated in plan v{c.version}. {c.uncovered} daily orders uncovered. {!c.uncovered ? 'Backlog does not grow at steady demand.' : 'Time to a ' + c.limit + '-order backlog from zero at steady demand and capacity is ' + runway(c.limit, c.uncovered) + '.'}</p>
+        <p>{c.paused||c.rejected?'No new assignments authorised.':(c.approved?'Approved':'Proposed')+' coverage incl. deliveries · '+(c.demand-c.uncovered)+' of '+c.demand+' orders for this shift.'} {c.uncovered} unassigned. {nextAction(run)}</p>
         <ul>{Object.entries(c.allocation).map(([id, n]) => {
           const site = siteFor(run, id)
           const constraint = getSiteRecoveryConstraint(originSite, site)
@@ -559,14 +590,16 @@ export function Report({ run, incident: c, proof, activityLog }: Props & { activ
 export function StakeholderBrief({ run, incident: c, operations }: { run: Run; incident: Incident; operations: boolean }) {
   const covered = c.demand - c.uncovered
   return <div className="stack report">
+    <Outcomes run={{...run,incident:c}}/>
+    {!operations&&<Comparison run={run}/>}
     <section className="panel pad">
       <h2>{operations ? 'Operations tasks' : 'CEO brief'} · {run.exercise.operator}</h2>
-      <p>{c.site} · {siteFor(run, c.site).name} remains excluded. Plan v{c.version} {c.approved ? 'approved by ' + operatorName(c.approved_by) : 'awaits commander approval'}.</p>
-      <dl><dt>Daily orders covered</dt><dd>{covered} of {c.demand}</dd>
+      <p>{c.site} · {siteFor(run, c.site).name} remains excluded. Plan v{c.version} {c.paused?'paused':c.approved ? 'approved by ' + operatorName(c.approved_by) : c.rejected?'rejected':'awaits manager approval'}.</p>
+      <dl><dt>{c.paused||c.rejected?'Delivered':c.approved?'Approved incl. deliveries':'Proposed incl. deliveries'}</dt><dd>{covered} of {c.demand}</dd>
         <dt>Daily shortfall</dt><dd>{c.uncovered}</dd>
         {c.service && <><dt>{c.approved ? 'Approved' : 'Proposed'} service mix</dt>
           <dd>{units(c.service.urgent)} urgent · {units(c.service.express)} express · {units(c.service.standard)} standard</dd></>}
-        <dt>Time from zero to {c.limit} pending orders</dt><dd>{runway(c.limit, c.uncovered)}</dd>
+        <dt>Time from zero to {c.limit} pending orders</dt><dd>{c.paused||c.rejected?'Suspended':c.days==null?'No growth':c.days.toFixed(2)+' days'}</dd>
         <dt>Reconciled exposure at cost</dt><dd>{money(c.value)}</dd>
       </dl>
       <p>{c.rationale} A physical assessment is pending. The backlog projection assumes constant demand and capacity.</p>
@@ -577,7 +610,7 @@ export function StakeholderBrief({ run, incident: c, operations }: { run: Run; i
       </section>
       {run.drafts?.map(d => <section key={d.to} className="panel pad"><h3>{d.to} · Unsent draft</h3><p>{d.message}</p></section>)}
     </> : <section className="panel pad"><h3>Decision required</h3>
-      <p>{c.approved ? 'Confirm backup availability and review the residual gap before offering revised delivery windows.' : 'Review the proposed limits and approve or revise the plan.'}</p>
+      <p>{nextAction(run)}</p>
       <ul>{Object.entries(c.allocation).map(([id, n]) => <li key={id}>{siteFor(run, id).name} · {n} orders/day</li>)}</ul>
       <p>Recorded stock of {money(c.original)} includes {money(c.original - c.value)} in verified pre-alarm departures. Physical loss and coverage remain undetermined.</p>
     </section>}

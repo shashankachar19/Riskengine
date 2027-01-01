@@ -5,6 +5,7 @@ import { backups, days, money, siteFor, spareSlots, units, type Run } from './cl
 export function scenariosFor(run?: Run) {
   const e = run?.exercise
   const fire = run && siteFor(run, run.exercise.fire_site)
+  const hazard=run?.hazards?.[run.incident?.hazard??'fire']?.[0]??'Disruption'
   const count = run && siteFor(run, run.exercise.count_site)
   const district = (name?: string) => name ? name + ', Dubai' : 'Dubai'
   return [
@@ -12,7 +13,7 @@ export function scenariosFor(run?: Run) {
       id: 'warehouse-fire', name: (fire ? fire.id + ' ' : '') + 'Closure Recovery',
       riskLevel: 'CRITICAL', location: { district: district(fire?.name) },
       summary: run ? run.sites.length + ' warehouses · ' + units(run.exercise.demand) + ' orders per day' : '',
-      hazardType: (fire?.id ?? 'Site') + ' restricted after a fire · Alternative fulfilment required',
+      hazardType: (fire?.id ?? 'Site') + ' restricted · '+hazard+' · Alternative fulfilment required',
       description: 'Review backup capacity, adjust a site’s limit and approve a recovery plan while ' +
         (fire?.name ?? 'the affected warehouse') + ' remains closed.',
     },
@@ -27,14 +28,14 @@ export function scenariosFor(run?: Run) {
       id: 'insurance-evidence', name: 'Reports & Evidence',
       riskLevel: 'HIGH', location: { district: district(fire?.name) },
       summary: e ? e.fire_site + ' · ' + e.products + ' products · ' + e.owners + ' clients' : '',
-      hazardType: 'Fire at ' + (fire?.id ?? 'warehouse') + ' · Stock exposure under review',
-      description: 'Reconstruct stock at the time of the alarm and prepare a preliminary report from the same fire exercise. Physical damage remains unverified.',
+      hazardType: hazard+' at ' + (fire?.id ?? 'warehouse') + ' · Stock exposure under review',
+      description: 'Reconstruct stock at the time of the alarm and prepare a preliminary report from the same disruption. Physical damage remains unverified.',
     },
   ] as const satisfies readonly ScenarioCard[]
 }
 
 export type Scenario = ReturnType<typeof scenariosFor>[number]
-export type Panel = 'incident' | 'inventory' | 'import' | 'plan' | 'report' | 'network' | 'reset' | 'site'
+export type Panel = 'owner' | 'incident' | 'inventory' | 'import' | 'plan' | 'report' | 'network' | 'reset' | 'site'
 
 export function guide(run: Run, scenario: Scenario): {
   step: number; title: string; text: string; button: string; panel: Panel;
@@ -58,6 +59,7 @@ export function guide(run: Run, scenario: Scenario): {
     button: evidence ? 'Reports & Evidence' : 'Simulate Closure', panel: evidence ? 'report' : 'incident',
     detail: 'Run the ' + e.fire_site + ' exercise. Only commercial recovery is simulated. No emergency services or customers will be contacted.',
   }
+  if (c.paused||c.rejected) return {label:c.paused?'Paused':'Rejected', siteStatus:'AWAITING_APPROVAL' as const, text:'No new orders authorised',step:3,title:'Review evidence',button:'Review plan',panel:'plan',detail:'Review the current restrictions.'}
   if (evidence || c.approved) return {
     step: 4, title: evidence ? 'Evidence review' : 'Plan approved',
     label: evidence ? 'Draft' : 'Approved', siteStatus: c.approved ? 'RESOLVED' : 'AWAITING_APPROVAL',
@@ -105,7 +107,7 @@ export function activity(run: Run, scenario: Scenario) {
   add('resource', 'Network capacity', backups(run).length + ' backup sites · ' + spareSlots(run) + ' compatible order slots per day before edits.')
   if (!c) {
     add('system', 'Exercise ready', fire.id + ' · ' + fire.name + ' normally handles ' + units(e.demand) + ' orders daily. Its ledger records ' + money(fire.value) + ' in inventory.')
-    add('command', 'Commander', 'Simulate the ' + fire.id + ' fire to test business recovery. Emergency response runs independently.')
+    add('command', 'Operations Manager', 'Simulate the ' + fire.id + ' disruption to test business recovery. Emergency response runs independently.')
     return logs
   }
   const first = run.timeline.find(e => e.action === 'incident')
@@ -124,7 +126,7 @@ export function activity(run: Run, scenario: Scenario) {
   if (c.approved) {
     for (const task of run.tasks) add('command', 'Simulated assignment', task)
   } else {
-    add('command', 'Approval pending', 'Plan v' + c.version + ' awaits commander review. No assignments have been made.')
+    add('command', 'Approval pending', 'Plan v' + c.version + ' awaits manager review. No assignments have been made.')
   }
   return logs
 }

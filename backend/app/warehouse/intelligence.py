@@ -79,15 +79,39 @@ async def predict(cfg: Settings, schema: dict, prompt: list[tuple[str, str]],
     return None, "", reason
 
 
+# Only keys from the current stage are eligible. Order also defines the evidence
+# recorded for a rules-only or fallback decision.
+SUPPORT = {
+    "boundary": ("hazard",), "dependencies": ("hazard", "sites", "backup_count"),
+    "deadlines": ("urgent", "gap", "capacity"), "reserves": ("capacity", "gap", "blocked_sites", "inventory"),
+    "holds": ("blocked_sites",),
+    "documents": ("conflicting_records",), "quality": ("held_units",), "recount": ("unresolved_units",),
+    "archive": ("balanced",), "receipts": ("matched_receipts", "unresolved"),
+    "count_sheet": ("unresolved",), "originals": ("conflicts",), "inspection": ("inspection_holds",),
+    "scope": ("issues", "hazard"), "source": ("issues",),
+    "custody": ("owners", "exposure_aed", "recorded_exposure"),
+    "movements": ("excluded_aed", "unmatched_moves"), "survey": ("unverified_damage",),
+    "zone": ("alarm_zone_bins", "alarm_zone_recorded_aed"),
+    "deadline": ("orders_due", "proposals", "capacity", "daily_gap", "inventory"),
+    "balanced": ("proposals", "daily_gap", "orders_due", "capacity", "inventory"),
+    "accounts": ("priorities", "uncovered", "covered"), "capacity": ("assignment", "covered"),
+    "scheduling": ("uncovered", "priorities"), "official": ("missing_official_references",),
+    "transfer": ("movements_excluded", "disputed_moves"),
+}
+
+
 async def choose(role: str, objective: str, facts: dict, choices: dict[str, str],
-                 default: str, evidence: dict[str, str], deadline: float) -> Selection:
+                 default: str, deadline: float) -> Selection:
     """Choose an allowed next operation and cite one fact by its key."""
-    assert default in choices and evidence and all(k in facts for k in evidence)
+    support = {a: [k for k in SUPPORT[a] if k in facts] for a in choices}
+    if default not in choices or not all(support.values()):
+        raise ValueError("Missing supporting facts for this decision.")
+    evidence = list(dict.fromkeys(k for keys in support.values() for k in keys))
     started = time.monotonic()
     cfg = get_settings()
 
     def fallback(reason: str) -> Selection:
-        return Selection(default, next(iter(evidence)), "rules" if reason == "mock" else "fallback",
+        return Selection(default, support[default][0], "rules" if reason == "mock" else "fallback",
                          reason=reason, elapsed_ms=round((time.monotonic()-started)*1000))
 
     if cfg.llm_provider == "mock":
@@ -106,10 +130,10 @@ async def choose(role: str, objective: str, facts: dict, choices: dict[str, str]
     }
     prompt = [
         ("system", "You are the " + role + " agent for a simulated logistics operator. " + objective +
-         " Select only one action KEY from choices and one supporting key from evidence_keys. "
+         " Select one action KEY from choices. Cite a fact key listed for THAT action in evidence_by_action. "
          "Respond only with a JSON object with two string fields, action and evidence. "
          "Do not issue instructions, authorise work, infer loss or return explanations."),
-        ("human", json.dumps(dict(facts=facts, choices=choices, evidence_keys=list(evidence)),
+        ("human", json.dumps(dict(facts=facts, choices=choices, evidence_by_action=support),
                              separators=(",", ":"))),
     ]
     raw, name, reason = await predict(cfg, schema, prompt, deadline)
@@ -119,7 +143,7 @@ async def choose(role: str, objective: str, facts: dict, choices: dict[str, str]
         result = Decision.model_validate(raw)
     except ValueError:
         return fallback("invalid_response")
-    if result.action not in choices or result.evidence not in evidence:
+    if result.action not in choices or result.evidence not in support[result.action]:
         return fallback("invalid_choice")
     return Selection(result.action, result.evidence, cfg.llm_provider, name,
                      elapsed_ms=round((time.monotonic()-started)*1000))

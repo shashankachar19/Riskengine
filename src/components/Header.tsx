@@ -355,7 +355,7 @@ export function CommandHeader<T extends MenuOption>({
 /** Human-supervised V2 header. Keep V1's controls separate from the warehouse workflow. */
 export function WarehouseHeader<T extends MenuOption>({scenarios,scenario,choose,status,restricted,role,switchRole,reset,busy}:{
   scenarios:readonly T[]; scenario:T; choose:(scenario:T)=>void; status:string; restricted:boolean
-  role:Role; switchRole:(r:Role)=>void; reset:()=>void; busy:boolean
+  role:Role|'OWNER'; switchRole:(r:Role|'OWNER')=>void; reset:()=>void; busy:boolean
 }) {
   return <header className="ex-header">
     <div className="ex-brand"><span><RiskEngineLogo size={26}/></span>
@@ -370,8 +370,8 @@ export function WarehouseHeader<T extends MenuOption>({scenarios,scenario,choose
     </label>
     <div className={'ex-status'+(restricted?' is-locked':'')} role="status"><i/>{status}</div>
     <div className="ex-role" role="group" aria-label="Workspace role">
-      {(['COMMANDER','OBSERVER'] as const).map(r=><button key={r} disabled={busy} aria-pressed={role===r}
-        data-testid={'role-toggle-'+r.toLowerCase()} onClick={()=>{if(role!==r)switchRole(r)}}>{r === 'COMMANDER' ? 'Commander' : 'Observer'}</button>)}
+      {(['OWNER','COMMANDER','OBSERVER'] as const).map(r=><button key={r} disabled={busy} aria-pressed={role===r}
+        data-testid={'role-toggle-'+r.toLowerCase()} onClick={()=>{if(role!==r)switchRole(r)}}>{r==='OWNER'?'Business Owner':r === 'COMMANDER' ? 'Operations Manager' : 'Viewer'}</button>)}
     </div>
     <button className="ex-reset" onClick={reset} disabled={busy||role==='OBSERVER'}><RotateCcw size={15}/> Reset</button>
   </header>

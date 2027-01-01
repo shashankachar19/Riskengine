@@ -15,7 +15,7 @@ export function roadLinks(run: Run, inventory: boolean, preview = '') {
   return run.sites.flatMap(site => {
     const road = corridors[origin.id + '_' + site.id]
     if (!road) return []
-    const orders = inventory ? 0 : c ? c.allocation[site.id] ?? 0 : site.capacity
+    const orders = inventory ? 0 : c ? c.paused||c.rejected?0:Math.max(0,(c.allocation[site.id]??0)-(run.completed?.[site.id]??0)) : site.capacity
     // The count ledger can confirm a receipt without specifying its destination.
     // Never assign such receipts to a partner from a route preview.
     const transfers = inventory

@@ -210,3 +210,12 @@ class WarehouseRun(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), ForeignKey("tenants.id"), index=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
+class WarehouseEvent(Base):
+    """Insert-only decision journal, written in the same transaction as the run."""
+
+    __tablename__ = "warehouse_events"
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("warehouse_runs.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)

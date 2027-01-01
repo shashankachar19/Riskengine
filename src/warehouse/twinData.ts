@@ -321,13 +321,13 @@ export function twinData(run: Run, id: string, scenario: Scenario['id'], opening
   const bays: Bay[] = []
   const latest = (actions: string[], agent: string): Stage | undefined => {
     const last = run.timeline.filter((t) => t.action && actions.includes(t.action)).slice(-1)[0]
-    return last?.agents?.find((a) => a.agent === agent && a.action)
+    return last?.agents?.find((a) => (a.agent === agent || (agent === 'Evidence Verification' && a.agent === 'Incident Update & Verification') || (agent === 'Inventory Intelligence' && a.agent === 'Business Impact')) && a.action)
   }
   const review = run.reviewed && count
   const evidence = latest(['incident'], 'Evidence Verification')
-  const auditStage = latest(['approve'], 'Audit & Insurance')
-  const plan = latest(['incident', 'replan'], 'Risk & Recovery')
-  const work = latest(['approve'], 'Coordination')
+  const auditStage = c?.approved ? latest(['approve'], 'Audit & Insurance') : undefined
+  const plan = latest(['incident', 'replan', 'hold'], 'Risk & Recovery')
+  const work = c?.approved ? latest(['approve'], 'Coordination') : undefined
   const stages = (
     count
       ? review
@@ -371,7 +371,7 @@ export function twinData(run: Run, id: string, scenario: Scenario['id'], opening
       if (!insurance) {
         context +=
           ' · ' +
-          (c.approved ? 'Approved ' : 'Proposed ') +
+          (c.paused||c.rejected?'Delivered ':c.approved ? 'Approved incl. deliveries ' : 'Proposed incl. deliveries ') +
           (c.demand - c.uncovered) +
           '/' +
           c.demand +
@@ -412,11 +412,11 @@ export function twinData(run: Run, id: string, scenario: Scenario['id'], opening
     headline = units(Math.abs(gap)) + (review ? ' unresolved' : ' difference') + ' · ' + units(held) + ' held'
     context = units(review ? s.adjusted : s.expected) + ' expected · ' + units(s.counted) + ' counted'
   } else if (site.capacity) {
-    const cap = c?.caps[id] ?? site.capacity
-    const assigned = c?.allocation[id] ?? 0
+    const cap = Math.min(c?.checks?.[id]?.limit ?? site.capacity, c?.caps[id] ?? site.capacity)
+    const assigned = c?.paused||c?.rejected?0:Math.max(0,(c?.allocation[id]??0)-(run.completed?.[id]??0))
     const bayStatus = !c ? 'capacity' : c.approved ? 'approved' : 'proposed'
     headline = units(cap) + ' compatible slots/day'
-    context = !c ? 'Available for recovery' : (c.approved ? 'Approved' : 'Proposed') + ' · Plan v' + c.version
+    context = !c ? 'Nominal capacity' : c.paused||c.rejected?'No new assignments': (c.approved ? 'Approved' : 'Proposed') + ' · Plan v' + c.version
     bays.push({
       key: id,
       title: 'Recovery capacity',
@@ -424,7 +424,7 @@ export function twinData(run: Run, id: string, scenario: Scenario['id'], opening
       referenceCount: site.capacity,
       status: bayStatus,
       detail: units(assigned) + ' / ' + units(cap) + ' orders per day',
-      reference: c ? c.rationale ?? context : 'No plan yet',
+      reference: c ? c.checks?.[id]?.hazards.join(' · ') || c.rationale || context : 'No plan yet',
     })
   }
   if (!bays.length) {
@@ -502,8 +502,8 @@ export function twinData(run: Run, id: string, scenario: Scenario['id'], opening
     zoneExposure,
     departures,
     incoming: inbound(run, id),
-    slots: restricted ? 0 : (c?.caps[id] ?? site.capacity),
-    planned: c?.allocation[id] ?? 0,
+    slots: restricted ? 0 : (Math.min(c?.checks?.[id]?.limit ?? site.capacity, c?.caps[id] ?? site.capacity)),
+    planned: c?.paused||c?.rejected?0:Math.max(0,(c?.allocation[id]??0)-(run.completed?.[id]??0)),
     approved: !!c?.approved,
     zone: e.alarm_zone,
     hold: s.held ?? 0,
